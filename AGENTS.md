@@ -19,6 +19,17 @@ Instructions for AI coding agents working in this repository, and a short guide 
 - **Say only what was checked.** Do not claim that a model, a service or a control works unless you saw it work. Write down what was not checked.
 - **The benchmark guards the method.** After any change to a model prompt, the skill (`skills/dighouse/SKILL.md`), the feature guide or how finds are made, rerun `scripts/smoke_test.py` and the blind tests. A change ships only if the blind tests are no worse.
 
+## Mac and Windows
+
+Dighouse for Mac and Dighouse for Windows are one app with the same features. The plan is [docs/loops/WINDOWS_LOOP.md](docs/loops/WINDOWS_LOOP.md).
+
+- **They ship together.** From the first Windows release, every release is built for both systems from the same commit, with the same version number, and published on the same day in one GitHub release.
+- **Every feature works on both.** Before a release, every row of [docs/PARITY.md](docs/PARITY.md) is checked on both systems in the running app. A feature that does not work on one system does not ship on either, unless Chris says otherwise in writing.
+- **A new feature adds its row** to PARITY.md in the same pull request.
+- **One copy of the logic.** Logic belongs in the Python tools or the app server, where it runs the same on both systems. Screens show state and send a person's actions. Code for one system stays in the shell and stays small.
+- **The engine is as tight on both.** The same memories, sandbox and approval settings on Mac and Windows. If Windows cannot match the Mac, the release waits.
+- **Until the first Windows release,** Mac releases go out as before, and each new feature still adds its row to PARITY.md.
+
 ## Design
 
 Follow [docs/DESIGN.md](docs/DESIGN.md). In short: use fewer words, one word for one thing, the controls in `Controls.swift`, the colours in `Theme`, and recheck every control you rewire in the running app.

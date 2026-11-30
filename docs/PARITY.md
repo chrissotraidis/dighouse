@@ -1,0 +1,57 @@
+# Parity
+
+Dighouse for Mac and Dighouse for Windows are one app. Before every release, each row here is checked on both systems in the running app, and the date goes in the row. A release ships only when every row says **Works** on both, unless Chris has said otherwise in writing. The rule is in [AGENTS.md](../AGENTS.md). The plan for Windows is [WINDOWS_LOOP.md](loops/WINDOWS_LOOP.md).
+
+**Works** means seen working in the running app on that system. **Not built** and **Not checked** mean what they say. A new feature adds its row in the same pull request that adds the feature.
+
+## Allowed differences
+
+The same feature, done in each system's own way:
+
+- ⌘ on the Mac and Ctrl on Windows, with the same letters.
+- Folder names (`~/Library/Application Support` and `%LOCALAPPDATA%`).
+- The installer (a disk image and an NSIS `.exe`).
+- The screen reader (VoiceOver and Narrator) and the system's setting for less motion.
+
+## The list
+
+The Mac column says what 0.2.1 has. Each row is checked again on the shared app before the Mac moves to it.
+
+| Feature | Mac | Windows | Last checked |
+|---|---|---|---|
+| Install, open, and the update check | In 0.2.1 | Not built | |
+| Welcome guide: the engine and tools set themselves up | In 0.2.1 | Not built | |
+| Sign in with ChatGPT, an OpenAI API key, or Claude through Claude Code | In 0.2.1 | Not built | |
+| The engine's sandbox and approvals | In 0.2.1 | Not built | |
+| Home: Find something, Start your first project, Places to start, Test it blind, Waiting for you | In 0.2.1 | Not built | |
+| What is this? | In 0.2.1 | Not built | |
+| New project: the map of open lidar, surveys and searched areas | In 0.2.1 | Not built | |
+| A search shown live on the map, with the strongest leads | In 0.2.1 | Not built | |
+| Find and report back, and timed sessions | In 0.2.1 | Not built | |
+| Calibration and blind tests with a scorecard | In 0.2.1 | Not built | |
+| Slices, second opinions, map checks and old maps | In 0.2.1 | Not built | |
+| The literature search and the Sources tab | In 0.2.1 | Not built | |
+| Decide: close views, ranks, For and Against, keys, Agree in bulk, Done with Undo | In 0.2.1 | Not built | |
+| Compare two flights | In 0.2.1 | Not built | |
+| Turn it in 3D | In 0.2.1 | Not built | |
+| Mark a spot, and Ask the agent about it | In 0.2.1 | Not built | |
+| A project's Map, Records, Notes, Sources and Data tabs | In 0.2.1 | Not built | |
+| A lead's progress, and the letter to the records office | In 0.2.1 | Not built | |
+| Export finds as GeoJSON, under `private/` | In 0.2.1 | Not built | |
+| Chat: `/` commands, `@` mentions, ⌘K, the usage dial, Stop | In 0.2.1 | Not built | |
+| The Toolbox | In 0.2.1 | Not built | |
+| Settings: accounts, models, How it runs, keys, Space used with Clear | In 0.2.1 | Not built | |
+| Three looks and five text sizes | In 0.2.1 | Not built | |
+| Notifications when a search is done | In 0.2.1 | Not built | |
+| Staying awake while a search runs | In 0.2.1 | Not built | |
+| Report a problem, with coordinates taken out | In 0.2.1 | Not built | |
+| Projects kept out of temporary and synced folders | In 0.2.1 | Not built | |
+| A project's history in git | In 0.2.1 | Not built | |
+
+## Before a release
+
+1. Build both from the same tagged commit, with the same version number.
+2. Run the offline tests on the macOS and Windows runners, and the interface's tests on both.
+3. Install each build on a new user account and finish the welcome guide.
+4. Check every row on both systems, and put the date in the last column.
+5. Publish both files in one GitHub release.

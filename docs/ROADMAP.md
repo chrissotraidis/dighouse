@@ -13,6 +13,10 @@ A review on 2026-11-25 listed what a stranger would miss in the first day. All o
 
 Still open: a short page for running the tools on other computers, updates that install themselves, and keys kept in the macOS Keychain.
 
+## Windows
+
+Most archaeologists work on Windows. [WINDOWS_LOOP.md](loops/WINDOWS_LOOP.md) plans one app for Mac and Windows, with the same features at every release, checked against [PARITY.md](PARITY.md).
+
 ## The biggest gap: finds pile up faster than people decide
 
 On the test Mac, 104 projects hold 27,219 finds, and 24 have been decided. A five-hour session in Mississippi put 687 finds to a person. However good the leads, nobody reads 687 of them, so most of the work never reaches an answer.
