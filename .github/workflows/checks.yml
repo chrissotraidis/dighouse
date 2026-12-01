@@ -68,7 +68,7 @@ jobs:
         working-directory: app
 
   windows-app:
-    name: The Windows app's logic builds and its tests pass
+    name: The Windows app builds and its tests pass
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -84,3 +84,6 @@ jobs:
       # The tests start the stand-in engine, which runs the real tools.
       - run: uv sync --locked
       - run: dotnet test windows/Dighouse.Tests
+      # The app itself, and its interface tests in the running app with the stand-in engine.
+      - run: dotnet build windows/Dighouse.App
+      - run: dotnet test windows/Dighouse.UITests

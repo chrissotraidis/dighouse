@@ -28,7 +28,9 @@ public sealed class Setup : Observable
     public string? ToolsProblem { get => toolsProblem; private set => Set(ref toolsProblem, value); }
 
     static string Venv => System.IO.Path.Combine(Paths.Support, "tools-env");
-    public string ToolsBinary => System.IO.Path.Combine(Venv, "Scripts", "dighouse-tools.exe");
+    /// For tests: DIGHOUSE_TOOLS names a tool server that is already prepared, so nothing is prepared again.
+    static string? Given => Environment.GetEnvironmentVariable("DIGHOUSE_TOOLS") is { Length: > 0 } given && File.Exists(given) ? given : null;
+    public string ToolsBinary => Given ?? System.IO.Path.Combine(Venv, "Scripts", "dighouse-tools.exe");
     static string Python => System.IO.Path.Combine(Venv, "Scripts", "python.exe");
     static string Marker => System.IO.Path.Combine(Paths.Support, "tools-source.txt");
 
@@ -91,7 +93,9 @@ public sealed class Setup : Observable
         {
             // A PC can hold several copies of the engine: one installed for the command line, one inside the Codex app.
             // The newest wins, because providers refuse their newer models to an older engine.
-            var copies = new[] { Shell.OnPath("codex", found), System.IO.Path.Combine(home, ".local", "bin", "codex.exe"), await CodexApp(), InstalledEngine }
+            // For checks: DIGHOUSE_OWN_ENGINE=1 looks only in Dighouse's own folder, as on a PC that has no Codex.
+            var own = Environment.GetEnvironmentVariable("DIGHOUSE_OWN_ENGINE") == "1";
+            var copies = (own ? [InstalledEngine] : new[] { Shell.OnPath("codex", found), System.IO.Path.Combine(home, ".local", "bin", "codex.exe"), await CodexApp(), InstalledEngine })
                 .Where(c => !string.IsNullOrEmpty(c) && File.Exists(c)).Select(c => c!).Distinct(StringComparer.OrdinalIgnoreCase);
             (string path, string version)? best = null;
             foreach (var copy in copies)
@@ -146,7 +150,7 @@ public sealed class Setup : Observable
             .FirstOrDefault(d => !string.IsNullOrEmpty(d) && File.Exists(System.IO.Path.Combine(d, "pyproject.toml")));
         string? made;
         try { made = File.ReadAllText(Marker, Encoding.UTF8); } catch (IOException) { made = null; }
-        ToolsReady = Stamp is not null && made == Stamp && File.Exists(ToolsBinary);
+        ToolsReady = Given is not null || (Stamp is not null && made == Stamp && File.Exists(ToolsBinary));
         Checked = true;
     }
 
@@ -264,6 +268,10 @@ public sealed class Setup : Observable
         env["PATH"] = Path;
         env["UV_PROJECT_ENVIRONMENT"] = Venv;
         env["PYTHONUTF8"] = "1";
+        // An environment left half made (the app was closed, or the PC turned off, while it was being prepared) has no
+        // Python in it, and uv refuses to touch such a folder. It is Dighouse's own, so it is cleared and made again.
+        try { if (Directory.Exists(Venv) && !File.Exists(Python)) Directory.Delete(Venv, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var run = await Shell.Run(Uv, ["sync", "--frozen", "--no-dev", "--directory", ToolsSource], env);
         // Installed is not the same as working: load the tool server once, so a Python that can't run it shows here.
         var load = run.code == 0 ? await Shell.Run(Python, ["-c", "import dighouse.server"], env) : run;

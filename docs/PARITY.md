@@ -21,8 +21,8 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | Feature | Mac | Windows | Last checked |
 |---|---|---|---|
 | Install, open, and the update check | In 0.2.1 | Not built | |
-| Welcome guide: the engine and tools set themselves up | In 0.2.1 | Not built | |
-| Sign in with ChatGPT, an OpenAI API key, or Claude through Claude Code | In 0.2.1 | Not built | |
+| Welcome guide: the engine and tools set themselves up | In 0.2.1 | Works (2026-12-01) | |
+| Sign in with ChatGPT, an OpenAI API key, or Claude through Claude Code | In 0.2.1 | Built. Seen: an existing ChatGPT sign-in is used, and the three choices show. Not seen: a sign-in finished in the browser, a real key, Claude Code | |
 | The engine's sandbox and approvals | In 0.2.1 | Not built | |
 | Home: Find something, Start your first project, Places to start, Test it blind, Waiting for you | In 0.2.1 | Not built | |
 | What is this? | In 0.2.1 | Not built | |
@@ -38,7 +38,7 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | Export the ground as GeoTIFF heights and your points as GeoJSON (STUDY_LOOP S6) | Works (2026-12-01, not released) | Not built | |
 | Slices open large, with Auto, ×1, ×2, ×5 or ×10 for the stretch (DEMO_LOOP D2, D3) | Works (2026-12-01, not released) | Not built | |
 | Follow a height takes a typed height (DEMO_LOOP D4) | Works (2026-12-01, not released) | Not built | |
-| The window reopens where it was closed, on any attached screen (DEMO_LOOP D1) | Works (2026-12-01, not released) | Not built | |
+| The window reopens where it was closed, on any attached screen (DEMO_LOOP D1) | Works (2026-12-01, not released) | Works on one screen (2026-12-01). A second screen was not tried | |
 | The literature search and the Sources tab | In 0.2.1 | Not built | |
 | Decide: close views, ranks, For and Against, keys, Agree in bulk, Done with Undo | In 0.2.1 | Not built | |
 | Compare two flights | In 0.2.1 | Not built | |
@@ -50,7 +50,7 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | Chat: `/` commands, `@` mentions, ⌘K, the usage dial, Stop | In 0.2.1 | Not built | |
 | The Toolbox | In 0.2.1 | Not built | |
 | Settings: accounts, models, How it runs, keys, Space used with Clear | In 0.2.1 | Not built | |
-| Three looks and five text sizes | In 0.2.1 | Not built | |
+| Three looks and five text sizes | In 0.2.1 | Works (2026-12-01) | |
 | Notifications when a search is done | In 0.2.1 | Not built | |
 | Staying awake while a search runs | In 0.2.1 | Not built | |
 | Report a problem, with coordinates taken out | In 0.2.1 | Not built | |

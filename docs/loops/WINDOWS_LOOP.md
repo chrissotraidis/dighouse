@@ -278,11 +278,30 @@ Newest first. Each entry gives the date and time, the goal, what was built, what
 
 Swift changes made from Windows, to be checked in the running Mac app:
 
+- W2 changed nothing in `app/`. One thing for a Mac agent to look at: `Setup.prepareTools` fails for good when `tools-env` exists without a Python in it (uv says "not a valid Python environment"); the Windows twin now clears such a folder first.
 - W1 added `app/Tests/DighouseTests/SharedFixtureTests.swift`: 13 tests that read `tests/fixtures/shared`. No app code changed. The macOS job runs them (27 tests in all).
 - W0 changed the Python tools, which the Mac runs too: the lock, the fonts and the words are the same there, and the macOS runner passes the offline tests. Worth one look in the running Mac app: a slice's labels, and a search that writes records.
 
 ### Entries
 
+- **2026-12-01, 08:45. W2: the window and the first run.** Pull request #8.
+  - **Built.** `windows/Dighouse.App`: WinUI 3 on .NET 10, unpackaged and self-contained (Windows App SDK 2.7.0). The views are built in C# code, with a few helpers that read like SwiftUI's stacks (`Ui.cs`), so `MainView`, `WelcomeView` and the controls sit line for line beside their Swift twins. `Themes/Theme.xaml` holds the colours under the Mac's names; a new look changes the brushes in place. `AppState` in the core holds the page, the look, the text size and the first-run steps. `Dighouse.UITests` drives the running app with FlaUI.
+  - **Icons.** The Mac's SF Symbols have Fluent System Icons as twins (MIT licence). `windows/scripts/make_icons.py` cuts the two fonts down to the 149 icons used (29 KB) and writes `Icons.Data.cs`. Dighouse's own six drawings, the trowel that shows work and the mound mark are drawn from the Mac's numbers.
+  - **Parity checks.** `tests/test_windows_parity.py` now compares every colour in `Theme.xaml` with `Core.swift` and checks that every icon the Mac names has a twin. `scripts/words_parity.py` lists the Mac's words the Windows app does not have yet: 1,508 today, 2 of them in the welcome guide and 33 in the window.
+  - **Seen in the running app.**
+    - *A new PC* (an empty home on D:, `DIGHOUSE_OWN_ENGINE=1`): the guide opened, downloaded engine 0.172.0 with its progress shown, prepared the 68 tools, started the engine and offered ChatGPT, an API key or Claude Code.
+    - *This PC, with `%LOCALAPPDATA%\Dighouse` moved aside*: the engine inside the Codex app was found, the tools set themselves up, the existing ChatGPT sign-in was picked up ("Signed in as ...", 51 models), Continue lit up, and Skip for now opened Home with the sidebar.
+    - *The three looks and five text sizes* changed the whole window in place from Settings, and were kept.
+    - *The window* reopened at the place and size it was closed at (one screen here; a second screen was not tried).
+    - *The interface tests* (3, 41 s, stand-in engine) walk the guide at 1440 × 900 and 1280 × 800 and switch looks. With `DIGHOUSE_PICTURES=1` they save the pictures in `docs/windows/pictures` (11 so far).
+  - **Found and fixed on the way.**
+    - A tools environment left half made (the app closed while preparing) stopped setup for good: uv refuses a folder with no Python in it. `Setup.PrepareTools` now clears such a folder first. The Mac's `Setup.swift` has the same gap.
+    - Starting the engine froze the window when `~/.codex/plugins` existed: making the junction waited on the window's own thread. It no longer does.
+    - A window asked to be 1440 × 900 on this 1536 × 864 display was cut short by Windows. The app now lets a size asked for with `-windowSize` pass, and keeps the window at 560 × 520 or more, as on the Mac.
+    - Programs started from the Codex app carry its variables; the tests and the app start their children without `CODEX_*`.
+  - **Not seen.** Finishing a ChatGPT sign-in in the browser, a real API key, and Claude Code (not installed here). Dragging the window by the top bar, the sidebar's right-click menu and the sidebar's width handle with a real pointer. Narrator reading the guide aloud.
+  - **Left.** Home, the Toolbox, New project and chats show a line saying which step of this loop builds them. Settings has only How it looks. The menu bar's commands that have no button yet (Export Project, Open Project Folder) come with their screens. The Mac pictures to compare with are still to come from a Mac agent, so "match the Mac's" was judged against the Swift layout and `docs/images`.
+  - **Left on the PC.** `%LOCALAPPDATA%\Dighouse` now holds a working copy for the checks to come (the engine's folder, the tools, settings with `onboarded` set). What was there before, a cache of lidar from the tests, is back inside it. Before Chris first opens the app it should be moved aside again, so his first run is a first run.
 - **2026-12-01, 07:15. W1: the core.** Pull request #7.
   - **Built.** `windows/Dighouse.Core` (C#, .NET 10) with the Swift names: `Paths`, `Shell`, `Setup`, `Engine`, `ChatModel`, `ProjectStore`, `TimedResearch`, `Mentions`, `ToolGuide`, and `Finds` for the types in the second half of `Core.swift`. Three files have no Swift twin and do what Foundation does on the Mac: `Json`, `Settings` (the same keys as UserDefaults, in `settings.json`, with `-key value` launch arguments standing in as on the Mac) and `Observable`. `windows/Dighouse.Tests` has 39 tests and one live test.
   - **One copy of the words.** The lists in `ToolGuide.swift` (the tools in plain words, the workflows with their prompts, the open data sources) are Swift literals. `scripts/port_swift_data.py` writes them out as `ToolGuide.Data.cs`, and `tests/test_windows_parity.py` fails when the two differ. To change a prompt: change the Swift, run the script, commit both. "Mac" in those words becomes "PC".

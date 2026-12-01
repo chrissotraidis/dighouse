@@ -23,10 +23,10 @@ public static class Shell
             p.BeginErrorReadLine();
             if (input is not null)
             {
-                await p.StandardInput.WriteAsync(input);
+                await p.StandardInput.WriteAsync(input).ConfigureAwait(false);
                 p.StandardInput.Close();
             }
-            await p.WaitForExitAsync();
+            await p.WaitForExitAsync().ConfigureAwait(false);
             p.WaitForExit();   // lets the last lines arrive
             lock (gate) return (p.ExitCode, text.ToString());
         }

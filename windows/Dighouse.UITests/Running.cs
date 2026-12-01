@@ -1,0 +1,141 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+using FlaUI.Core.Tools;
+using FlaUI.UIA3;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace Dighouse.UITests;
+
+/// The app, running for one test: in a home folder of its own, with the stand-in engine (scripts/fake_engine.py) and
+/// this checkout's tools, so nothing is spent and nothing of the person's is touched.
+public sealed class Running : IDisposable
+{
+    public static string Root { get; } = FindRoot();
+    public string Home { get; }
+    readonly Process process;
+    readonly UIA3Automation automation = new();
+    public Window Window { get; }
+
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+
+    // The tests count in the screen's own pixels, as the app does, so a picture holds the whole window on a scaled display.
+    static Running() => SetProcessDpiAwarenessContext(-4);
+
+    static string FindRoot([CallerFilePath] string here = "")
+    {
+        var dir = Path.GetDirectoryName(here)!;
+        while (!File.Exists(Path.Combine(dir, "pyproject.toml"))) dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("the repository");
+        return dir;
+    }
+
+    static string Existing(params string[] candidates) => candidates.FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("Not found: " + string.Join(" or ", candidates));
+
+    /// The app as it was last built. DIGHOUSE_APP names another copy, such as an installed one.
+    static string Exe => Environment.GetEnvironmentVariable("DIGHOUSE_APP") is { Length: > 0 } named ? named : Existing(
+        Path.Combine(Root, "windows", "Dighouse.App", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "Dighouse.exe"),
+        Path.Combine(Root, "windows", "Dighouse.App", "bin", "Release", "net10.0-windows10.0.19041.0", "win-x64", "Dighouse.exe"));
+
+    /// settings: what the app remembers from "before", as -key value pairs. A first run has none.
+    public Running(string? home = null, params string[] arguments)
+    {
+        Home = home ?? Directory.CreateTempSubdirectory("dighouse-ui-").FullName;
+        var python = Existing(Path.Combine(Root, ".venv", "Scripts", "python.exe"));
+        var start = new ProcessStartInfo(Exe) { UseShellExecute = false };
+        foreach (var a in arguments) start.ArgumentList.Add(a);
+        // A shell inside another app can carry that app's own settings; the app under test starts without them.
+        foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)).ToList()) start.Environment.Remove(key);
+        start.Environment["DIGHOUSE_HOME"] = Home;
+        start.Environment["DIGHOUSE_ENGINE"] = $"\"{python}\" \"{Path.Combine(Root, "scripts", "fake_engine.py")}\"";
+        start.Environment["DIGHOUSE_TOOLS_DIR"] = Root;
+        start.Environment["DIGHOUSE_TOOLS"] = Existing(Path.Combine(Root, ".venv", "Scripts", "dighouse-tools.exe"));
+        start.Environment["DIGHOUSE_FAKE_PAUSE"] = "0.02";
+        process = Process.Start(start)!;
+        Window = Retry.WhileNull(() =>
+        {
+            process.Refresh();
+            return process.MainWindowHandle == IntPtr.Zero ? null : automation.FromHandle(process.MainWindowHandle).AsWindow();
+        }, TimeSpan.FromSeconds(30)).Result ?? throw new TimeoutException("The Dighouse window did not open.");
+    }
+
+    /// The first thing on screen with this name, waited for.
+    public AutomationElement Find(string name, double seconds = 20) =>
+        Retry.WhileNull(() => Window.FindFirstDescendant(cf => cf.ByName(name)), TimeSpan.FromSeconds(seconds)).Result
+        ?? throw new Xunit.Sdk.XunitException($"Nothing on screen is named \"{name}\". On screen: {string.Join(" | ", Names().Take(60))}");
+
+    public bool Shows(string name, double seconds = 5) =>
+        Retry.WhileNull(() => Window.FindFirstDescendant(cf => cf.ByName(name)), TimeSpan.FromSeconds(seconds)).Result is not null;
+
+    /// Whether some text on screen holds these words.
+    public bool Says(string words, double seconds = 10) =>
+        Retry.WhileFalse(() => Names().Any(n => n.Contains(words)), TimeSpan.FromSeconds(seconds)).Result;
+
+    public List<string> Names() => Window.FindAllDescendants().Select(e => { try { return e.Name ?? ""; } catch { return ""; } }).Where(n => n.Length > 0).ToList();
+
+    /// Press a button by its name, as Narrator's "activate" does. A button that is greyed out is waited for.
+    public void Press(string name, double seconds = 30)
+    {
+        var deadline = DateTime.Now.AddSeconds(seconds);
+        while (true)
+        {
+            var button = Find(name, seconds);
+            try
+            {
+                if (button.IsEnabled) { button.Patterns.Invoke.Pattern.Invoke(); break; }
+            }
+            catch (Exception) when (DateTime.Now < deadline) { }   // the screen was drawn again under us; look once more
+            if (DateTime.Now > deadline) throw new Xunit.Sdk.XunitException($"\"{name}\" stayed greyed out.");
+            Thread.Sleep(200);
+        }
+        Thread.Sleep(300);
+    }
+
+    public bool Enabled(string name) => Find(name).IsEnabled;
+
+    /// What the app has saved in its settings file.
+    public string Settings => File.ReadAllText(Path.Combine(Home, "AppData", "Local", "Dighouse", "settings.json"));
+
+    // MARK: pictures
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out RECT value, int size);
+
+    /// Save a picture of the window to docs/windows/pictures, when DIGHOUSE_PICTURES=1 asks for the pictures to be made
+    /// again. The window draws itself into the picture, so a window larger than the screen is caught whole.
+    public void Picture(string name)
+    {
+        if (Environment.GetEnvironmentVariable("DIGHOUSE_PICTURES") != "1") return;
+        Thread.Sleep(900);   // let a page finish arriving
+        var handle = process.MainWindowHandle;
+        GetWindowRect(handle, out var rect);
+        using var whole = new Bitmap(rect.Right - rect.Left, rect.Bottom - rect.Top);
+        using (var graphics = Graphics.FromImage(whole))
+        {
+            var dc = graphics.GetHdc();
+            PrintWindow(handle, dc, 2);
+            graphics.ReleaseHdc(dc);
+        }
+        // The window's rectangle includes an unseen border for resizing. The picture is cut to the part a person sees.
+        var crop = new Rectangle(0, 0, whole.Width, whole.Height);
+        if (DwmGetWindowAttribute(handle, 9, out var seen, 16) == 0)
+            crop = Rectangle.Intersect(crop, new Rectangle(seen.Left - rect.Left, seen.Top - rect.Top, seen.Right - seen.Left, seen.Bottom - seen.Top));
+        var folder = Path.Combine(Root, "docs", "windows", "pictures");
+        Directory.CreateDirectory(folder);
+        using var cut = whole.Clone(crop, whole.PixelFormat);
+        cut.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+    }
+
+    public void Dispose()
+    {
+        try { if (!process.HasExited) { process.CloseMainWindow(); if (!process.WaitForExit(4000)) process.Kill(entireProcessTree: true); } } catch (InvalidOperationException) { }
+        automation.Dispose();
+        process.Dispose();
+    }
+}

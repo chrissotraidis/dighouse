@@ -56,6 +56,8 @@ uv run python scripts/smoke_test.py    # one tile end to end, about a minute
 cd app && swift build && swift test    # the app
 app/scripts/bundle.sh                  # a release build in app/build/Dighouse.app
 dotnet test windows/Dighouse.Tests     # the Windows app's logic (on Windows, after uv sync)
+dotnet build windows/Dighouse.App      # the Windows app
+dotnet test windows/Dighouse.UITests   # its interface, driven in the running app
 uv run python scripts/port_swift_data.py   # after changing a list in ToolGuide.swift: writes its C# copy
 ~~~
 
