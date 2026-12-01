@@ -24,7 +24,7 @@ def old_layer(records):
 
 for folder in sys.argv[1:]:
     p = Project(Path(folder))
-    score = json.loads((p.root / "private/state/score.json").read_text())
+    score = json.loads((p.root / "private/state/score.json").read_text(encoding="utf-8"))
     records = ledger.everything(p)
     extra, km2 = set(score["extra"]), score.get("area_km2") or 1
     row = {"site": score["key"]["name"], "found": f"{score['found']}/{score['known']}", "finds": len(records),

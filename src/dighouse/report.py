@@ -100,11 +100,11 @@ def write(p: Project, advice: str = "") -> dict:
     f = p.path("reports", f"{dt.date.today().isoformat()}-search-report.md")
     if not advice and f.exists():
         # Rebuilt after more work the same day: keep what the agent advised.
-        advice = next((l[len(ADVICE):] for l in f.read_text().splitlines() if l.startswith(ADVICE)), "")
+        advice = next((l[len(ADVICE):] for l in f.read_text(encoding="utf-8").splitlines() if l.startswith(ADVICE)), "")
 
     text, open_ = _compose(p, advice)
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(text)
+    f.write_text(text, encoding="utf-8", newline="\n")
     p.note(f"Wrote the search report {f.name}")
     record.document(p, commit_it=False)
     commit(p.root, f"Search report {dt.date.today().isoformat()}")
@@ -146,13 +146,13 @@ def refresh(p: Project) -> bool:
     if not files:
         return False
     f = files[-1]
-    old = f.read_text()
+    old = f.read_text(encoding="utf-8")
     advice = next((l[len(ADVICE):] for l in old.splitlines() if l.startswith(ADVICE)), "")
     text, _ = _compose(p, advice)
     same = lambda s: [l for l in s.splitlines() if not STAMP.match(l)]
     if same(old) == same(text):
         return False
-    f.write_text(text)
+    f.write_text(text, encoding="utf-8", newline="\n")
     return True
 
 

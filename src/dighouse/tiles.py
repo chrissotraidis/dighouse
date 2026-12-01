@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import system
 from . import terrain as T
 from .project import Project
 from .sources import project_bbox, to_lonlat
@@ -128,9 +129,9 @@ def find_views(p: Project, cid: str, metres: float = 60.0, size: int = 480, styl
             ImageDraw.Draw(img).ellipse([size / 2 - ring, size / 2 - ring, size / 2 + ring, size / 2 + ring],
                                         outline=(80, 160, 255), width=3)
             img.save(files[s])
-    out = {"metres": metres, "views": {s: str(f.relative_to(p.root)) for s, f in files.items()}}
+    out = {"metres": metres, "views": {s: p.rel(f) for s, f in files.items()}}
     if not suffix:
-        out["surface"] = str(find_surface(p, cid).relative_to(p.root))
+        out["surface"] = p.rel(find_surface(p, cid))
     return out
 
 
@@ -161,7 +162,7 @@ def find_surface(p: Project, cid: str, metres: float = 120.0, cells: int = 120) 
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"width_m": round(across[0], 1), "height_m": round(across[1], 1), "cells": [int(z.shape[1]), int(z.shape[0])],
                              "find": [round((cx - c0) / max(c1 - c0, 1), 3), round((cy - r0) / max(r1 - r0, 1), 3)],
-                             "z": [round(float(v), 2) for v in z.ravel()]}))
+                             "z": [round(float(v), 2) for v in z.ravel()]}), encoding="utf-8", newline="\n")
     return f
 
 
@@ -274,12 +275,7 @@ def mound_spots(p: Project, tile_id: str, min_height_m: float = 0.3) -> tuple[li
         if 0 <= y < h and 0 <= x < w:
             spots.append({"n": len(spots) + 1, "x": round((x + 0.5) / w, 3), "y": round((y + 0.5) / h, 3),
                           "diameter_m": b["diameter_m"], "height_m": b["height_m"], "roundness": b["roundness"]})
-    from PIL import ImageFont
-    try:
-        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 26)
-        small = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 20)
-    except OSError:
-        font = small = ImageFont.load_default()
+    font, small = system.font(26, system.HELVETICA), system.font(20, system.HELVETICA)
     img = tile_image(p, tile_id, "sky_view").convert("RGB")
     d = ImageDraw.Draw(img)
     for s in spots:

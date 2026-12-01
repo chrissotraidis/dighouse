@@ -50,7 +50,7 @@ def run(saved: str, model: str) -> dict:
     copy = Path(tempfile.mkdtemp(prefix="dh-sorteval-")) / src.name
     shutil.copytree(src, copy, ignore=shutil.ignore_patterns(".git"))
     p = Project(copy)
-    state = json.loads((copy / "private/state/test.json").read_text())
+    state = json.loads((copy / "private/state/test.json").read_text(encoding="utf-8"))
     k = answers.key(state["key"])
     before = {tid: t.get("verdict") for tid, t in p.load("tiles", {}).items()}
     with p.change("tiles", {}) as t:
@@ -62,7 +62,7 @@ def run(saved: str, model: str) -> dict:
     strict = {x["tile"] for x in got["shortlist"] if x["verdict"] in SHORT}  # without tiles shortlisted only for a spot
     after = {tid: ("possible" if tid in short else t.get("verdict")) for tid, t in p.load("tiles", {}).items()}
     ft = feature_tiles(p, k)
-    score = json.loads((src / "private/state/score.json").read_text())
+    score = json.loads((src / "private/state/score.json").read_text(encoding="utf-8"))
     records = {m["id"]: m for m in ledger.everything(Project(src))}
     seen = {m["feature"] for m in score["matches"] if m.get("counted") and not ledger.is_rise(records.get(m["find"], {"checks": {}, "flagged_by": ""}))}
     on = lambda verdicts, tids: any(verdicts.get(t) in SHORT for t in tids)
@@ -88,7 +88,7 @@ def pipeline(saved: str, model: str) -> dict:
     copy = Path(tempfile.mkdtemp(prefix="dh-pipeline-")) / src.name
     shutil.copytree(src, copy, ignore=shutil.ignore_patterns(".git"))
     p = Project(copy)
-    state = json.loads((copy / "private/state/test.json").read_text())
+    state = json.loads((copy / "private/state/test.json").read_text(encoding="utf-8"))
     k = answers.key(state["key"])
     for f in (copy / "candidates").glob("C-*.md"):
         f.unlink()
@@ -104,7 +104,7 @@ def pipeline(saved: str, model: str) -> dict:
     places = p.load("locations", {}) or {}
     result = answers.score(k, {cid: {"lon": v["lon"], "lat": v["lat"]} for cid, v in places.items()})
     area = sum((m.get("area_km2") or 0) for m in (p.load("terrains", {}) or {}).values())
-    saved_score = json.loads((src / "private/state/score.json").read_text())
+    saved_score = json.loads((src / "private/state/score.json").read_text(encoding="utf-8"))
     return {"site": k["name"], "known": result["known"],
             "found_without_agent": result["found"], "extra_per_km2_without_agent": round(len(result["extra"]) / area, 1) if area else None,
             "seen_in_bulk": seen["count"], "measured_rises": rises["count"], "sort_seconds": got["seconds"],

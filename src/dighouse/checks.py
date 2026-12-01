@@ -18,6 +18,8 @@ import time
 
 import httpx
 
+from . import system
+
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 OSM_MAP = "https://api.openstreetmap.org/api/0.6/map.json"
 _overpass_back = 0.0  # when to try the Overpass servers again after both failed
@@ -44,7 +46,7 @@ def _public_only(request: httpx.Request) -> None:
         raise RuntimeError(f"The address {url.host} could not be found. Log it as could_not_open.") from e
     for info in infos:
         if not ipaddress.ip_address(info[4][0].split("%")[0]).is_global:
-            raise RuntimeError(f"{url.host} is on this Mac or a private network, so it is not opened. Log it as could_not_open.")
+            raise RuntimeError(f"{url.host} is on this {system.COMPUTER} or a private network, so it is not opened. Log it as could_not_open.")
 
 
 _sources_client = httpx.Client(timeout=60, follow_redirects=True, headers=dict(_client.headers),

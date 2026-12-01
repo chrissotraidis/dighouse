@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from dighouse import checks, server, sources, tiles
+from dighouse import checks, server, sources, system, tiles
 from dighouse.project import Project
 
 
@@ -36,7 +36,7 @@ def test_a_project_holds_named_areas_and_follows_them(tmp_path, survey):
     p.save("recorded", [])   # a cached reading of the sites on record for the old box
     got = server.name_project(root, "Petén lowland", "What built ground survives in the lowland forest?")
     assert got["name"] == "Petén lowland" and p.load("project")["name"] == "Petén lowland"
-    head = p.path("PROJECT.md").read_text()
+    head = p.path("PROJECT.md").read_text(encoding="utf-8")
     assert head.startswith("# Petén lowland\n") and "What built ground survives in the lowland forest?" in head
     with pytest.raises(ValueError, match="coordinates"):
         server.name_project(root, "Area at 17.12345", "q")
@@ -75,7 +75,7 @@ def test_full_chain(tmp_path, survey, monkeypatch):
     server.record_verdict(root, tile, "built", "regular mound beside a flat rectangle", "model-a")
     flagged = server.flag_candidate(root, tile, fx, fy, "Mound group", "Oval mound beside a levelled plaza", "model-a")
     assert '"C-001"' in flagged[0] and p.path("candidates", "img", "C-001-relief.jpg").exists()
-    assert "img/C-001-relief.jpg" in p.path("candidates", "C-001.md").read_text()
+    assert "img/C-001-relief.jpg" in p.path("candidates", "C-001.md").read_text(encoding="utf-8")
 
     # close views for the person: the same 60 m square in every style, kept out of the history, drawn once
     views = server.find_views(root, "C-001")
@@ -83,7 +83,7 @@ def test_full_chain(tmp_path, survey, monkeypatch):
     assert set(views["views"]) == set(tiles.FIND_VIEWS) and views["metres"] == 60
     first = p.root / views["views"]["sky_view"]
     assert first.parent == p.path("data", "views") and _Image.open(first).size == (480, 480)
-    surface = json.loads((p.root / views["surface"]).read_text())   # the 3D view's heights, in metres above the lowest
+    surface = json.loads((p.root / views["surface"]).read_text(encoding="utf-8"))   # the 3D view's heights, in metres above the lowest
     assert len(surface["z"]) == surface["cells"][0] * surface["cells"][1] and min(surface["z"]) == 0.0
     stamp = first.stat().st_mtime_ns
     server.find_views(root, "C-001")
@@ -104,7 +104,7 @@ def test_full_chain(tmp_path, survey, monkeypatch):
     # heights are named against USGS's ground model, and the profile is saved as a table with no coordinates
     assert stats["heights_above"] == "NAVD88" and stats["heights_stretched"] > 0
     assert abs(stats["ground_at_start_m"] - survey["height_at"](mx - 30, my)) < 0.8
-    table = p.path(stats["table"]).read_text().splitlines()
+    table = p.path(stats["table"]).read_text(encoding="utf-8").splitlines()
     assert table[0] == "distance_m,ground_height_m_above_NAVD88,ground_returns" and len(table) > 50
     assert p.load("terrains")[next(iter(p.load("terrains")))]["heights"]["datum"] == "NAVD88"
     # a fixed stretch changes the picture, never the measurements
@@ -124,7 +124,7 @@ def test_full_chain(tmp_path, survey, monkeypatch):
     server.log_source(root, "C-001", "Paper using the same data", "could_not_open", "paywalled")
     pages = Path(root) / "sources" / "pages"
     pages.mkdir(parents=True, exist_ok=True)
-    (pages / "page-test.txt").write_text("Address: https://example.org/paper\nThe survey covered the hilltop.")
+    (pages / "page-test.txt").write_text("Address: https://example.org/paper\nThe survey covered the hilltop.", encoding="utf-8", newline="\n")
     got = server.read_source(root, "page-test.txt")
     assert got["saved_by_person"] and got["url"] == "https://example.org/paper" and "hilltop" in got["text"]
     assert server.write_summary(root, "Screened one tile. C-001 has a section and a second look.")["written"].startswith("notes/")
@@ -138,11 +138,11 @@ def test_full_chain(tmp_path, survey, monkeypatch):
     assert "could not be opened" in " ".join(server.list_candidates(root)[0]["open_items"])
     server.set_status(root, "C-001", "no_match_in_sources_read", decided_by="Chris", reason="Accepting one unread paper.")
 
-    record = p.path("candidates", "C-001.md").read_text()
+    record = p.path("candidates", "C-001.md").read_text(encoding="utf-8")
     assert "No match in the sources read" in record and "Open at the time" in record
     assert "new" not in record.lower().split("## notes")[0].replace("renew", "")
     lon, lat = survey["mound_lonlat"]
-    for text in (record, p.path("PROJECT.md").read_text(), next(p.path("notes").glob("*.md")).read_text()):
+    for text in (record, p.path("PROJECT.md").read_text(encoding="utf-8"), next(p.path("notes").glob("*.md")).read_text(encoding="utf-8")):
         assert f"{lon:.2f}" not in text and f"{lat:.2f}" not in text  # locations stay under private/
 
     server.add_control(root, "Known mound", lon, lat)
@@ -161,9 +161,9 @@ def test_records_keep_notes(tmp_path, survey):
     tile, fx, fy = tile_at(p, survey["mound_xy"])
     server.flag_candidate(root, tile, fx, fy, "Mound", "note", "model-a")
     f = p.path("candidates", "C-001.md")
-    f.write_text(f.read_text() + "A person wrote this by hand.\n")
+    f.write_text(f.read_text(encoding="utf-8") + "A person wrote this by hand.\n", encoding="utf-8", newline="\n")
     server.add_evidence(root, "C-001", "Second line")
-    assert "A person wrote this by hand." in f.read_text() and "- Second line" in f.read_text()
+    assert "A person wrote this by hand." in f.read_text(encoding="utf-8") and "- Second line" in f.read_text(encoding="utf-8")
 
 
 def test_a_map_service_that_is_down_leaves_the_check_open(tmp_path, monkeypatch):
@@ -188,7 +188,7 @@ def test_a_map_service_that_is_down_leaves_the_check_open(tmp_path, monkeypatch)
     assert "modern features have not been checked" in server.list_candidates(root)[0]["open_items"]
     # The try that got no answer is in the research record, so the next person knows why the check is open.
     server.document_project(root)
-    assert "the map service did not answer on" in p.path("RESEARCH.md").read_text()
+    assert "the map service did not answer on" in p.path("RESEARCH.md").read_text(encoding="utf-8")
 
     # When a server answers, what it maps is counted and written on the record.
     class Reply:
@@ -314,8 +314,8 @@ def test_export_finds_writes_geojson_under_private(tmp_path):
     server.init_project(root, "Export", "Can finds be exported?", 0, 0, 0.01, 0.01)
     ledger.create(Project(root), "A low bank", "t-1", (0.004, 0.006), "seen in two styles", "test")
     got = server.export_finds(root)
-    data = json.loads(Path(got["file"]).read_text())
-    assert got["candidates"] == 1 and "/private/exports/" in got["file"]
+    data = json.loads(Path(got["file"]).read_text(encoding="utf-8"))
+    assert got["candidates"] == 1 and "/private/exports/" in Path(got["file"]).as_posix()
     assert data["features"][0]["geometry"]["coordinates"] == [0.004, 0.006]
 
 
@@ -332,13 +332,13 @@ def test_research_record_covers_what_was_done(tmp_path):
     ledger.add_source(p, cid, "A county survey", "could_not_open", "Behind a paywall; see doi 10.2307/503404")
     out = record.document(p)
 
-    text = p.path("RESEARCH.md").read_text()
+    text = p.path("RESEARCH.md").read_text(encoding="utf-8")
     assert "Environment Agency (England)" in text and "ready-made ground model" in text
     assert "1 nothing" in text and "Plough lines only" in text
     assert "51.00523" not in text and "10.2307/503404" in text
     assert any("Look at 1 tile" in t for t in out["still_to_do"])
     assert any("could not be opened" in t for t in out["still_to_do"])
-    assert "How this project keeps its record" in p.path("METHODOLOGY.md").read_text()
+    assert "How this project keeps its record" in p.path("METHODOLOGY.md").read_text(encoding="utf-8")
     # The top is written for a newcomer: what the project asks, a link to each find, and how to carry on.
     assert "**In short.** This project asks: Is the bank built?" in text
     assert f"- [{cid} Low bank](candidates/{cid}.md): waiting for a person's decision." in text
@@ -363,21 +363,21 @@ def test_the_record_survives_a_handover(tmp_path):
     shutil.copytree(p.root, second, ignore=shutil.ignore_patterns("private", "data"))
     q = Project(second).check()
     out = record.document(q)
-    text = q.path("RESEARCH.md").read_text()
+    text = q.path("RESEARCH.md").read_text(encoding="utf-8")
 
     assert out["handed_over"] and out["screened_before"] == 1
     assert "# Research record: Handover check" in text and "handed over" in text
     assert "usgs:TEST_2020" in text and "A stream channel and nothing built" in text and "natural (earlier)" in text
     assert "already looked at" in out["still_to_do"][-1]
-    assert "5650000" not in q.path("notes", "record.json").read_text()   # the terrain's corner is a location
+    assert "5650000" not in q.path("notes", "record.json").read_text(encoding="utf-8")   # the terrain's corner is a location
     # A tool that needs a location says why it cannot run here.
-    with pytest.raises(ValueError, match="not on this Mac"):
+    with pytest.raises(ValueError, match=f"not on this {system.COMPUTER}"):
         server.check_modern(str(second), cid)
     # Work done after the handover is added to the earlier work, not put in its place.
     q.save("terrains", {"t2": {"dataset": "usgs:TEST_2024", "area_km2": 0.2, "ground_points_per_m2": 9.0, "res": 0.5}})
     q.save("tiles", {"t2-r000c000": {"terrain": "t2", "window": [0, 0, 500, 500], "status": "unscreened"}})
     after = record.document(q)
-    text = q.path("RESEARCH.md").read_text()
+    text = q.path("RESEARCH.md").read_text(encoding="utf-8")
     assert not after["handed_over"] and "usgs:TEST_2020" in text and "usgs:TEST_2024" in text
     assert any("Look at 1 tile" in t for t in after["still_to_do"])
 
@@ -401,7 +401,7 @@ def test_the_search_report_says_what_the_records_say(tmp_path):
     with pytest.raises(ValueError, match="coordinates"):
         server.write_report(root, "Look again near 51.00512, 0.00498.")
     got = server.write_report(root, "Try the sky view on the next tile north.")
-    text = p.path(got["written"]).read_text()
+    text = p.path(got["written"]).read_text(encoding="utf-8")
     assert got["waiting_for_a_person"] == [cid] and got["words"] < 400
     headings = ("What needs your decision", "What was asked", "What was done", "What is already published",
                 "What was ruled out or decided", "What to try next")
@@ -412,11 +412,11 @@ def test_the_search_report_says_what_the_records_say(tmp_path):
     assert "1 tile showed natural ground." in text
     assert "The agent suggests: already published." in text and "Try the sky view on the next tile north." in text
     assert "51.00" not in text and "new" not in text.lower().replace("nothing here is called new", "")
-    assert f"reports/{p.path(got['written']).name}" in p.path("RESEARCH.md").read_text()
+    assert f"reports/{p.path(got['written']).name}" in p.path("RESEARCH.md").read_text(encoding="utf-8")
 
     # A decision changes the report, and rebuilding it the same day keeps the agent's advice.
     server.set_status(root, cid, "already_published", decided_by="Chris", reason="In the county survey.")
-    again = p.path(server.write_report(root)["written"]).read_text()
+    again = p.path(server.write_report(root)["written"]).read_text(encoding="utf-8")
     assert "Nothing. Every find has been decided." in again and "1 find has been decided: C-001, already published, by Chris" in again
     assert "Try the sky view on the next tile north." in again
 
@@ -433,16 +433,16 @@ def test_the_report_follows_the_records(tmp_path):
     ledger.set_check(p, cid, "modern", {"likely_modern": False, "summary": "nothing modern mapped within 150 m"})
     got = server.write_report(root, "Look at the bank in sky view.")
     f = p.path(got["written"])
-    assert "a second opinion from another model" in f.read_text()
+    assert "a second opinion from another model" in f.read_text(encoding="utf-8")
 
     ledger.set_check(p, cid, "second_look", {"agrees": True, "model": "model-b", "note": "a bank"})
     record.document(p)
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     assert "a second opinion from another model" not in text and "Look at the bank in sky view." in text
     assert sorted(p.path("reports").glob("*.md")) == [f]
 
     server.set_status(root, cid, "natural", decided_by="Chris", reason="A field edge.")
-    assert "Nothing. Every find has been decided." in f.read_text()
+    assert "Nothing. Every find has been decided." in f.read_text(encoding="utf-8")
 
 
 def test_measured_rises_stay_on_the_map_until_raised(tmp_path):
@@ -466,9 +466,9 @@ def test_measured_rises_stay_on_the_map_until_raised(tmp_path):
 
     got = server.write_report(root)
     assert sorted(got["waiting_for_a_person"]) == sorted([seen, rises[4.0]])
-    text = p.path(got["written"]).read_text()
+    text = p.path(got["written"]).read_text(encoding="utf-8")
     assert "3 finds are kept on the map, not put to you" in text
-    research = p.path("RESEARCH.md").read_text()
+    research = p.path("RESEARCH.md").read_text(encoding="utf-8")
     assert "A person has decided 0 of 2. 3 finds are kept as a layer on the map" in research
     assert f"{rises[2.0]} Measured rise 2.0](candidates/{rises[2.0]}.md): kept on the map." in research
 
@@ -493,7 +493,7 @@ def test_many_decisions_at_once_and_undo(tmp_path):
     root = str(tmp_path / "decide")
     p = Project.create(root, "Decide", "Which banks are built?", [0.0, 51.0, 0.01, 51.01])
     ids = [ledger.create(p, f"Bank {i}", "t1-r000c000", (0.005, 51.005), "a bank", "model-a")["id"] for i in range(3)]
-    commits = lambda: int(subprocess.run(["git", "-C", root, "rev-list", "--count", "HEAD"], capture_output=True, text=True).stdout)
+    commits = lambda: int(subprocess.run(["git", "-C", root, "rev-list", "--count", "HEAD"], capture_output=True, text=True, encoding="utf-8").stdout)
     before = commits()
     with pytest.raises(ValueError, match="reason"):
         server.decide_many(root, [{"candidate": ids[0], "status": "natural", "reason": " "}], "Chris")
@@ -506,12 +506,12 @@ def test_many_decisions_at_once_and_undo(tmp_path):
     for c in ids:
         meta = ledger.get(p, c)[0]
         assert meta["status"] == "natural" and meta["decisions"][-1]["by"] == "Chris" and c in meta["decisions"][-1]["reason"]
-    assert "A person has decided 3 of 3." in p.path("RESEARCH.md").read_text()
+    assert "A person has decided 3 of 3." in p.path("RESEARCH.md").read_text(encoding="utf-8")
 
     assert server.undo_decision(root, ids[1], "Chris")["status"] == "flagged"
     meta = ledger.get(p, ids[1])[0]
     assert meta["decisions"] == [] and commits() == before + 2
-    assert "A person has decided 2 of 3." in p.path("RESEARCH.md").read_text()
+    assert "A person has decided 2 of 3." in p.path("RESEARCH.md").read_text(encoding="utf-8")
     with pytest.raises(ValueError, match="no decision"):
         server.undo_decision(root, ids[1], "Chris")
 
@@ -538,7 +538,7 @@ def test_the_search_report_has_a_ceiling(tmp_path):
         ledger.set_status(p, f"C-{16 + i:03d}", "natural", decided_by="Chris", reason=long)
 
     got = server.write_report(root, long * 3)
-    text = p.path(got["written"]).read_text()
+    text = p.path(got["written"]).read_text(encoding="utf-8")
     assert got["words"] == report.count(text) < report.LIMIT == 400
     assert len(got["waiting_for_a_person"]) == 15
     # The decisions come first, the first finds are named, and the rest are counted, not dropped without a word.
@@ -553,10 +553,10 @@ def test_a_stopped_run_is_on_the_record(tmp_path):
     root = str(tmp_path / "stop")
     p = Project.create(root, "Stop check", "Does a stop leave a trace?", [0.0, 51.0, 0.01, 51.01])
     server.document_project(root, stopped_during="Looking at the tiles")
-    assert "The last run was stopped** by a person" in p.path("RESEARCH.md").read_text()
-    assert "during: Looking at the tiles." in p.path("RESEARCH.md").read_text()
+    assert "The last run was stopped** by a person" in p.path("RESEARCH.md").read_text(encoding="utf-8")
+    assert "during: Looking at the tiles." in p.path("RESEARCH.md").read_text(encoding="utf-8")
     server.write_summary(root, "Finished the screening.")
-    assert "The last run was stopped" not in p.path("RESEARCH.md").read_text()
+    assert "The last run was stopped" not in p.path("RESEARCH.md").read_text(encoding="utf-8")
 
 
 def test_answer_keys_are_sourced_and_inside_their_areas():
@@ -620,7 +620,7 @@ def test_blind_test_closes_the_literature_until_scored(tmp_path, monkeypatch):
     root = started["project"]
     assert "borre" not in root.lower() and "Borre" not in started["name"] + started["question"]
     p = Project(root)
-    assert "Borre" not in p.path("PROJECT.md").read_text()
+    assert "Borre" not in p.path("PROJECT.md").read_text(encoding="utf-8")
     assert "blind_test" in server.run_status(root)
     w, s, e, n = started["box"]
     for call in (lambda: server.search_literature(root, "burial mounds"), lambda: server.read_source(root, "https://example.org"),
@@ -636,12 +636,12 @@ def test_blind_test_closes_the_literature_until_scored(tmp_path, monkeypatch):
     out = server.score_test(root)
     assert out["found"] == 1 and out["known"] == len(counted) and out["extra"] == ["C-002"]
     assert not answers.is_blind(p) and "blind_test" not in server.run_status(root)
-    text = p.path("RESEARCH.md").read_text()
+    text = p.path("RESEARCH.md").read_text(encoding="utf-8")
     assert "## Blind test" in text and f"1 of {len(counted)}" in text and "Borre" in text
     assert str(counted[0]["lat"])[:7] not in text and str(counted[0]["lon"])[:7] not in text
     assert not answers.blind_box(started["box"])
     written = server.write_report(root)
-    report = p.path(written["written"]).read_text()
+    report = p.path(written["written"]).read_text(encoding="utf-8")
     assert "1 of" in report and "not in the key" in report and written["words"] <= 400
 
 
@@ -675,7 +675,7 @@ def test_a_poor_calibration_stops_the_search(tmp_path, monkeypatch, survey):
     p.save("tiles", {"t-r000c000": {"terrain": "t", "window": [0, 0, 10, 10], "status": "screened"}})
     with pytest.raises(Exception, match="calibration"):
         server.flag_candidate(root, "t-r000c000", 0.5, 0.5, "Mound", "Guide: burial mound.", "m")
-    assert "## Calibration" in p.path("RESEARCH.md").read_text() and "stopped" in p.path("RESEARCH.md").read_text()
+    assert "## Calibration" in p.path("RESEARCH.md").read_text(encoding="utf-8") and "stopped" in p.path("RESEARCH.md").read_text(encoding="utf-8")
     assert server.run_status(root)["calibration"]["passed"] is False
 
     good = server.start_test(str(tmp_path), "cahokia")["project"]
@@ -737,7 +737,7 @@ def test_a_service_that_needs_a_token_says_so(tmp_path, monkeypatch):
     assert dk["needs_token"] and not dk["ready_made_ground_model"] and "Settings" in dk["about"]
     with pytest.raises(ValueError, match="free token"):
         national.fetch_dtm("dk:dhm-terraen", box)
-    (tmp_path / "keys.json").write_text(json.dumps({"dataforsyningen": " abc123 "}))
+    (tmp_path / "keys.json").write_text(json.dumps({"dataforsyningen": " abc123 "}), encoding="utf-8", newline="\n")
     assert national.access_key("dataforsyningen") == "abc123"
     assert [d for d in national.find(box) if d["id"] == "dk:dhm-terraen"][0]["ready_made_ground_model"]
 
@@ -748,12 +748,12 @@ def test_every_new_project_gets_its_own_folder_and_repository(tmp_path, monkeypa
     first = server.init_project("hill", "Hill", "What is on the hill?", 0.0, 51.0, 0.01, 51.01)["project"]
     second = server.init_project("hill", "Hill again", "And now?", 0.0, 51.0, 0.01, 51.01)["project"]
     assert first == str((tmp_path / "home" / "hill").resolve()) and second.endswith("hill-2")
-    assert "Hill" in (Path(first) / "PROJECT.md").read_text() and "Hill again" in (Path(second) / "PROJECT.md").read_text()
+    assert "Hill" in (Path(first) / "PROJECT.md").read_text(encoding="utf-8") and "Hill again" in (Path(second) / "PROJECT.md").read_text(encoding="utf-8")
     for root in (first, second):
         for part in ("PROJECT.md", "METHODOLOGY.md", "notes", "candidates", "sources", "reports", ".gitignore"):
             assert (Path(root) / part).exists(), part
-        log = subprocess.run(["git", "-C", root, "log", "--oneline"], capture_output=True, text=True).stdout.splitlines()
-        tracked = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True).stdout
+        log = subprocess.run(["git", "-C", root, "log", "--oneline"], capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
+        tracked = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True, encoding="utf-8").stdout
         assert len(log) == 1 and "private/" not in tracked and "data/" not in tracked
 
 
@@ -778,16 +778,16 @@ def test_a_chat_becomes_the_projects_first_records(tmp_path):
                             "Survey of the Downs, https://doi.org/10.5069/G9VT1Q1G: the lidar"],
                            ["The next valley: already surveyed in 2004"],
                            "**Person:** What about the hill at 51.00512, 0.00733?\n\n**Agent:** It has open lidar.")
-    project_md = (Path(root) / "PROJECT.md").read_text()
+    project_md = (Path(root) / "PROJECT.md").read_text(encoding="utf-8")
     assert "## Why this area" in project_md and project_md.index("## Why this area") < project_md.index("## Rules for agents")
-    note = next((Path(root) / "notes").glob("*-started-from-chat.md")).read_text()
+    note = next((Path(root) / "notes").glob("*-started-from-chat.md")).read_text(encoding="utf-8")
     assert "The next valley" in note and "Smith 1990" in note and "51.00512" not in note and "kept private" in note
     assert "https://doi.org/10.5069/G9VT1Q1G" in note
-    assert "Smith 1990" in (Path(root) / "sources" / "read-log.md").read_text()
-    assert "started-from-chat" in (Path(root) / "notes" / "INDEX.md").read_text()
-    log = subprocess.run(["git", "-C", root, "log", "--format=%s"], capture_output=True, text=True).stdout
+    assert "Smith 1990" in (Path(root) / "sources" / "read-log.md").read_text(encoding="utf-8")
+    assert "started-from-chat" in (Path(root) / "notes" / "INDEX.md").read_text(encoding="utf-8")
+    log = subprocess.run(["git", "-C", root, "log", "--format=%s"], capture_output=True, text=True, encoding="utf-8").stdout
     assert log.splitlines()[0] == "Started from chat: Choosing a hill"
-    research = server.document_project(root) and (Path(root) / "RESEARCH.md").read_text()
+    research = server.document_project(root) and (Path(root) / "RESEARCH.md").read_text(encoding="utf-8")
     assert "Read in the chat that started the project" in research and "](notes/" in research
 
 
@@ -798,24 +798,29 @@ def test_github_only_when_asked_and_never_inside_a_repository_or_icloud(tmp_path
     monkeypatch.setenv("DIGHOUSE_PROJECTS_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("DIGHOUSE_GITHUB_HOME", str(tmp_path / "GitHub"))
     (tmp_path / "GitHub" / "hill").mkdir(parents=True)
-    (tmp_path / "GitHub" / "hill" / "README.md").write_text("someone's repo")
+    (tmp_path / "GitHub" / "hill" / "README.md").write_text("someone's repo", encoding="utf-8", newline="\n")
     assert server.suggest_project("Hill", "q", place="Box Hill")["folder"] == str((tmp_path / "home" / "hill").resolve())
-    assert server.suggest_project("Hill", "q", place="Box Hill", work_in_github=True)["folder"].endswith("GitHub/hill-2")
+    assert server.suggest_project("Hill", "q", place="Box Hill", work_in_github=True)["folder"] == str((tmp_path / "GitHub" / "hill-2").resolve())
     subprocess.run(["git", "init", "-q", str(tmp_path / "GitHub" / "hill")], check=True)
     with pytest.raises(ValueError, match="inside the repository"):
         server.init_project(str(tmp_path / "GitHub" / "hill" / "sub"), "Hill", "q", 0.0, 51.0, 0.01, 51.01)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))   # the home folder's name on Windows
     (tmp_path / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "Documents").mkdir(parents=True)
     with pytest.raises(ValueError, match="iCloud"):
         server.init_project(str(tmp_path / "Documents" / "hill"), "Hill", "q", 0.0, 51.0, 0.01, 51.01)
+    # Windows names the person's OneDrive folder in a variable; Documents moves inside it when it is synced.
+    monkeypatch.setenv("OneDrive", str(tmp_path / "OneDrive"))
+    with pytest.raises(ValueError, match="OneDrive"):
+        server.init_project(str(tmp_path / "OneDrive" / "Documents" / "hill"), "Hill", "q", 0.0, 51.0, 0.01, 51.01)
 
 
 def test_publishing_is_checked_for_locations(tmp_path):
     """A project is ready to publish only when private/ and data/ stay out and no shared file holds a coordinate."""
     root = server.init_project(str(tmp_path / "hill"), "Hill", "q", 0.0, 51.0, 0.01, 51.01)["project"]
-    (Path(root) / "sources" / "read-log.md").write_text("- Smith 1990, https://doi.org/10.2307/503404, doi:10.1179/mca.2013.008\n")
+    (Path(root) / "sources" / "read-log.md").write_text("- Smith 1990, https://doi.org/10.2307/503404, doi:10.1179/mca.2013.008\n", encoding="utf-8", newline="\n")
     assert server.check_before_publishing(root) == {"ready": True, "problems": [], "remote": ""}
-    (Path(root) / "notes" / "slip.md").write_text("The mound is at 39.02541, -83.43012.\n")
+    (Path(root) / "notes" / "slip.md").write_text("The mound is at 39.02541, -83.43012.\n", encoding="utf-8", newline="\n")
     from dighouse.project import commit
     commit(Path(root), "A note with a location in it")
     problems = server.check_before_publishing(root)["problems"]
@@ -830,10 +835,10 @@ def test_a_refused_second_opinion_is_on_the_record(tmp_path):
     server.second_look_failed(str(p.root), cid, "Other model", "403: this service has been disabled")
     todo = record.document(p)["still_to_do"]
     assert any("could not be answered" in t and "Settings, Account and models" in t for t in todo)
-    assert "asked, no answer" in p.path("RESEARCH.md").read_text()
+    assert "asked, no answer" in p.path("RESEARCH.md").read_text(encoding="utf-8")
     assert "second_look" not in ledger.get(p, cid)[0]["checks"]
     report.write(p) if hasattr(report, "write") else server.write_report(str(p.root))
-    text = next(p.path("reports").glob("*-search-report.md")).read_text()
+    text = next(p.path("reports").glob("*-search-report.md")).read_text(encoding="utf-8")
     assert "asked Other model" in text and "could not answer" in text
 
 
@@ -869,9 +874,9 @@ def test_original_figure_and_project_evidence(tmp_path, monkeypatch):
     lesson = "Register this plan against two withheld landmarks."
     server.write_summary(root, "Map inspected.", lesson)
     p.add_lesson(lesson)
-    assert p.path("METHODOLOGY.md").read_text().count(lesson) == 1
+    assert p.path("METHODOLOGY.md").read_text(encoding="utf-8").count(lesson) == 1
     for path in ["sources/read-log.md", "RESEARCH.md", "sources/project.json"]:
-        assert "Figure inspected (PDF page 1)" in p.path(path).read_text()
+        assert "Figure inspected (PDF page 1)" in p.path(path).read_text(encoding="utf-8")
 
 
 def test_unmatched_calibration_is_unavailable():
@@ -969,6 +974,50 @@ def test_projects_never_land_in_tmp(tmp_path, monkeypatch):
     assert lasting_folder(tmp_path / "mine") == (tmp_path / "mine").resolve()
 
 
+@pytest.mark.skipif(not system.WINDOWS, reason="Windows names: the Temp folders, and Dighouse's folder under AppData")
+def test_projects_never_land_in_a_windows_temp_folder(tmp_path, monkeypatch):
+    """On Windows a project asked for in a Temp folder, or in Dighouse's own folder, goes to the projects folder instead."""
+    import os
+    import tempfile
+    from conftest import TEMP_DIRS
+    from dighouse.project import lasting_folder, new_folder
+    monkeypatch.setenv("DIGHOUSE_PROJECTS_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(system, "temp_dirs", TEMP_DIRS)   # the real ones, which the other tests set aside
+    assert lasting_folder(Path(tempfile.gettempdir()) / "dighouse-calibration") == tmp_path / "home"
+    assert lasting_folder(Path(os.environ["SystemRoot"]) / "Temp" / "x") == tmp_path / "home"
+    assert lasting_folder(system.support_dir() / "tests") == tmp_path / "home"
+    assert new_folder(system.support_dir() / "hill") == (tmp_path / "home" / "hill").resolve()
+
+
+def test_records_read_the_same_on_every_system(tmp_path):
+    """Text is written as UTF-8 with plain line ends, and paths in records use /, whatever the system's own habits."""
+    from dighouse import ledger
+    p = Project.create(tmp_path / "same", "Petén × 2", "Is the 40° bank built?", [0.0, 51.0, 0.01, 51.01])
+    cid = ledger.create(p, "Bank at 40° × 2", "t1-r000c000", (0.005, 51.005), "Straight, 3 m × 20 m", "model-a")["id"]
+    p.note("Measured 3 m × 20 m")
+    for f in (p.path("PROJECT.md"), p.path("candidates", f"{cid}.md"), p.path("notes", "INDEX.md"),
+              next(p.path("notes").glob("20*.md")), p.path("private", "state", "project.json"), p.path(".gitignore")):
+        raw = f.read_bytes()
+        assert b"\r" not in raw, f.name
+        raw.decode("utf-8")
+    assert "Petén × 2" in p.path("PROJECT.md").read_text(encoding="utf-8")
+    assert ledger.get(p, cid)[0]["name"] == "Bank at 40° × 2"
+    assert p.rel(p.path("candidates", "img", "C-001.png")) == "candidates/img/C-001.png"
+
+
+def test_the_projects_list_is_read_from_the_windows_settings_file(tmp_path, monkeypatch):
+    """On Windows the app keeps its projects list in settings.json in Dighouse's folder, under the Mac's key name."""
+    from dighouse import funnel
+    monkeypatch.setattr(system, "WINDOWS", True)
+    monkeypatch.setattr(system, "support_dir", lambda: tmp_path)
+    assert funnel.app_projects() == []   # no settings yet
+    listed = [{"path": str(tmp_path / "one"), "name": "One"}, {"path": str(tmp_path / "two"), "name": "Two"}]
+    (tmp_path / "settings.json").write_text(json.dumps({"projects": listed}), encoding="utf-8")
+    assert funnel.app_projects() == [str(tmp_path / "one"), str(tmp_path / "two")]
+    (tmp_path / "settings.json").write_text(json.dumps({"projects": json.dumps(listed)}), encoding="utf-8")
+    assert funnel.app_projects() == [str(tmp_path / "one"), str(tmp_path / "two")]
+
+
 def test_calibration_waits_for_a_named_region(tmp_path):
     """A session's project starts with no area; calibration must not pick the known site nearest to 0, 0."""
     import pytest
@@ -1046,7 +1095,7 @@ def test_the_second_opinion_pictures_ring_the_find(tmp_path, survey):
     server.flag_candidate(root, tile, fx, fy, "Mound", "note", "model-a")
     got = server.opinion_pictures(root, "C-001")
     assert len(got["pictures"]) == 2 and all(Path(f).stat().st_size > 1000 for f in got["pictures"])
-    assert "ring" in got["question"] and all("/data/views/" in f for f in got["pictures"])
+    assert "ring" in got["question"] and all("/data/views/" in Path(f).as_posix() for f in got["pictures"])
 
 def test_who_to_tell_names_the_office_and_whether_its_record_is_open():
     """A report goes to the body that keeps the record; where that record is closed, the person is told to ask it."""
@@ -1100,12 +1149,12 @@ def test_a_calibration_is_judged_on_the_last_few_tests_of_its_site(tmp_path, mon
     root = str(tmp_path / "search")
     server.init_project(root, "Search", "Anything here?", *survey["bbox"])
     answers._scores_file().write_text(json.dumps([{"site": "cahokia", "sources": [], "found": 1, "known": 1,
-                                                   "scored": "2026-11-23", "test": f"earlier-{i}"} for i in range(3)]))
+                                                   "scored": "2026-11-23", "test": f"earlier-{i}"} for i in range(3)]), encoding="utf-8", newline="\n")
     poor = server.start_test(str(tmp_path), "cahokia")["project"]
     server.score_test(poor)  # 0 of 1 this time
     out = server.record_calibration(root, poor)
     assert out["found"] == 0 and out["pooled_tests"] == 4 and out["pooled_share"] == 0.75 and out["passed"] is True
-    assert "75% over the last 4 tests" in Project(root).path("notes").joinpath(f"{__import__('datetime').date.today()}.md").read_text()
+    assert "75% over the last 4 tests" in Project(root).path("notes").joinpath(f"{__import__('datetime').date.today()}.md").read_text(encoding="utf-8")
 
 
 def test_a_sweep_takes_only_ready_made_ground_and_says_what_it_could_not_read(tmp_path, survey):
@@ -1136,7 +1185,7 @@ def test_the_calibration_site_says_whether_its_recent_tests_pass(tmp_path, monke
     from dighouse import answers
     monkeypatch.setenv("DIGHOUSE_CACHE", str(tmp_path / "cache"))
     answers._scores_file().write_text(json.dumps([{"site": "borre", "sources": ["no:nhm-dtm-1m"], "found": 24, "known": 53,
-                                                   "scored": "2026-11-24", "test": f"t{i}"} for i in range(4)]))
+                                                   "scored": "2026-11-24", "test": f"t{i}"} for i in range(4)]), encoding="utf-8", newline="\n")
     got = answers.calibration_site([10.4, 59.3, 10.5, 59.4], "no:nhm-dtm-1m")
     assert got["site"] == "borre" and got["recent_tests"] == 4 and got["recent_passes"] is False
 
@@ -1209,7 +1258,7 @@ def test_nothing_is_prepared_after_the_session_closes(monkeypatch, tmp_path, sur
     Project(root).save("session_until", time.time() - 1)
     monkeypatch.setattr(server, "fetch_terrain", lambda *a, **k: pytest.fail("fetched after the session closed"))
     assert server._sweep(root, "no:nhm-dtm-1m", "B1=10.02,60.0,10.03,60.01", background=True) == {"not_prepared": True}
-    assert "the session's time was up" in "".join(p.read_text() for p in (tmp_path / "proj" / "notes").glob("2*.md"))
+    assert "the session's time was up" in "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "proj" / "notes").glob("2*.md"))
 
 
 def test_a_land_search_on_usgs_ground_calibrates_on_land():
@@ -1238,10 +1287,10 @@ def test_lead_progress(tmp_path):
     got = server.lead_progress(root, cid, "sent", "Chris", "Emailed the county office")
     assert got["status"] == "reported" and got["progress"][0]["step"] == "sent"
     server.lead_progress(root, cid, "answered_new", "Chris")
-    page = (tmp_path / "leads" / "candidates" / f"{cid}.md").read_text()
+    page = (tmp_path / "leads" / "candidates" / f"{cid}.md").read_text(encoding="utf-8")
     assert "## What happened next" in page and "Sent to the records office, recorded by Chris. Emailed the county office" in page
-    assert "answered: recorded by them as new on" in p.path("RESEARCH.md").read_text()
-    assert "answered: recorded by them as new" in p.path(report.write(p)["written"]).read_text()
+    assert "answered: recorded by them as new on" in p.path("RESEARCH.md").read_text(encoding="utf-8")
+    assert "answered: recorded by them as new" in p.path(report.write(p)["written"]).read_text(encoding="utf-8")
     server.lead_progress(root, cid, "undo", "Chris")
     assert server.lead_progress(root, cid, "undo", "Chris")["status"] == "no_match_in_sources_read"
     with pytest.raises(ValueError, match="no progress"):
@@ -1276,7 +1325,7 @@ def test_a_persons_own_points_show_on_the_ground_and_on_a_slice(tmp_path, survey
     lon, lat = survey["mound_lonlat"]
     csv = tmp_path / "samples.csv"
     csv.write_text(f"Name,Latitude,Longitude,Elevation_m,Note\nCore 1,{lat},{lon},70.5,top of the mound\n"
-                   f"Core 2,{lat + 1},{lon},,far away\nbad,,,,no place\n")
+                   f"Core 2,{lat + 1},{lon},,far away\nbad,,,,no place\n", encoding="utf-8", newline="\n")
     got = server.add_points(root, str(csv))
     assert got["points"] == 2 and got["on_the_ground"] == 1 and got["off_the_ground"] == ["Core 2"]
     assert got["skipped"] == ["line 4: no latitude and longitude"] and str(lat) not in json.dumps(got)
@@ -1309,15 +1358,15 @@ def test_the_ground_and_points_export_for_mapping_software(tmp_path, survey):
     server.make_tiles(root, t["terrain"], tile_m=100)
     lon, lat = survey["mound_lonlat"]
     csv = tmp_path / "samples.csv"
-    csv.write_text(f"name,lat,lon\nCore 1,{lat},{lon}\n")
+    csv.write_text(f"name,lat,lon\nCore 1,{lat},{lon}\n", encoding="utf-8", newline="\n")
     server.add_points(root, str(csv))
     files = server.export_ground(root)["files"]
-    assert all("/private/exports/" in f for f in files) and files[-1].endswith("points.geojson")
+    assert all("/private/exports/" in Path(f).as_posix() for f in files) and files[-1].endswith("points.geojson")
     with rasterio.open(files[0]) as tif:
         assert tif.count == 1 and tif.tags()["measured_from"] == "NAVD88"
         x, y = survey["mound_xy"]
         assert abs(float(next(tif.sample([(x, y)]))[0]) - survey["height_at"](x, y)) < 0.8
-    assert json.loads(Path(files[-1]).read_text())["features"][0]["properties"]["name"] == "Core 1"
+    assert json.loads(Path(files[-1]).read_text(encoding="utf-8"))["features"][0]["properties"]["name"] == "Core 1"
 
 def test_one_stray_return_does_not_flatten_a_slice():
     """Auto fits the bulk of the returns, so one return 300 m up leaves low ridges visible."""

@@ -8,7 +8,7 @@ import plistlib
 import subprocess
 from pathlib import Path
 
-from . import ledger
+from . import ledger, system
 from .project import Project
 
 ANSWERED = ("no_match_in_sources_read", "reported")
@@ -18,8 +18,8 @@ def funnel(root: str) -> dict:
     """One project's funnel. Blind tests are marked, since their finds are scored, not decided."""
     p = Project(Path(root))
     state = p.root / "private" / "state"
-    terrains = json.loads((state / "terrains.json").read_text()) if (state / "terrains.json").exists() else {}
-    tiles = json.loads((state / "tiles.json").read_text()) if (state / "tiles.json").exists() else {}
+    terrains = json.loads((state / "terrains.json").read_text(encoding="utf-8")) if (state / "terrains.json").exists() else {}
+    tiles = json.loads((state / "tiles.json").read_text(encoding="utf-8")) if (state / "tiles.json").exists() else {}
     km2 = sum(t.get("area_km2") or 0 for t in terrains.values())
     looked = sum(t["status"] in ("screened", "unreadable") for t in tiles.values())
     records = ledger.everything(p)
@@ -50,8 +50,15 @@ def totals(rows: list[dict]) -> dict:
 
 
 def app_projects() -> list[str]:
-    raw = subprocess.run(["defaults", "export", "com.chrissotraidis.dighouse", "-"], capture_output=True).stdout
+    """The folders in the app's projects list. The Mac app keeps its settings in the system's defaults; the Windows app
+    keeps the same keys in settings.json in Dighouse's own folder."""
     try:
-        return [p["path"] for p in json.loads(plistlib.loads(raw)["projects"])]
-    except (KeyError, ValueError, plistlib.InvalidFileException):
+        if system.WINDOWS:
+            listed = json.loads((system.support_dir() / "settings.json").read_text(encoding="utf-8"))["projects"]
+        else:
+            raw = subprocess.run(["defaults", "export", "com.chrissotraidis.dighouse", "-"], capture_output=True).stdout
+            listed = plistlib.loads(raw)["projects"]
+        # The list is kept as JSON text on the Mac; either form is read.
+        return [p["path"] for p in (json.loads(listed) if isinstance(listed, (str, bytes)) else listed)]
+    except (KeyError, TypeError, ValueError, OSError, plistlib.InvalidFileException):
         return []

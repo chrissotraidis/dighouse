@@ -468,7 +468,7 @@ def main(names=None):
     for make in (KEYS[n] for n in (names or KEYS)):
         key = make()
         key["built"] = built
-        (OUT / f"{key['id']}.json").write_text(json.dumps(key, indent=1, ensure_ascii=False) + "\n")
+        (OUT / f"{key['id']}.json").write_text(json.dumps(key, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         print(key["id"], len(key["features"]), "features,", sum(f["expect"] for f in key["features"]), "counted")
 
 

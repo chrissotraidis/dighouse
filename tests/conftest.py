@@ -1,9 +1,22 @@
 """A synthetic survey: forest over rolling ground, with a plaza, a 10 m mound and a blind strip."""
 
+import os
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from dighouse import national, sources
+from dighouse import national, sources, system
+
+TEMP_DIRS = system.temp_dirs
+
+
+@pytest.fixture(autouse=True)
+def folders_of_the_tests_are_not_temp(monkeypatch):
+    """Dighouse keeps projects out of the system's temp folders, and on Windows pytest's own folders are inside one.
+    So there the tests count only the Windows folder's Temp as temporary; one test puts the real rule back."""
+    if system.WINDOWS:
+        monkeypatch.setattr(system, "temp_dirs", lambda: [(Path(os.environ["SystemRoot"]) / "Temp").resolve()])
 
 BBOX = [-89.5020, 18.4990, -89.4990, 18.5020]  # about 320 m square
 MOUND_HEIGHT = 10.0
