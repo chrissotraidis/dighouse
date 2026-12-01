@@ -532,7 +532,9 @@ public sealed class EmptyChat : View
     protected override UIElement Build()
     {
         var store = App.Store;
-        Watch(store, nameof(ProjectStore.Current), nameof(ProjectStore.Status), nameof(ProjectStore.Candidates), nameof(ProjectStore.Terrains));
+        Watch(store, nameof(ProjectStore.Current));
+        // A project leads with its own page: what was found, the next step, and how far the search has got.
+        if (store.Current is not null) return new ProjectOverview();
         var (title, words) = Heading;
         var caption = Ui.Text(words, 14, color: Theme.Dim, wrap: true).MaxWidth(520);
         caption.TextAlignment = TextAlignment.Center;
