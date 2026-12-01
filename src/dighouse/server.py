@@ -583,6 +583,19 @@ def make_tiles(project: str, terrain: str, tile_m: float = 250) -> dict:
 
 
 @tool
+def follow_height(project: str, height_m: float | None = None) -> dict:
+    """Shade the ground below a height on the project's map, to follow an old lake level, a terrace or a flood line.
+
+    Returns the height used, the range of the ground's heights to choose from (low_m to high_m), the share of the
+    ground below the height, and what the heights are measured from. With no height, the ground's median is used.
+    """
+    p = Project(project).check()
+    out = tiles.shade_below(p, height_m)
+    first = next(iter(p.load("terrains", {})))
+    return {**out, "heights_above": section.heights_from(p, first)["datum"]}
+
+
+@tool
 def look_at_tiles(project: str) -> dict:
     """Look at every tile nobody has looked at, in bulk: each goes straight to a low-cost vision model in two views with
     the feature guide, and its verdict is recorded under that model's name. Every shape it points at on a tile worth a

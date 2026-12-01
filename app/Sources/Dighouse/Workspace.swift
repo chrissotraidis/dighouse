@@ -108,6 +108,12 @@ struct MapView: View {
     @State private var line: (CGPoint, CGPoint)?
     @State private var cut: Cut?
     @State private var cutting = false
+    /// Following a height: the ground below it is shaded on every tile (STUDY_LOOP S3).
+    @State private var following = false
+    @State private var level: Level?
+    @State private var levelDraft = 0.0
+    @State private var levelBusy = false
+    @State private var levelError: String?
     /// Marking a spot by hand: the mode, the place clicked (a tile and where on it), the note, and what is happening.
     @State private var marking = false
     @State private var markAt: (tile: String, x: Double, y: Double)?
@@ -257,7 +263,8 @@ struct MapView: View {
                     ZStack(alignment: .topLeading) {
                         ForEach(spots, id: \.tile.id) { spot in
                             TileView(tile: spot.tile, base: "\(store.current?.path ?? "")/data/tiles/\(spot.tile.id)-",
-                                     selected: store.selectedTile == spot.tile.id, style: style, outlined: showTiles)
+                                     selected: store.selectedTile == spot.tile.id, style: style, outlined: showTiles,
+                                     shade: following ? level?.stamp : nil)
                                 .frame(width: spot.w * scale, height: spot.h * scale)
                                 .offset(x: spot.x * scale, y: spot.y * scale)
                                 .onTapGesture {
@@ -425,7 +432,8 @@ struct MapView: View {
                 .padding(12)
             }
             .overlay(alignment: .bottomLeading) {
-                markAt != nil || !markTiles.isEmpty ? AnyView(markPanel) : cut == nil && !cutting ? AnyView(selection) : AnyView(cutCard)
+                markAt != nil || !markTiles.isEmpty ? AnyView(markPanel) : cut != nil || cutting ? AnyView(cutCard)
+                    : following ? AnyView(levelCard) : AnyView(selection)
             }
             .overlay(alignment: .bottomTrailing) {
                 if store.watching, !store.tiles.isEmpty { LiveSearch().padding(12).transition(.move(edge: .trailing).combined(with: .opacity)) }
@@ -504,6 +512,12 @@ struct MapView: View {
                 cut = nil
             } label: { Image(systemName: "line.diagonal") }
                 .buttonStyle(IconButton(size: 28, active: drawing)).help("Draw a line to cut a slice through the ground")
+            Button {
+                following.toggle()
+                if following { followHeight(nil) } else { level = nil }
+            } label: { Image(systemName: "water.waves") }
+                .buttonStyle(IconButton(size: 28, active: following))
+                .help("Follow a height: shade the ground below it, as an old lake level or a flood would reach")
             Button {
                 marking.toggle()
                 drawing = false
@@ -643,6 +657,74 @@ struct MapView: View {
                 cut = Cut(image: "", text: "Could not cut the slice: \(error.localizedDescription)")
             }
         }
+    }
+
+    private struct Level {
+        var height, low, high, share: Double
+        var datum: String?
+        /// Changes with every shading, so the tiles draw their new pictures.
+        var stamp: Int
+    }
+
+    /// Shade the ground below a height through the tools; with none, they choose the ground's median.
+    private func followHeight(_ height: Double?) {
+        guard let root = store.current?.path else { return }
+        levelBusy = true
+        levelError = nil
+        var args: JSON = ["project": root]
+        if let height { args["height_m"] = height }
+        Task { @MainActor in
+            defer { levelBusy = false }
+            do {
+                let reply = try await app.engine.callTool("follow_height", args)
+                let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON ?? [:]
+                guard let h = info["height_m"] as? Double, let low = info["low_m"] as? Double, let high = info["high_m"] as? Double else { return }
+                level = Level(height: h, low: low, high: high, share: info["share_below"] as? Double ?? 0,
+                              datum: info["heights_above"] as? String, stamp: (level?.stamp ?? 0) + 1)
+                levelDraft = h
+            } catch {
+                levelError = error.localizedDescription
+            }
+        }
+    }
+
+    @ViewBuilder private var levelCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Follow a height").font(.system(size: 13.5 * Theme.scale, weight: .semibold))
+                if levelBusy { DigIndicator() }
+                Spacer()
+                Button { following = false; level = nil } label: { Image(systemName: "xmark").accessibilityLabel("Close") }.buttonStyle(IconButton(size: 22))
+            }
+            if let level {
+                let above = level.datum.map { "m above \($0)" } ?? "m (the data does not state its datum)"
+                Text("Ground below \(String(format: "%.2f", level.height)) \(above) is shaded, \(Int((level.share * 100).rounded()))% of this ground. Drag to follow another height.")
+                    .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Text(String(format: "%.1f", level.low)).foregroundStyle(Theme.faint)
+                    Slider(value: $levelDraft, in: level.low...level.high) { editing in if !editing { followHeight(levelDraft) } }
+                        .accessibilityLabel("Height to shade below")
+                    Text(String(format: "%.1f", level.high)).foregroundStyle(Theme.faint)
+                }
+                .font(.system(size: 11.5 * Theme.scale).monospacedDigit())
+                // Fine steps for a shoreline: a slider across the whole range moves tens of centimetres a pixel.
+                HStack(spacing: 6) {
+                    Button { levelDraft = max(level.low, levelDraft - 0.1); followHeight(levelDraft) } label: { Image(systemName: "minus").accessibilityLabel("10 cm lower") }
+                        .buttonStyle(IconButton(size: 22)).disabled(levelBusy)
+                    Text(String(format: "%.2f m", levelDraft)).font(.system(size: 12.5 * Theme.scale, weight: .medium).monospacedDigit())
+                    Button { levelDraft = min(level.high, levelDraft + 0.1); followHeight(levelDraft) } label: { Image(systemName: "plus").accessibilityLabel("10 cm higher") }
+                        .buttonStyle(IconButton(size: 22)).disabled(levelBusy)
+                }
+            } else {
+                Text(levelError.map { "Could not shade the ground: \($0)" } ?? "Shading the ground…")
+                    .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12).frame(width: 360, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
+        .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+        .padding(12)
     }
 
     @ViewBuilder private var cutCard: some View {
@@ -901,6 +983,8 @@ private struct TileView: View {
     let selected: Bool
     var style = "composite"
     var outlined = true
+    /// Set while a height is followed: the tile draws its shading of the ground below it, new each time this changes.
+    var shade: Int?
     /// A light that fades when the tile has just been looked at, in the colour of its verdict.
     @State private var glow = 0.0
 
@@ -910,6 +994,9 @@ private struct TileView: View {
                 Image(nsImage: image).resizable().interpolation(.medium)
             } else {
                 Rectangle().fill(Theme.side)
+            }
+            if shade != nil, let below = Images.load(base + "below.png") {
+                Image(nsImage: below).resizable().interpolation(.none).allowsHitTesting(false)
             }
             if tile.status == "unreadable" {
                 Rectangle().fill(.black.opacity(0.5))

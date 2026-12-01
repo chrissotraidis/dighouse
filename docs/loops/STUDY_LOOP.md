@@ -112,3 +112,12 @@ Built as a new tool, `add_points` (`server.py`, with `tiles.place` to put a poin
 - **Kept private.** The points are in `private/state/points.json`. The tool's reply names them and gives no coordinates. `check_before_publishing` on the project: ready, no problems.
 - **Checks.** `uv run pytest -q`: 68 passed, with a new test that adds points (one on the ground, one off it, one row with no place), checks the reply holds no coordinate, and finds the right point on a slice. `swift test`: 13 passed.
 - **Not done yet.** Points can only be replaced as a whole, not edited one by one in the app. An elevation the person gives is shown as they gave it; the app cannot know its datum.
+
+### S3, 2026-12-01: passed
+
+Built as a new tool, `follow_height` (`server.py`, drawing in `tiles.shade_below`), a waves button on the Map with a card to choose the height (`Workspace.swift`), and each tile drawing its own shading so the overlap between tiles is not shaded twice. The tools are now 67.
+
+- **In the app.** The waves button shaded the ground below the median at Poverty Point: "Ground below 30.22 m above NAVD88 is shaded, 50% of this ground." The ridges stood out above the blue, each with a brighter shore line where the ground crosses the height. Dragging the slider to 32.26 m shaded 96%, leaving only the bluff. The + button stepped it to 30.32 m and 58%.
+- **The range.** The slider runs from the 1st to the 99th percentile of the ground's heights (26.3 to 40.0 m here), so a stray point does not stretch it.
+- **Checks.** `uv run pytest -q`: 69 passed, with a new test that the median shades half the ground, every tile gets its picture, and a height above the ground shades all of it.
+- **Not done yet.** A height typed in exactly. The shading is drawn from the ground model, so it does not show water that is really there.

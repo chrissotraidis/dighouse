@@ -196,6 +196,41 @@ def place(p: Project, lon: float, lat: float) -> tuple[str, float, float] | None
     return None
 
 
+SHADE_RGBA, SHORE_RGBA = (70, 150, 255, 110), (140, 200, 255, 235)
+
+
+def shade_below(p: Project, height_m: float | None = None) -> dict:
+    """Shade the ground below a height on every tile, to follow an old lake level or a flood line. Each tile gets a
+    see-through picture beside its others ({tile}-below.png): blue below the height, a brighter edge where the ground
+    crosses it, clear above. Returns the height, the range of the ground's heights (1st to 99th percentile) to choose
+    from, and the share of the ground below. With no height, the ground's median is used, so half of it is shaded."""
+    terrains = p.load("terrains", {}) or {}
+    grids = {}
+    for tid, meta in terrains.items():
+        dtm, _, outside = T.load_terrain(p.path(meta["file"]))
+        grids[tid] = (dtm, np.isfinite(dtm) & ~outside)
+    if not grids:
+        raise ValueError("The project has no ground yet.")
+    ground = np.concatenate([dtm[ok] for dtm, ok in grids.values()])
+    low, high = (float(v) for v in np.percentile(ground, [1, 99]))
+    if height_m is None:
+        height_m = float(np.median(ground))
+    for tile_id, tile in (p.load("tiles", {}) or {}).items():
+        dtm, ok = grids[tile["terrain"]]
+        r, c, h, w = tile["window"]
+        below = ok[r:r + h, c:c + w] & (dtm[r:r + h, c:c + w] < height_m)
+        # The shore: cells below the height with a neighbour above it
+        inner = below.copy()
+        inner[1:, :] &= below[:-1, :]; inner[:-1, :] &= below[1:, :]
+        inner[:, 1:] &= below[:, :-1]; inner[:, :-1] &= below[:, 1:]
+        rgba = np.zeros((h, w, 4), np.uint8)
+        rgba[below] = SHADE_RGBA
+        rgba[below & ~inner] = SHORE_RGBA
+        Image.fromarray(rgba, "RGBA").save(p.path("data", "tiles", f"{tile_id}-below.png"))
+    return {"height_m": round(height_m, 2), "low_m": round(low, 2), "high_m": round(high, 2),
+            "share_below": round(float((ground < height_m).mean()), 3)}
+
+
 def next_unscreened(p: Project, n: int = 8) -> list[str]:
     return [tid for tid, t in p.load("tiles", {}).items() if t["status"] == "unscreened"][:n]
 

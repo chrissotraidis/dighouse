@@ -1283,3 +1283,16 @@ def test_a_persons_own_points_show_on_the_ground_and_on_a_slice(tmp_path, survey
     stats = json.loads(server.cut_section(root, tile, fx - 0.3, fy, fx + 0.3, fy)[0])
     assert [m["name"] for m in stats["points_near"]] == ["Core 1"]
     assert stats["points_near"][0]["height_m"] == 70.5 and stats["points_near"][0]["height_from"] == "your elevation"
+
+def test_following_a_height_shades_the_ground_below_it(tmp_path, survey):
+    """Each tile gets a see-through picture of the ground below a height; with none given, half the ground is below."""
+    root = str(tmp_path / "level")
+    server.init_project(root, "Shoreline", "Where did the lake stand?", *survey["bbox"])
+    p = Project(root)
+    t = server.fetch_terrain(root, "usgs:synthetic", *survey["bbox"])
+    server.make_tiles(root, t["terrain"], tile_m=100)
+    middle = server.follow_height(root)
+    assert abs(middle["share_below"] - 0.5) < 0.02 and middle["low_m"] < middle["height_m"] < middle["high_m"]
+    assert middle["heights_above"] == "NAVD88"
+    assert all(p.path("data", "tiles", f"{tid}-below.png").exists() for tid in p.load("tiles"))
+    assert server.follow_height(root, middle["high_m"] + 50)["share_below"] == 1.0
