@@ -1,8 +1,8 @@
 # Dighouse for Windows: the goal loop
 
-Written 2026-12-01 for an agent working alone on Chris's Windows PC. **The loop runs until 03:00 JST on 2 December 2026** (18:00 UTC on 1 December), and then it stops. Chris set that time on 2 December at 00:30 JST; before then the loop had no end. It replaces the plan of 2026-11-30, which moved the Mac onto a shared web app. That plan is dropped. **The Mac app stays in Swift**, and Windows gets its own native app beside it.
+Written 2026-12-01 for an agent working alone on Chris's Windows PC. A first agent ran it until 03:00 JST on 2 December 2026, the time Chris set, and stopped half way through W5. **A second agent now takes it from there to the end.** It replaces the plan of 2026-11-30, which moved the Mac onto a shared web app. That plan is dropped. **The Mac app stays in Swift**, and Windows gets its own native app beside it.
 
-Read this page, then [AGENTS.md](../../AGENTS.md), [HANDOFF.md](../HANDOFF.md), [PARITY.md](../PARITY.md) and [DESIGN.md](../DESIGN.md). Then start at W0 and keep going until the stopping time.
+Read this page, then [AGENTS.md](../../AGENTS.md), [HANDOFF.md](../HANDOFF.md), [PARITY.md](../PARITY.md) and [DESIGN.md](../DESIGN.md). If you are picking the loop up, read "Where the loop stopped" at the head of the Log, then "How the code is written" and "Working on Chris's PC". Then start at the first goal that is not done and keep going.
 
 ## What you are building
 
@@ -18,20 +18,23 @@ Most of Dighouse is already shared. The archaeology lives in 68 Python tools (`s
 
 ## How you work
 
-You work alone. Chris is away and will not answer. Never stop to ask, and do not end your turn before the stopping time while a goal is left.
+You work alone. Chris is away and will not answer. Never stop to ask, and do not end your turn while a goal is left.
 
 ### When to stop
 
-The loop ends at **03:00 JST on 2 December 2026** (18:00 UTC on 1 December). Read the clock at the start of each step.
+The loop has no clock now. It ends when W7 is done and "The handoff" is written and checked.
 
-- **Until 02:30 JST,** work as the rest of this page says: finish the goal in hand, merge it when its checks are green, and start the next.
-- **From 02:30 JST,** start nothing new. Bring what is in hand to a state that builds and passes its tests, commit it and push it.
-- **By 03:00 JST,** the Log has an entry that says where things stand: what was built and seen, what is half done and on which branch, and the next step for whoever picks it up. HANDOFF.md says the same in a line or two. An open pull request is left open with its checks running; it is merged only if every check was green before the time.
-- **Then stop.** Leave the PC as the Log says it is. Nothing is left running: no app, no engine, no test.
+If Chris sets a time, keep it like this:
+
+- **From 30 minutes before,** start nothing new. Bring what is in hand to a state that builds and passes its tests, commit it and push it.
+- **By the time,** the Log has an entry at its head that says where things stand: what was built and seen, what is half done and on which branch, and the next step. HANDOFF.md says the same in a line or two. An open pull request is merged only if every check is green; otherwise it is left open.
+- **Then stop.** Nothing is left running: no app, no engine, no test.
+
+Whenever you stop, for any reason, leave that same entry. The next person or agent starts from it.
 
 - **Missing something?** Write it under "Waiting on Chris" in the Log, work around it or move to the next PARITY row, and come back later. Nothing in this loop needs Chris to go on.
 - **Stuck for 45 minutes on one thing?** Log what you tried, move on, and return to it after the next goal.
-- **At the end of a goal,** start the next one, if the stopping time allows. When W7 is done, go to "After W7".
+- **At the end of a goal,** start the next one. When W7 is done, write the handoff, then go to "After W7".
 - **Save often.** Commit each working step and push at least once an hour, so nothing is lost if the PC restarts.
 - **You may change the Swift app** when that is the cleanest way to keep one copy of something, for example a shared test fixture, or a shared Python tool that replaces Swift code. You cannot build Swift on Windows, so the macOS job in GitHub Actions builds and tests it. A pull request that touches `app/` merges only when that job is green. Keep such changes small, change no Mac behaviour you were not fixing, and list them under "For the Mac" in the Log so a Mac agent can check them in the running Mac app.
 
@@ -114,7 +117,7 @@ windows/
   Dighouse.App/           WinUI 3: Views/, Controls/, Themes/Theme.xaml, Web/ (map, 3D)
   Dighouse.Tests/         xUnit for Core, including the shared fixtures
   Dighouse.UITests/       FlaUI tests of the running app
-  scripts/                build.ps1, test.ps1, package.ps1
+  scripts/                env.ps1, start.ps1, press.ps1, keys.ps1, drag.ps1, screenshot.ps1, make_icons.py (package.ps1 in W6)
 tests/fixtures/shared/    data both apps must read the same way, and what each must make of it
 scripts/fake_engine.py    the stand-in engine
 docs/windows/pictures/    screenshots of the Windows app
@@ -160,6 +163,83 @@ Keep the **same file and type names**, so a change on one side is easy to find o
 
 Start every child process with no console window (`CreateNoWindow = true`). Check that the engine's own tool server does not open one either, because [openai/codex #48023](https://github.com/openai/codex/issues/48023) reports console windows for some tool servers on Windows. Set `PYTHONUTF8=1` in the tool server's environment (`mcp_servers.dighouse.env`), next to `DIGHOUSE_PROJECTS_HOME`.
 
+### How the code is written
+
+Before you write a screen, read two finished pairs side by side: `Decide.swift` with `Views/Decide.cs`, and `SettingsView.swift` with `Views/SettingsView.cs`. New code looks like them. These are the rules they follow.
+
+**The core** (`Dighouse.Core`)
+
+- It has no WinUI in it, so it is tested without a window. State and actions go here. A screen only draws them.
+- A class a screen watches extends `Observable` and changes a property with `Set(ref field, value)`. That tells the screen on the window's thread, whichever thread made the change.
+- A type or a method has its Swift twin's name, in C# case: `askSecondOpinions` is `AskSecondOpinions`. A long Swift file may be one class in several files (`AppState.cs`, `AppState.Work.cs`, `AppState.Opinions.cs`).
+- JSON from the engine and the tools is read with `Json.cs`: `node.Str("key")`, `.Int`, `.Num`, `.Bool`, `.Obj`, `.Objs`, `.Strs`. A missing or mistyped value is null, as with Swift's `as?`.
+- Settings keep the Mac's key names: `Settings.Shared.String("model")`.
+- An action the Mac sends to a tool goes to the same tool with the same arguments: `await Engine.CallTool("set_status", new JsonObject { ... })`. No archaeology is written in C#.
+- Child processes start through `Shell`, with no console window and without the `CODEX_*` variables.
+- A list that is a Swift literal (the tools in plain words, the workflows, the commands, the places to start, the test sites) is never typed twice. `scripts/port_swift_data.py` writes it as a `*.Data.cs` file. For a new list, teach the script to read it.
+
+**The screens** (`Dighouse.App`)
+
+- Screens are C# code, with no XAML. Only the colours are XAML (`Themes/Theme.xaml`).
+- A screen, or a part of one, extends `View` (`Ui.cs`). `Build()` returns the whole part from the state. Inside it, `Watch(App, nameof(AppState.Something))` names what makes it draw again. The second form, `Watch(source, key, action, names)`, changes one thing in place: use it where a text box or a long list must not be made again. `Later()` asks for one redraw soon.
+- Layout uses `Ui.V`, `Ui.H`, `Ui.Z`, `Ui.Spacer`, `.Fill()`, `.Margin()`, `.Size()`, `.MaxWidth()`, `Ui.Box`, `Ui.Scroll` and `CardGrid`. Gaps and sizes are the Swift view's own numbers.
+- Words are drawn with `Ui.Text(words, size)`, so they follow the five text sizes. Set a font size no other way.
+- Colours come from `Theme` by the Mac's names: `Theme.Dim`, `Theme.Faint`, `Theme.Ink(0.07)`, `Theme.Brush("tan", 0.15)`. No colour is written in a view. A new colour goes in `Core.swift` and `Theme.xaml` together, and the parity test compares them.
+- Buttons and pieces come from `Controls/`: `PrimaryButton`, `SecondaryButton`, `PlainButton`, `CardButton`, `SurfaceButton`, `IconButton`, `RowButton`, `PillMenu`, `Segmented`, `StepSlider`, and `Pieces.Panel`, `PageSection`, `Badge`, `IconTile`, `Hairline`, `EmptyLine` and `Field`. Menus open with `Menus.Show` and `Menus.Popover`. Do not use a bare WinUI `Button`.
+- An icon is `Glyph.Make("the.sf.symbol.name")`, by the name the Mac uses. For a new one, add it to `ICONS` in `windows/scripts/make_icons.py` and run `uv run --with fonttools python windows/scripts/make_icons.py`.
+- Everything a person can press has a name. `.Named("...")` is what Narrator reads and what the tests press. `.Tip("...")` is its help. A name must single the thing out on its screen: "Close this card", and not a second "Close".
+- The words are the Mac's words, copied from the Swift view. "Mac" becomes "PC" and ⌘ becomes Ctrl. `uv run python scripts/words_parity.py Decide` lists what one Swift file's screen still lacks.
+- A sheet goes through `SheetLayer` (`MainView.Sheets.cs`) and a page through `PageHost` (`MainView.cs`). A page that is not built shows `ComingPage`, in plain words. No button is left that does nothing.
+- Work that takes time runs off the window's thread, and the screen shows that it is working (`DigIndicator`). DESIGN.md allows no stall over 250 ms.
+- A map or a 3D view is a page in `Dighouse.App/Web/` with its library beside it, loaded from the app's own files. `Workspace.Sources.cs` shows how a WebView2 is set up here.
+
+**Both**
+
+- Comments are `///` lines in plain words. They say what a person sees, or why the code is so, as the files around them do. Where Windows differs from the Mac, say so and say why.
+- Files are UTF-8 with plain line ends. There is one namespace, `Dighouse`.
+- Keep it small. What the Swift does in forty lines should not take two hundred in C#.
+- Recheck every control you rewire in the running app, as AGENTS.md asks.
+
+**Tests**
+
+- A test's name is a sentence: `APersonDecidesAFindAndTakesItBack`.
+- **Logic** is tested in `windows/Dighouse.Tests` with xUnit. `new Home()` gives a test an empty home folder, so nothing of the person's is touched. Anything both apps must read the same way gets a case in `tests/fixtures/shared/` (`cases.json`, the project, the saved chat) and a test on each side.
+- **The interface** is tested in `windows/Dighouse.UITests`. `using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES")` starts the app with the stand-in engine and the real tools. Then `app.Press("Name")`, `app.Type("Box", "words")`, `app.Says("words")`, `app.Shows("Name")`, `app.Gone("Name")`, `app.Keys(...)`, `app.Drag(...)` and `app.Picture("name-1440")`. `Running.FixtureProject("name")` copies the shared project.
+- Launch arguments are settings for one launch: `-openPage`, `-openProject`, `-openTab`, `-layout`, `-settingsPart`, `-toolboxPart`, `-userName`, `-model`.
+- A new screen gets at least one interface test that walks its main path and takes its picture.
+- The stand-in engine replays saved chats (`scripts/fake_engine.py`, `tests/fixtures/shared/engine/`). A screen that needs the agent to do something new gets a new saved chat.
+
+### Working on Chris's PC
+
+- **The checkout** is `%USERPROFILE%\GitHub\dighouse`. Start every shell with `. windows\scripts\env.ps1`. It goes to the checkout, drops the variables an agent's own shell carries (with them the engine's sandbox fails; Log, W0), and sends caches and temporary files to the work folder.
+- **The work folder** is `D:\DighouseDev`. C: is nearly full, so anything large goes on D:. The folder holds:
+  - the .NET 10 SDK (`dotnet`), and the NuGet and uv caches;
+  - a downloaded engine (`engine\cli\codex-x86_64-pc-windows-msvc.exe`);
+  - projects for checks (`projects\poverty-point` has real lidar, your points and finds; `shared-fixture`; `decide-check`);
+  - pictures taken by hand (`shots`) and the first agent's notes (`NOTES.md`).
+- **D: does not record who owns a folder, and has no hard links.** Git refuses a repository there unless `safe.directory` allows it; `env.ps1` sets that for the shell. One offline test of the points cache fails there. Both pass on C: and on the runners.
+- **Build and test.**
+
+  ~~~powershell
+  uv sync
+  uv run pytest -q
+  dotnet test windows/Dighouse.Tests
+  dotnet build windows/Dighouse.App
+  dotnet test windows/Dighouse.UITests
+  uv run python scripts/words_parity.py
+  ~~~
+
+  `DIGHOUSE_PICTURES=1` makes the interface tests save their pictures again. `DIGHOUSE_TEST_GROUND=D:\DighouseDev\projects\poverty-point` runs the map test on real ground. `DIGHOUSE_APP=<exe>` tests another copy, such as an installed one. `DIGHOUSE_LIVE=1` with `DIGHOUSE_LIVE_HOME` naming an empty folder on D: runs the live test of the core.
+- **Look at the app by hand.** `windows\scripts\start.ps1 -Fake` starts the Debug build with the stand-in engine, in a home folder of its own. Without `-Fake` it starts with the real engine and the person's real folders. `-AppArgs` passes settings for that launch. Then:
+  - `press.ps1 "Name"` presses a control, `press.ps1 -List` lists what is on screen, and `press.ps1 -Type "words" -Into "Box"` types;
+  - `keys.ps1 "^k"` sends keys (`-Where` sends them to a file dialog);
+  - `drag.ps1 -From 900,400 -To 1100,400` drags, and `-Wheel 3` turns the wheel;
+  - `screenshot.ps1 -Out file.png` saves the whole window.
+
+  Close the app when you are done.
+- **The real engine.** `%LOCALAPPDATA%\Dighouse` is set up and signed in through `~/.codex`. Start with `-AppArgs '-model','primary/gpt-6.1-terra'`, the cheapest model listed. `scripts/engine_check.py` talks to the engine without the app.
+- **Left by the checks.** `%USERPROFILE%\Dighouse` holds `poverty-point` and `blind-test-2026-12-01-1`, made by the real engine. Strays: `%LOCALAPPDATA%\Dighouse-check`, and `aside`, `home-*`, `live-home-1` and `tmp` under `D:\DighouseDev`. Move things aside. Never delete a folder and what is in it.
+
 ## Keeping both apps the same, and easy to keep the same
 
 - **One copy of the archaeology.** It stays in the Python tools. Windows may need logic that today exists only in Swift. If moving it into a Python tool would let both apps share it simply, do that and switch the Swift app over in the same pull request, with the macOS job as the guard. Otherwise port it to C# beside its Swift twin.
@@ -185,7 +265,7 @@ Pin each new action to a full commit SHA, as `checks.yml` does.
 
 ## Goals
 
-Each goal is done when its check passes and you have logged what you saw. Then start the next, until the stopping time ("When to stop"). A goal the time cuts short is left on its branch, with the Log saying how far it got.
+Each goal is done when its check passes and you have logged what you saw. Then start the next. A goal that is cut short is left on its branch, with the Log saying how far it got.
 
 ### W0: the tools run on Windows
 
@@ -241,6 +321,22 @@ These are the features the archaeologist asked for, so they matter most.
 
 **Done when** each of these PARITY rows says Works on Windows, and one short blind test runs to its scorecard with the real engine.
 
+#### What is left of W5, in order
+
+The first half is merged (#11). Do the rest on the branch `codex/windows-w5b`, as one pull request, in this order. Each item is one turn of the cycle: read the Swift, build, see it, test it, take its picture, set its PARITY row, log it, commit.
+
+1. **New project's map, and the map on Home of where open data reaches.** `Where.swift` and the map in `NewProjectView.swift` become `Views/Where.cs` and a MapLibre page in `Dighouse.App/Web/`. A person must be able to choose an area on it, see the open surveys and the areas already searched, and go on to Create. Until then a person cannot choose an area by hand. This is the one new technique in W5. Settle here how a WebView2 page is hosted, and 3D uses the same.
+   - The page and the library are the app's own files. Nothing but map tiles comes from the web. Read OpenFreeMap's terms first, and show its credits on the map.
+   - The page tells the app what was chosen with a web message. Take it as data: check its shape, and run nothing from it. The page may go nowhere else. Sources shows other people's pages, and keeps messages off.
+   - Put each library's licence beside it, as the icons' licence is.
+2. **A find's card in Decide.** The nine close views, For and Against, the two flights (Compare two flights), the old maps, and the keys. `Decide.swift` is the specification, and `words_parity.py Decide` lists about 100 texts still missing.
+3. **The Toolbox.** `ToolboxView.swift` and `ToolboxAct.swift` become `Views/ToolboxView.cs` and `Views/ToolboxAct.cs`. `Route.Toolbox` in `MainView.cs` shows `ComingPage` today. `-toolboxPart` opens one part for a test.
+4. **The rest of Settings.** Claude's account, checking a second model, the free keys, Space used with Clear, Tools, How it runs, and the row for new versions (the check itself is W6).
+5. **Turn it in 3D.** `Relief3D.swift` becomes `Views/Relief3D.cs` and a three.js page.
+6. **The small rest.** Report a problem with coordinates taken out (`Basics.swift`). Export project as a zip. Publishing, and `/publish`. `Review.swift`. Then see what is built and was never pressed: a timed session started and ended, a lead's progress, the letter to the records office, calibration, Search this properly, and Give this page to the agent.
+
+W5's check with the real engine is done: a blind test ran to its scorecard (Log, W5). Use the real engine again only for what is new: an area chosen on the map going into a real project, and one tool run from the Toolbox.
+
 ### W6: install, update and the rest
 
 - The Velopack installer and a `SHA256SUMS` file, built by `windows/scripts/package.ps1` and as a CI artifact. Never publish them.
@@ -252,6 +348,15 @@ These are the features the archaeologist asked for, so they matter most.
 
 **Done when** the installer installs the app for the current user, the app opens and passes the welcome guide, a faked newer version offers the right file, and uninstalling leaves the projects folder in place.
 
+Notes from the first agent. None of this has been tried:
+
+- **Where the installer puts the app.** Dighouse keeps its engine, tools, settings and keys in `%LOCALAPPDATA%\Dighouse`. Velopack is said to install for the current user under `%LOCALAPPDATA%`, in a folder named after the pack's id, and to remove that folder on uninstall. Check this before anything else. If the two would be one folder, give the pack an id that is not `Dighouse`, so that uninstalling never takes a person's settings and keys. Log what you chose. "Done when" then also means: uninstalling leaves `%LOCALAPPDATA%\Dighouse` in place.
+- **Tools go on D:.** Install `vpk` with `dotnet tool install --tool-path D:\DighouseDev\dotnet-tools vpk`. `env.ps1` has that folder on the PATH.
+- **Test the installed copy** with the interface tests: `DIGHOUSE_APP` names its exe.
+- **Git on a drive that does not record owners.** In a shell that has not run `env.ps1`, make a project on D: from the running app and see whether it gets its history. If git refuses ("dubious ownership"), the tools must allow that one folder themselves. Log what you saw.
+- **Notifications.** `Notify.Say` in the core is only a hook today.
+- Uninstall the app after the check. Leave no installed copy on the PC.
+
 ### W7: parity and a release rehearsal
 
 - Every PARITY row says Works on Windows, with the date.
@@ -259,6 +364,20 @@ These are the features the archaeologist asked for, so they matter most.
 - A full set of screenshots is in `docs/windows/pictures/`.
 - The README gets a short "Windows (coming)" note, and HANDOFF.md and this Log say where things stand.
 - A draft pull request from `codex/windows` into `main`, with a plain summary, is left for Chris.
+
+### The handoff
+
+When W7 is done, or when you stop for good before it, leave things so that Chris can open the app, and a later agent can go on, without asking you anything.
+
+1. **The Log** gets an entry at its head, "Where things stand": each goal and whether it is done, what was seen with the real engine, what was never seen, and the next step.
+2. **HANDOFF.md.** Its Windows section says what the app does, how to build, test and package it, and what is left. Its counts match the code.
+3. **PARITY.md.** Every row's Windows cell is true today. A row that was not seen says what was not seen.
+4. **The checks.** The offline tests, the core tests, the interface tests and the parity scripts pass on the PC, and every job is green on `codex/windows`.
+5. **The draft pull request** from `codex/windows` into `main` exists, with a plain summary and the list under "For the Mac". Do not merge it.
+6. **The PC.** Nothing is running. Move `%LOCALAPPDATA%\Dighouse` aside, to `Dighouse-aside-<date>` beside it, so that Chris's first run is a first run, and say in the Log where it went. List what the checks left under `%USERPROFILE%\Dighouse` and leave it there. No installed copy is left.
+7. **A last message to Chris.** What works, what was not seen, what waits on him, and where the installer file is.
+
+After the handoff, go on with "After W7", and bring the handoff up to date at the end of each pass.
 
 ### After W7
 
@@ -278,6 +397,7 @@ Nothing here blocks the loop.
 - Merging `codex/windows` into `main`, and publishing the first release for both systems.
 - A Mac agent to take a full set of Mac screenshots for comparison, and to check in the running Mac app any Swift change listed under "For the Mac".
 - Whether the Windows app should offer the engine's stronger sandbox (`elevated`), which asks for an administrator once. It runs with `unelevated` until then (Log, W0).
+- The scorecard of a blind test names the model the agent said it was, and the agent can be wrong (Log, where the loop stopped). The app knows which model ran. Whether it should say so to the tools is Chris's call, because it changes how a test is recorded on both systems.
 
 ## Log
 
@@ -287,6 +407,7 @@ Newest first. Each entry gives the date and time, the goal, what was built, what
 
 Swift changes made from Windows, to be checked in the running Mac app:
 
+- W4 and the first half of W5 changed nothing in `app/`. `scripts/port_swift_data.py` now also reads the test sites in `BlindTest.swift`: change them in the Swift file and run the script.
 - W3 added two tests to `app/Tests/DighouseTests/SharedFixtureTests.swift` (29 in all): how a `/` command is read from a draft, and how a model's title for a chat is tidied, both from `tests/fixtures/shared/cases.json`. No app code changed. `scripts/port_swift_data.py` now also reads `StartingPoints` in `HomeView.swift`, `SlashCommands.all` in `Commands.swift` and `Tutorial.point`: change those in the Swift file and run the script.
 - W2 changed nothing in `app/`. One thing for a Mac agent to look at: `Setup.prepareTools` fails for good when `tools-env` exists without a Python in it (uv says "not a valid Python environment"); the Windows twin now clears such a folder first.
 - W1 added `app/Tests/DighouseTests/SharedFixtureTests.swift`: 13 tests that read `tests/fixtures/shared`. No app code changed. The macOS job runs them (27 tests in all).
@@ -294,7 +415,15 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
-- **2026-12-02, 02:05 JST (2026-12-01, 17:05 UTC). W5, the first half: everything else people use.** Pull request #11. W4 was merged as #10 when its checks went green. W5 is not finished; "Where the loop stopped", in the entry above this one once it is written, says what is left.
+- **2026-12-02, 03:00 JST (2026-12-01, 18:00 UTC). Where the loop stopped, and where the next agent starts.** Written a few hours later, when Chris asked for the loop to be handed to a second agent.
+  - **Stopped at the time Chris set,** half way through W5. W0 to W4 are merged (#6 to #10). The first half of W5 is merged too (#11, with all six checks green). Nothing is half done on a branch: `codex/windows` holds everything, builds, and passes its tests.
+  - **The next step** is the second half of W5, on a new branch `codex/windows-w5b`, in the order under W5 in Goals. Then W6, W7 and the handoff.
+  - **Added to this page for the next agent:** "How the code is written", "Working on Chris's PC", the order for the rest of W5, notes under W6, and "The handoff". `windows/scripts/env.ps1` and `start.ps1` are new. The first agent kept its own copies outside the repository; these were started once with the stand-in engine and opened Settings.
+  - **Checked after stopping: which model ran the blind test.** The scorecard reads "5 min · primary/gpt-6.2-astra", and the app had been started on 6.1 Terra. The engine's own record of that chat says 6.1 Terra throughout: the session, the turn and the thread's settings. The name on the scorecard is the one the agent gave for itself each time it marked a find (the `model` of `flag_candidate`), and the score takes the name given most often (`score_project` in `answers.py`). The agent named a model it was not. So the W5 entry below is right that 6.1 Terra ran the test, and the scorecard's line shows what the agent said. The Mac shows the same line. It is under "Waiting on Chris".
+  - **PARITY corrected.** Three rows said less than was built: the sandbox, blind tests, and Settings.
+  - **Counts.** 65 tests of the logic (and 1 live) and 22 of the interface. 80 offline tests, of which one fails only on D: (it needs hard links). 29 for the Mac. 49 pictures: `blind-test-scorecard-real-engine.png` is the scorecard of the test above. `words_parity.py` lists 590 of the Mac's 1,508 texts as missing.
+  - **Left on the PC.** No app is running. `%LOCALAPPDATA%\Dighouse` is still the working copy for checks with the real engine. It is **not** moved aside yet: the next agent needs it, and moves it at the handoff. `%USERPROFILE%\Dighouse` holds `poverty-point` and `blind-test-2026-12-01-1`.
+- **2026-12-02, 02:05 JST (2026-12-01, 17:05 UTC). W5, the first half: everything else people use.** Pull request #11. W4 was merged as #10 when its checks went green. W5 is not finished; "Where the loop stopped", the entry above this one, says what comes next.
   - **Built.**
     - *The project's own page* (`ProjectOverview.cs`): the question, what a search here can check, the next step with its button and the smaller choice beside it, What was found with the strongest finds' pictures, the project's chats, The search so far, the last run, and the project folder with live counts.
     - *Decide* (`Decide.cs`): Needs you one find at a time, with its rank, the suggestion and its reason, the second opinion, the ground around it, its tile and its slice; Agree with the suggestion, or another decision with a reason; Skip, back, Undo; Agree in bulk from pictures with ticks; Done with where the decisions went and Undo on each. The search report opens as a sheet, with Decide at its foot.
