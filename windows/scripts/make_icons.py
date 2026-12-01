@@ -23,6 +23,11 @@ CACHE = Path.home() / ".cache" / "dighouse-icons"
 
 # SF Symbols name -> Fluent icon name. A name ending in "!" is drawn filled.
 ICONS = {
+    "key.fill": "key!",
+    "circle.dotted": "circle_hint", "square.3.layers.3d": "layer",
+    "circle.dotted": "circle_hint", "square.3.layers.3d": "layer",
+    "books.vertical": "library", "circle.dotted.circle": "circle_hint", "circle.grid.3x3": "grid_dots",
+    "exclamationmark.circle.fill": "error_circle!", "list.bullet.rectangle": "apps_list_detail", "lock.fill": "lock_closed!",
     "archivebox": "archive", "arrow.clockwise": "arrow_clockwise", "arrow.down.circle": "arrow_circle_down",
     "arrow.down.right.and.arrow.up.left": "arrow_minimize", "arrow.left.and.right": "arrow_bidirectional_left_right",
     "arrow.right": "arrow_right", "arrow.right.circle": "arrow_circle_right", "arrow.triangle.2.circlepath": "arrow_sync",

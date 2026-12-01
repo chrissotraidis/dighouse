@@ -17,7 +17,9 @@ public static class Images
         var key = $"{path}#{stamp}";
         if (cache.TryGetValue(key, out var hit)) return hit;
         if (cache.Count > 400) cache.Clear();
-        try { return cache[key] = new BitmapImage(new Uri(path)); }
+        // The system keeps pictures by their address. A file drawn again (a slice at another stretch) has the same
+        // address, so it is told to read the file.
+        try { return cache[key] = new BitmapImage { CreateOptions = BitmapCreateOptions.IgnoreImageCache, UriSource = new Uri(path) }; }
         catch (Exception e) when (e is UriFormatException or IOException) { return null; }
     }
 
@@ -54,7 +56,7 @@ public static class MarkdownText
     static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
 
     /// One line of words with its bold, italic, code and links.
-    public static TextBlock Line(string text, double size = 14, Brush? color = null, Windows.UI.Text.FontWeight? weight = null)
+    public static TextBlock Line(string text, double size = 14, Brush? color = null, Windows.UI.Text.FontWeight? weight = null, Action<string>? follow = null)
     {
         var block = new TextBlock
         {
@@ -73,25 +75,33 @@ public static class MarkdownText
                 hyperlink.Inlines.Add(run);
                 block.Inlines.Add(hyperlink);
             }
+            else if (span.Link is { Length: > 0 } local && follow is not null && !local.Contains("://"))
+            {
+                // A link to one of the project's own files: the page that shows the text says where it goes.
+                var hyperlink = new Hyperlink { Foreground = Theme.Accent };
+                hyperlink.Inlines.Add(run);
+                hyperlink.Click += (_, _) => follow(local);
+                block.Inlines.Add(hyperlink);
+            }
             else block.Inlines.Add(run);
         }
         return block;
     }
 
-    public static FrameworkElement Make(string text)
+    public static FrameworkElement Make(string text, Action<string>? follow = null)
     {
         var parts = new StackPanel { Spacing = 10 };
         foreach (var block in Markdown.Parse(text))
         {
             switch (block.Kind)
             {
-                case Markdown.Kinds.Paragraph: parts.Children.Add(Line(block.Text)); break;
+                case Markdown.Kinds.Paragraph: parts.Children.Add(Line(block.Text, follow: follow)); break;
                 case Markdown.Kinds.Heading: parts.Children.Add(Line(block.Text, 15, weight: Ui.Semibold).Margin(0, 4, 0, 0)); break;
                 case Markdown.Kinds.Bullet:
                     var mark = Ui.Text(block.Mark, 14, color: Theme.Dim).Top();
                     mark.MinWidth = 14;
                     mark.TextAlignment = TextAlignment.Right;
-                    parts.Children.Add(Ui.H(8, VerticalAlignment.Top, mark, Line(block.Text).Fill()));
+                    parts.Children.Add(Ui.H(8, VerticalAlignment.Top, mark, Line(block.Text, follow: follow).Fill()));
                     break;
                 case Markdown.Kinds.Code:
                     var code = new TextBlock
@@ -100,13 +110,13 @@ public static class MarkdownText
                     };
                     parts.Children.Add(Ui.Box(code, Theme.Black(0.3), 8, new Thickness(10)));
                     break;
-                case Markdown.Kinds.Table: parts.Children.Add(Table(block.Rows ?? [])); break;
+                case Markdown.Kinds.Table: parts.Children.Add(Table(block.Rows ?? [], follow)); break;
             }
         }
         return parts;
     }
 
-    static FrameworkElement Table(IReadOnlyList<IReadOnlyList<string>> rows)
+    static FrameworkElement Table(IReadOnlyList<IReadOnlyList<string>> rows, Action<string>? follow)
     {
         var grid = new Grid { ColumnSpacing = 14 };
         var columns = rows.Count == 0 ? 0 : rows.Max(r => r.Count);
@@ -123,7 +133,7 @@ public static class MarkdownText
             }
             for (var c = 0; c < rows[r].Count; c++)
             {
-                var cell = Line(rows[r][c], 13, r == 0 ? Theme.Text : Theme.Dim, r == 0 ? Ui.Semibold : Ui.Regular).Margin(0, 8);
+                var cell = Line(rows[r][c], 13, r == 0 ? Theme.Text : Theme.Dim, r == 0 ? Ui.Semibold : Ui.Regular, follow).Margin(0, 8);
                 Grid.SetRow(cell, r);
                 Grid.SetColumn(cell, c);
                 grid.Children.Add(cell);

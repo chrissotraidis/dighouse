@@ -562,7 +562,12 @@ public sealed class EmptyChat : View
     /// In a project: the parts of the search that can run now. The project's own page comes with W4 of the Windows loop.
     FrameworkElement Project()
     {
-        var tiles = Flows.Select(flow => (UIElement)new StartTile(flow.Icon, flow.Title, flow.Summary, () => App.Run(flow))).ToArray();
+        // The tutorial's ring goes on the step it asks for: getting the ground, then looking at the tiles.
+        var tiles = Flows.Select(flow =>
+        {
+            FrameworkElement tile = new StartTile(flow.Icon, flow.Title, flow.Summary, () => App.Run(flow));
+            return (UIElement)(flow.Id == "terrain" ? Coach.Ring(tile, Tutorial.Target.GetTerrain, 14) : flow.Id == "screen" ? Coach.Ring(tile, Tutorial.Target.Screen, 14) : tile);
+        }).ToArray();
         return new CardGrid(tiles) { Count = 2, Gap = 10 };
     }
 }

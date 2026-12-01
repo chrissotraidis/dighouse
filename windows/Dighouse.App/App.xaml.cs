@@ -212,6 +212,13 @@ public partial class App : Application
         try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception) { }
     }
 
+    /// Show a file in File Explorer, selected in its folder.
+    public static void RevealFile(string file)
+    {
+        if (Environment.GetEnvironmentVariable("DIGHOUSE_ENGINE") is not null) return;   // a check with the stand-in engine opens no windows
+        try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + file.Replace('/', '\\') + "\"") { UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception) { }
+    }
+
     /// Choose a Dighouse project folder (one that contains PROJECT.md) and open it.
     public static async Task ChooseProjectFolder()
     {
