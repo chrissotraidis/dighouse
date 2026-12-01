@@ -12,6 +12,16 @@ final class BasicsTests: XCTestCase {
         XCTAssertFalse(Updates.isNewer("v0.1.9", than: "0.2.0"))
     }
 
+    /// A file the person's Codex config names relative to ~/.codex is written in full in Dighouse's own config,
+    /// so the engine finds it; other lines are copied as they are.
+    func testRelativeConfigFilesPointBackToCodex() {
+        let codex = URL(fileURLWithPath: "/Users/someone/.codex")
+        XCTAssertEqual(Paths.anchored("model_catalog_json = \"opencodex-catalog.json\"", in: codex),
+                       "model_catalog_json = \"/Users/someone/.codex/opencodex-catalog.json\"")
+        XCTAssertEqual(Paths.anchored("model_catalog_json = \"/tmp/catalog.json\"", in: codex), "model_catalog_json = \"/tmp/catalog.json\"")
+        XCTAssertEqual(Paths.anchored("openai_base_url = \"http://127.0.0.1:10100/v1\"", in: codex), "openai_base_url = \"http://127.0.0.1:10100/v1\"")
+    }
+
     /// Freeing space removes only downloads no project holds: a file linked from a project stays, and counts once.
     func testFreeingKeepsWhatProjectsHold() throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("disk-\(UUID().uuidString)")

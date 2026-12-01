@@ -1604,6 +1604,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var openFiles: (([URL]) -> Void)?
 
     func application(_ application: NSApplication, open urls: [URL]) { openFiles?(urls.filter(\.isFileURL)) }
+
+    /// The window comes back where it was closed, on whichever screen. AppKit keeps its frame under "main", but the
+    /// SwiftUI window opened on the main screen whatever was kept. A frame on a screen no longer attached is left alone.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        DispatchQueue.main.async {
+            guard let window = NSApp.windows.first(where: { $0.frameAutosaveName == "main" }),
+                  let kept = UserDefaults.standard.string(forKey: "NSWindow Frame main") else { return }
+            let numbers = kept.split(separator: " ").compactMap { Double($0) }
+            guard numbers.count >= 4 else { return }
+            let frame = NSRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+            guard NSScreen.screens.contains(where: { $0.frame.contains(NSPoint(x: frame.midX, y: frame.midY)) }) else { return }
+            window.setFrame(frame, display: true)
+        }
+    }
 }
 
 @main

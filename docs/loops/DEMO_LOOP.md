@@ -1,0 +1,37 @@
+# Dighouse demo loop: show an archaeologist what she asked for
+
+Planned and started 2026-12-01, for a video call on 2026-12-02 with the archaeologist whose requests shaped [STUDY_LOOP.md](STUDY_LOOP.md). Read that loop first. Its features (heights on slices, your own points, following a height, coverage from coordinates, export for GIS) are what this loop shows.
+
+## Why this loop
+
+The call walks through Dighouse on a shared screen and then talks about her work. She asked about three places: the layout of Poverty Point, old lake levels in a Lake Lahontan basin in Nevada, and lidar coverage in southern New Mexico. Whatever she brings up, the newest build should be the one on screen, with a project ready for each place, and every view readable over a video call.
+
+## Goals
+
+Each goal is done when its check passes in the running app on the external screen. Record what was seen in the Log.
+
+| Goal | What | Check |
+|---|---|---|
+| D1 | **Reopens where it was left.** The window comes back on the screen and at the size it was closed at. | Closed on the external screen, relaunched, and it opens there without being moved. |
+| D2 | **A slice opens large.** Pressing a slice's picture shows it across the window, with its words, so it reads over a shared screen. | A slice at Poverty Point opened large and closed again. |
+| D3 | **Choose the stretch.** The slice card offers Auto, ×1, ×2, ×5 and ×10. A fixed stretch draws heights that many times taller than lengths, so slices can be compared. | The same slice drawn at ×1 and ×5 says so on the picture, and the heights it reports do not change. |
+| D4 | **Type a height.** Follow a height takes a height typed in exactly, as well as the slider and the 10 cm steps. | 30.50 typed shades the ground below 30.50 m. |
+| D5 | **A project for each place.** Poverty Point (ready since the rehearsal), a public slope in a Lake Lahontan basin with a slice across its benches, and coverage at a public place in southern New Mexico checked from coordinates. | Each opens in the newest build and shows its ground. The Lahontan slice shows benches, or the log says it does not. |
+| D6 | **The newest build is the one for the call.** The 0.2.1 copy stays aside as a fallback only. One copy runs at a time. | The run of show rehearsed end to end in the newest build, timed, with pictures saved as a fallback. |
+
+Not in this loop, and listed in STUDY_LOOP under "Still to fix": names for a known site's features, the height under the pointer, editing one point, and Windows.
+
+## The loop (every turn)
+
+1. Read this file and the log below.
+2. Pick the lowest unfinished goal, build it, and run its check in the app on the external screen.
+3. Fix what the check shows. Run `uv run pytest -q` and `swift test`. Commit.
+4. Stop when D1 to D6 pass, or a decision is needed from Chris.
+
+The app runs only on the external screen while this loop runs, as in STUDY_LOOP.
+
+## Log
+### D1 and an engine fix, 2026-12-01: passed
+
+- **The engine stopped.** "The Codex engine did not answer: failed to load workspace requirements: No such file or directory." That afternoon OpenCodex had added `model_catalog_json = "opencodex-catalog.json"` to `~/.codex/config.toml`, a path relative to `~/.codex`. Dighouse copies the top of that file into its own Codex folder, where the file is missing, so the engine could not read its config. The released 0.2.1 has the same fault. `Paths.anchored` now writes such a path in full (`Core.swift`), with a test in `BasicsTests`. After a relaunch the engine answered and the usage dial came back.
+- **D1.** AppKit kept the window's frame under "main", on the external screen, but the window opened on the Mac's own screen at every launch. The app now puts it back where it was closed, if that screen is still attached (`AppDelegate` in `AppState.swift`). Relaunched, it came back on the external screen without being moved.
