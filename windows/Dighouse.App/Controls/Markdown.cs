@@ -17,7 +17,9 @@ public static class Images
         var key = $"{path}#{stamp}";
         if (cache.TryGetValue(key, out var hit)) return hit;
         if (cache.Count > 400) cache.Clear();
-        try { return cache[key] = new BitmapImage(new Uri(path)); }
+        // The system keeps pictures by their address. A file drawn again (a slice at another stretch) has the same
+        // address, so it is told to read the file.
+        try { return cache[key] = new BitmapImage { CreateOptions = BitmapCreateOptions.IgnoreImageCache, UriSource = new Uri(path) }; }
         catch (Exception e) when (e is UriFormatException or IOException) { return null; }
     }
 

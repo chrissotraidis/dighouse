@@ -120,6 +120,18 @@ public sealed class Running : IDisposable
         Thread.Sleep(400);
     }
 
+    /// Drag the pointer across the window, or click when the two places are one. Places are fractions of the window:
+    /// (0.5, 0.5) is its middle.
+    public void Drag(double fromX, double fromY, double toX, double toY)
+    {
+        Window.SetForeground();
+        Thread.Sleep(200);
+        var r = Window.BoundingRectangle;
+        var (a, b) = (new Point((int)(r.X + r.Width * fromX), (int)(r.Y + r.Height * fromY)), new Point((int)(r.X + r.Width * toX), (int)(r.Y + r.Height * toY)));
+        if (a == b) FlaUI.Core.Input.Mouse.Click(a); else FlaUI.Core.Input.Mouse.Drag(a, b);
+        Thread.Sleep(400);
+    }
+
     /// A copy of the project both apps' tests read (tests/fixtures/shared/project), in a folder of this run's own.
     public static string FixtureProject(string name)
     {

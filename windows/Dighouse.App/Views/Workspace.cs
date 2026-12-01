@@ -97,7 +97,7 @@ public sealed class WorkspaceView : View
         UIElement page = App.Tab switch
         {
             WorkTab.Notes => new NotesView(),
-            WorkTab.Map => new EmptyPane("dig.grid", "Map", "The ground, the tiles and the finds on them come to this tab in the next step of the Windows loop (W4)."),
+            WorkTab.Map => new MapView(),
             WorkTab.Records => new RecordsView(),
             WorkTab.Sources => new SourcesView(),
             _ => new DataView(),
