@@ -52,6 +52,8 @@ public sealed class SettingsPage : View
         {
             SettingsSection.Account => new AccountSettings(),
             SettingsSection.Look => new LookSettings(),
+            SettingsSection.Data => new DataSettings(),
+            SettingsSection.About => new AboutSettings(),
             _ => Pieces.Panel(Pieces.EmptyLine("dig.trowel", "This part of Settings is not built in Dighouse for Windows yet. The Mac has it, and the Windows loop builds it next (W5)."), 14),
         });
         // One column in the middle of the page, as on Home and in the Toolbox.
@@ -230,5 +232,74 @@ public sealed class AccountSettings : View
             return SettingsPage.Row("Thinking effort", $"{App.ModelName} has no effort steps in the model list.", null);
         var steps = Segmented.Make(model.Efforts.Select(e => (e, EffortWords.Label(e))), effort, chosen => App.Effort = chosen, compact: true).Named("Thinking effort");
         return Ui.V(6, Ui.H(16, Ui.Text("Thinking effort", 13.5, Ui.Medium), Ui.Spacer(8), steps), Ui.Text(EffortWords.Note(effort, model), 12.5, color: Theme.Dim, wrap: true)).Margin(14);
+    }
+}
+
+/// Where the work is kept on this PC, and what leaves it.
+public sealed class DataSettings : View
+{
+    protected override UIElement Build()
+    {
+        Watch(App.State.Store, nameof(ProjectStore.Projects));
+        static UIElement Show(string folder) => new SecondaryButton("Show", action: () => { Directory.CreateDirectory(folder); App.Reveal(folder); });
+        var choose = new SecondaryButton("Choose…", action: async () =>
+        {
+            var picker = new Windows.Storage.Pickers.FolderPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
+            picker.FileTypeFilter.Add("*");
+            if (await picker.PickSingleFolderAsync() is not { } folder) return;
+            Settings.Shared.Set("projectsHome", folder.Path);
+            Later();
+        });
+        var folders = Pieces.Panel(Ui.V(0,
+            SettingsPage.Row("Projects folder", Paths.Short(Paths.ProjectsHome), Ui.H(8, Show(Paths.ProjectsHome), choose)), Pieces.Hairline(),
+            SettingsPage.Row("Chats, catalogs and the tools", Paths.Short(Paths.Support), Show(Paths.Support)), Pieces.Hairline(),
+            SettingsPage.Row("Downloads kept for later", Paths.Short(Paths.Cache), Show(Paths.Cache))));
+        // One line each: what it is and what happens to it, then where it goes. Nothing after the words means it stays here.
+        static UIElement Line(string icon, string what, string detail, string? to = null)
+        {
+            var colour = to is null ? Theme.Green : Theme.Tan;
+            var words = Ui.Text("", 12.5, color: Theme.Dim, wrap: true);
+            words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = what, FontWeight = Ui.Medium, Foreground = Theme.Text, FontSize = 13 * Theme.Scale });
+            words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + detail });
+            var where = Ui.Box(Ui.H(4, Glyph.Make(to is null ? "lock.fill" : "arrow.up.right", 11 * Theme.Scale, color: colour), Ui.Text(to ?? "Stays here", 11.5, Ui.Medium, colour)).Middle(),
+                               Theme.Brush(to is null ? "green" : "tan", 0.13), 11, new Thickness(8, 0, 8, 0)).Size(height: 22);
+            return Ui.H(12, Glyph.Make(icon, 12.5 * Theme.Scale, medium: true, colour).Size(width: 18), words.Fill(), where).Margin(14, 8);
+        }
+        var privacy = Pieces.Panel(Ui.V(0,
+            Line("mappin.and.ellipse", "Locations", "in each project's private folder"), Pieces.Hairline(),
+            Line("doc.text", "Records, notes and reports", "carry no location; a report is a draft only you send"), Pieces.Hairline(),
+            Line("key", "Keys", "in a file only you can read"), Pieces.Hairline(),
+            Line("bubble.left", "Messages and pictures", "to the model you chose, through the engine", "Model provider"), Pieces.Hairline(),
+            Line("magnifyingglass", "An area or search words", "to the open data service asked, and nothing else", "Open data")));
+        return Ui.V(14, SettingsPage.GroupTitle("On this PC"), folders, new CloudNotice(),
+            SettingsPage.GroupTitle("Privacy", SettingsPage.StatusWord(true, "Locations never leave this PC")), privacy,
+            Ui.Text("Space used with Clear, and the free keys two open data services ask for, are not built in Dighouse for Windows yet.", 12.5, color: Theme.Faint, wrap: true));
+    }
+}
+
+/// The version, and help.
+public sealed class AboutSettings : View
+{
+    protected override UIElement Build()
+    {
+        var (app, setup) = (App.State, App.State.Setup);
+        var version = Engine.Version;
+        var versions = $"Dighouse {version}, engine {(setup.CodexVersion.Length == 0 ? "not found" : setup.CodexVersion)}";
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
+        FrameworkElement mark = Images.Load(icon) is { } picture ? new Image { Source = picture, Width = 56, Height = 56 } : Pieces.IconTile("dig.trowel", 56);
+        var top = Ui.H(14, mark, Ui.V(4, Ui.Text($"Dighouse {version}", 17, Ui.Semibold), Ui.Text("A free, open tool for searching public lidar for places people built.", 12.5, color: Theme.Dim, wrap: true)).Fill(),
+            new SecondaryButton("GitHub", "arrow.up.right", action: () => App.OpenPage("https://github.com/chrissotraidis/dighouse"))).Margin(14);
+        var copy = new SecondaryButton("Copy", action: () =>
+        {
+            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            data.SetText(versions);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+        }).Tip("Copy these to include when you report a problem.");
+        return Ui.V(14, Pieces.Panel(Ui.V(0, top, Pieces.Hairline(), SettingsPage.Row("Versions", versions, copy))),
+            SettingsPage.GroupTitle("Help"),
+            Pieces.Panel(SettingsPage.Row("Welcome guide", "What Dighouse does, and what it needs on this PC.", new SecondaryButton("Open", action: () => app.ShowWelcome = true))),
+            Ui.Text("Open source, under the Apache 2.0 licence. The word lidar is written in lowercase here, as the US Geological Survey writes it.", 12.5, color: Theme.Faint, wrap: true),
+            Ui.Text("The check for new versions and Report a problem are not built in Dighouse for Windows yet.", 12.5, color: Theme.Faint, wrap: true));
     }
 }
