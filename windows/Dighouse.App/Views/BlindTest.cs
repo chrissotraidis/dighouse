@@ -62,3 +62,69 @@ public sealed class TestPicker : View
         return card.Tip($"Start a blind test on {site.Title}").Named(site.Title);
     }
 }
+
+/// What a blind test scored: found, missed and extra, a map with both, and a close look at each miss and extra.
+public static class Scorecard
+{
+    static AppState App => Dighouse.App.State;
+
+    static UIElement Tally(string number, string label, Microsoft.UI.Xaml.Media.Brush colour) =>
+        Ui.Box(Ui.V(1, Ui.Text(number, 22, Ui.Semibold, colour), Ui.Text(label, 11.5, color: Theme.Dim)), Theme.Ink(0.04), 10, new Thickness(12, 8, 12, 8));
+
+    static UIElement Legend(bool filled, Microsoft.UI.Xaml.Media.Brush colour, string label) =>
+        Ui.H(4, new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(4.5), Background = filled ? colour : Theme.Clear, BorderBrush = colour, BorderThickness = new Thickness(1.5) },
+            Ui.Text(label, 11.5, color: Theme.Dim));
+
+    static UIElement Section(string root, string title, IEnumerable<(string id, string words)> rows, System.Text.Json.Nodes.JsonObject? close)
+    {
+        var cards = rows.Select(row =>
+        {
+            var picture = close.Str(row.id) is { } path && Images.Load(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar))) is { } image ? Images.Filling(image, 8).Shaped(1) : null;
+            return (UIElement)Ui.V(4, picture, Ui.Text(row.id, 12, Ui.Medium), Ui.Text(row.words, 11.5, color: Theme.Dim, lines: 3));
+        }).ToArray();
+        return Ui.V(8, Ui.Text(title, 13.5, Ui.Semibold), new CardGrid(cards) { Least = 150, Gap = 10 });
+    }
+
+    public static FrameworkElement? Make(string root)
+    {
+        System.Text.Json.Nodes.JsonObject? s;
+        try { s = Json.ParseObject(File.ReadAllText(Path.Combine(root, "private", "state", "score.json"))); } catch (IOException) { return null; }
+        if (s is null) return null;
+        var key = s.Obj("key");
+        var (found, known) = (s.Int("found") ?? 0, s.Int("known") ?? 0);
+        var missed = s.Objs("missed").ToList();
+        var extra = s.Strs("extra");
+        var names = s.Obj("finds");
+        var pictures = s.Obj("pictures");
+        var close = pictures.Obj("close");
+        var tallies = new List<UIElement?>
+        {
+            Tally($"{found} of {known}", "found", Theme.Green), Tally($"{missed.Count}", "missed", missed.Count == 0 ? Theme.Faint : Theme.Amber), Tally($"{extra.Count}", "not in the key", Theme.Tan),
+        };
+        if (s.Num("area_km2") is > 0 and var area) tallies.Add(Tally($"{(s.Int("finds_to_review") ?? names?.Count ?? 0) / area:F0}", "to look over per sq km", Theme.Dim));
+        tallies.Add(Ui.Spacer());
+        if (s.Int("minutes") is { } minutes) tallies.Add(Ui.Text($"{minutes} min · {s.Str("model") ?? ""}", 12, color: Theme.Faint));
+        var parts = new List<UIElement?>
+        {
+            Ui.H(10, Ui.Text($"It was {key.Str("name") ?? "a known site"}", 18, Ui.Semibold), Ui.Text(key.Str("place") ?? "", 13, color: Theme.Faint)).Left(),
+            Ui.H(12, tallies.ToArray()),
+        };
+        if (s.Obj("with_rises") is { } with && with.Int("found") is { } withFound && with.Int("rises") is { } rises && withFound > found)
+            parts.Add(Ui.Text($"With the {rises} measured rises the tools list for you to look over, {withFound} of {known} are in front of you.", 12.5, color: Theme.Dim, wrap: true));
+        if (pictures.Str("map") is { } map && Images.Load(Path.Combine(root, map.Replace('/', Path.DirectorySeparatorChar))) is { } picture)
+        {
+            parts.Add(Ui.V(6, Images.Whole(picture, 520, 10), Ui.H(14, Legend(false, Theme.Tan, "published, found"), Legend(false, Theme.Amber, "published, missed"), Legend(true, Theme.Green, "the agent's finds")).Left()));
+        }
+        if (missed.Count > 0)
+        {
+            parts.Add(Section(root, "Missed", missed.Select(m => (m.Str("feature") ?? "",
+                $"{m.Str("what") ?? ""}, {m.Str("source") ?? ""}." + (m.Str("stage") is { } stage ? $" Lost: {stage}." : "") + (m.Num("relief_m") is { } relief ? $" About {relief:F1} m of relief." : ""))), close));
+        }
+        if (extra.Count > 0) parts.Add(Section(root, "Not in the key", extra.Select(id => (id, names.Str(id) ?? "")), close));
+        parts.Add(Ui.Text((s.Str("note") ?? "") + " The key: " + (key.Str("published") ?? ""), 12, color: Theme.Faint, wrap: true));
+        parts.Add(Ui.H(10, TestSites.All.FirstOrDefault(site => site.Id == key.Str("id")) is { } again
+                ? new SecondaryButton("Run it again", "arrow.clockwise", action: () => { App.ReportShown = null; App.StartTest(again); }) : null,
+            new SecondaryButton("Try a new area", "mappin.and.ellipse", action: () => { App.ReportShown = null; App.StartProject(); })).Left());
+        return Ui.V(14, parts.ToArray());
+    }
+}

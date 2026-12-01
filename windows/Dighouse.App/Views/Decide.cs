@@ -504,7 +504,10 @@ public sealed class ReportSheet(string file) : View
                     : string.Join(", ", new[] { needs > 0 ? $"{needs} need{(needs == 1 ? "s" : "")} you" : null, agree > 0 ? $"{agree} to agree with" : null }.OfType<string>()) + "." + stays,
                     13, needs + agree > 0 ? Ui.Medium : Ui.Regular, needs + agree > 0 ? Theme.Text : Theme.Dim, wrap: true).Fill(),
                 needs + agree > 0 ? new PrimaryButton("Decide", action: () => { App.ReportShown = null; App.OpenDecide(); }) : null);
-        return Ui.V(0, head, Pieces.Hairline(), Ui.Scroll(body.Margin(24)).Fill(), Pieces.Hairline(), ((FrameworkElement)foot).Margin(24, 14))
+        // A blind test opens on its scorecard; the report follows.
+        var card = store.Current?.Path is { } root ? Scorecard.Make(root) : null;
+        var page = card is null ? body : Ui.V(16, card, Pieces.Hairline(), body);
+        return Ui.V(0, head, Pieces.Hairline(), Ui.Scroll(page.Margin(24)).Fill(), Pieces.Hairline(), ((FrameworkElement)foot).Margin(24, 14))
             .Size(Math.Min(760, Math.Max(480, bounds.Width - 40)), Math.Min(740, Math.Max(400, bounds.Height - 40)));
     }
 }
