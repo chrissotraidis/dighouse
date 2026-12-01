@@ -99,7 +99,7 @@ public sealed class WorkspaceView : View
             WorkTab.Notes => new NotesView(),
             WorkTab.Map => new EmptyPane("dig.grid", "Map", "The ground, the tiles and the finds on them come to this tab in the next step of the Windows loop (W4)."),
             WorkTab.Records => new EmptyPane("dig.brush", "Records", "Each find's record comes to this tab in the next step of the Windows loop (W4)."),
-            WorkTab.Sources => new EmptyPane("dig.sieve", "Sources", "What was read for this project comes to this tab in the next step of the Windows loop (W4)."),
+            WorkTab.Sources => new SourcesView(),
             _ => new EmptyPane("dig.layers", "Data", "The project's downloads, your own points and the exports come to this tab in the next step of the Windows loop (W4)."),
         };
         return new Border { Background = Theme.Bg, Child = Ui.V(0, Ui.H(4, tabs).Left().Margin(12, 0).Size(height: 46), Pieces.Hairline(), page.Fill()) };
