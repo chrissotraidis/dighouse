@@ -34,6 +34,7 @@ public static partial class Icons
         ["books.vertical"] = (0xE762, false),
         ["brain"] = (0xF1EE, false),
         ["bubble.left"] = (0xF286, false),
+        ["bubble.left.and.text.bubble.right"] = (0xF8C8, false),
         ["building.2"] = (0xE20B, false),
         ["building.columns"] = (0xE20D, false),
         ["calendar"] = (0xE24E, false),
