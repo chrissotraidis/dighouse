@@ -364,6 +364,78 @@ public sealed record Attachment(string Path)
 /// An open lidar survey from a public catalog.
 public sealed record Survey(string Id, string Title, string Collected, string Why, string Url, IReadOnlyList<double> Box, IReadOnlyList<double> Start);
 
+/// A place to begin: a known site to learn on, or an area where searching is still useful.
+public sealed record StartingPoint(string Id, StartingPoint.Kinds Kind, string Title, string Place, string About, string Source, string Name, string Question,
+                                   IReadOnlyList<string> Box)
+{
+    public enum Kinds { Learn, Search, Own, Chat }
+
+    public string? Dataset { get; init; }
+    /// Where the New project map opens when no area is set yet, as latitude, longitude and span in degrees.
+    public IReadOnlyList<double>? Look { get; init; }
+    /// A place name to look up when the New project page opens, for a project started from typed text.
+    public string? Search { get; init; }
+    /// The general chat this project is made from. It moves into the project once the project exists.
+    public string? Chat { get; init; }
+    /// Why this area, as the chat settled it.
+    public string? WhyHere { get; init; }
+    /// What the chat read and ruled out, and the chat itself in plain words: the project's first records.
+    public IReadOnlyList<string> Sources { get; init; } = [];
+    public IReadOnlyList<string> RuledOut { get; init; } = [];
+    public string? Conversation { get; init; }
+    /// Make the project in the person's GitHub folder rather than the Dighouse folder. Only ever set because they asked.
+    public bool InGitHub { get; init; }
+    /// Run the whole search once the project is made, because the person asked for a search.
+    public bool SearchNow { get; init; }
+
+    public (double lat, double lon)? Centre
+    {
+        get
+        {
+            var n = Box.Select(b => double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : (double?)null).OfType<double>().ToList();
+            return n.Count == 4 ? ((n[1] + n[3]) / 2, (n[0] + n[2]) / 2) : null;
+        }
+    }
+}
+
+/// A project the agent offered from a general chat (suggest_project): what the New project page is filled in with.
+public sealed class ProjectOffer
+{
+    public string Name = "", Question = "", Purpose = "", Feasibility = "", WhyHere = "", Place = "", Folder = "";
+    public List<double>? Box;
+    public List<string> Sources = [], RuledOut = [];
+    public bool InGitHub, SearchNow;
+
+    /// From the tool's reply.
+    public static ProjectOffer? From(string? reply)
+    {
+        var info = Json.ParseObject(reply);
+        if (info.Bool("offered") != true || info.Str("name") is not { } name || info.Str("question") is not { } question) return null;
+        var box = (info.At("box") as JsonArray)?.Select(n => n.Num()).OfType<double>().ToList();
+        return new ProjectOffer
+        {
+            Name = name, Question = question, Purpose = info.Str("purpose") ?? "", Feasibility = info.Str("feasibility") ?? "",
+            WhyHere = info.Str("why_here") ?? "", Place = info.Str("place") ?? "", Box = box is { Count: 4 } ? box : null,
+            Sources = info.Strs("sources"), RuledOut = info.Strs("ruled_out"), InGitHub = info.Bool("work_in_github") ?? false,
+            Folder = info.Str("folder") ?? "", SearchNow = info.Bool("search_now") ?? false,
+        };
+    }
+
+    /// A chat in plain words for the project's notes: what the person said, what the agent answered, and each step.
+    public static string Conversation(IEnumerable<ChatItem> items)
+    {
+        var lines = items.Select(item => item.Kind switch
+        {
+            ChatItem.Kinds.User => "**Person:** " + item.Text,
+            ChatItem.Kinds.Agent => item.Text.Length == 0 ? null : "**Agent:** " + item.Text,
+            ChatItem.Kinds.Step => item.Tool == "thinking" ? null : "- " + item.Text,
+            _ => null,
+        }).OfType<string>();
+        var all = string.Join("\n\n", lines);
+        return all.Length > 40_000 ? all[..40_000] : all;
+    }
+}
+
 /// A tool server the person added to Dighouse.
 public sealed record ToolServer([property: JsonPropertyName("name")] string Name, [property: JsonPropertyName("command")] string Command)
 {
@@ -376,6 +448,9 @@ public static class Words
 {
     /// 2 for 2.0, 1.5 for 1.5, and no more than six decimal places.
     public static string Number(double x) => x.ToString("#,0.######", CultureInfo.CurrentCulture);
+
+    /// A number as the tools and the records write one, whatever the system's language.
+    public static string Plain(double x) => x.ToString("R", CultureInfo.InvariantCulture);
 
     /// "Nov 21, 2026".
     public static string Day(DateTime date) => date.ToString("MMM d, yyyy", CultureInfo.CurrentCulture);

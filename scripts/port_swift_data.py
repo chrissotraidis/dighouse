@@ -3,8 +3,8 @@
     uv run python scripts/port_swift_data.py           # rewrite the C# files
     uv run python scripts/port_swift_data.py --check   # fail when a C# file is not what the Swift gives
 
-The Mac app's lists (the tools in plain words, the workflows and their prompts, the open data sources) are Swift
-literals. A Swift literal is nearly a C# one, so each list is copied with a few changes: "new" before a type, labels
+The Mac app's lists (the tools in plain words, the workflows and their prompts, the open data sources, the places to
+start, the commands) are Swift literals. A Swift literal is nearly a C# one, so each list is copied with a few changes: "new" before a type, labels
 with a capital letter, nil as null. Change the list in the Swift file, run this, and commit both. The words that differ
 between the systems are in WORDS. tests/test_windows_parity.py runs the check."""
 
@@ -38,6 +38,38 @@ PORTS = [
             ("static let moreSources: [DataSource] = [", "public static readonly DataSource[] MoreSources = ["),
             ("static let notYet: [(String, String)] = [", "public static readonly (string, string)[] NotYet = ["),
             ("static let rules = [", "public static readonly string[] Rules = ["),
+        ],
+    },
+    {
+        "swift": "app/Sources/Dighouse/HomeView.swift",
+        "cs": "windows/Dighouse.Core/HomeView.Data.cs",
+        "class": "StartingPoints",
+        "types": ["StartingPoint"],
+        "enums": {".learn": "StartingPoint.Kinds.Learn", ".search": "StartingPoint.Kinds.Search", ".own": "StartingPoint.Kinds.Own"},
+        "lists": [
+            ("static let own = StartingPoint(", "public static readonly StartingPoint Own = new StartingPoint("),
+            ("static let all: [StartingPoint] = [", "public static readonly StartingPoint[] All = ["),
+            ("static let teaser: [String: String] = [", "public static readonly Dictionary<string, string> Teaser = new() {"),
+        ],
+    },
+    {
+        "swift": "app/Sources/Dighouse/Commands.swift",
+        "cs": "windows/Dighouse.Core/Commands.Data.cs",
+        "class": "SlashCommands",
+        "types": ["SlashCommand"],
+        "enums": {".search": "SlashCommand.Groups.Search", ".chat": "SlashCommand.Groups.Chat"},
+        "lists": [
+            ("static let all: [SlashCommand] = [", "public static readonly SlashCommand[] All = ["),
+        ],
+    },
+    {
+        "swift": "app/Sources/Dighouse/Tutorial.swift",
+        "cs": "windows/Dighouse.Core/Tutorial.Data.cs",
+        "class": "Tutorial",
+        "types": ["StartingPoint"],
+        "enums": {".learn": "StartingPoint.Kinds.Learn"},
+        "lists": [
+            ("static let point = StartingPoint(", "public static readonly StartingPoint Point = new StartingPoint("),
         ],
     },
 ]
@@ -99,7 +131,7 @@ def to_cs(swift: str, port: dict, opening: str, cs_opening: str) -> str:
         out.append(piece)
     cs = cs_opening + "".join(out)
     if cs_opening.endswith("{"):   # a dictionary: "key": value becomes ["key"] = value, and it closes with a brace
-        cs = re.sub(r'(?m)^(\s*)("[^"\n]+"): new ', r"\1[\2] = new ", cs)
+        cs = re.sub(r'(?m)^(\s*)("[^"\n]+"): ', r"\1[\2] = ", cs)
         cs = cs[: cs.rindex("]")] + "}"
     return "    " + cs + ";"
 

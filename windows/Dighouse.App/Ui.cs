@@ -156,11 +156,54 @@ public static class Ui
     };
 }
 
+/// Cards side by side in columns of one width, wrapping onto new rows; the cards of a row are one height. With a
+/// count, there are always that many columns; without, as many as fit at the least width.
+public sealed class CardGrid : Panel
+{
+    public double Least = 200, Gap = 12;
+    public int? Count;
+    int columns = 1;
+    readonly List<double> heights = [];
+
+    public CardGrid(params UIElement?[] cards)
+    {
+        foreach (var card in cards) if (card is not null) Children.Add(card);
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        var width = double.IsInfinity(available.Width) ? 800 : available.Width;
+        columns = Math.Max(1, Count ?? (int)((width + Gap) / (Least + Gap)));
+        var each = Math.Max(0, (width - Gap * (columns - 1)) / columns);
+        heights.Clear();
+        for (var i = 0; i < Children.Count; i++)
+        {
+            Children[i].Measure(new Windows.Foundation.Size(each, double.PositiveInfinity));
+            if (i % columns == 0) heights.Add(0);
+            heights[^1] = Math.Max(heights[^1], Children[i].DesiredSize.Height);
+        }
+        return new Windows.Foundation.Size(width, heights.Sum() + Gap * Math.Max(0, heights.Count - 1));
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        var each = Math.Max(0, (final.Width - Gap * (columns - 1)) / columns);
+        double y = 0;
+        for (var i = 0; i < Children.Count; i++)
+        {
+            var (row, column) = (i / columns, i % columns);
+            if (column == 0 && row > 0) y += heights[row - 1] + Gap;
+            Children[i].Arrange(new Windows.Foundation.Rect(column * (each + Gap), y, each, heights[row]));
+        }
+        return final;
+    }
+}
+
 /// A part of the window that draws itself from the app's state and draws itself again when that state changes, as a
 /// SwiftUI view does. Build makes the whole part; Watch names what it depends on. Several changes at once make one redraw.
 public abstract class View : UserControl
 {
-    readonly List<(System.ComponentModel.INotifyPropertyChanged source, System.ComponentModel.PropertyChangedEventHandler handler)> watched = [];
+    readonly List<(System.ComponentModel.INotifyPropertyChanged source, System.ComponentModel.PropertyChangedEventHandler handler, string key)> watched = [];
     bool pending;
 
     protected View()
@@ -172,7 +215,7 @@ public abstract class View : UserControl
         Unloaded += (_, _) =>
         {
             Theme.ScaleChanged -= Redraw;
-            foreach (var (source, handler) in watched) source.PropertyChanged -= handler;
+            foreach (var (source, handler, _) in watched) source.PropertyChanged -= handler;
             watched.Clear();
         };
     }
@@ -182,10 +225,24 @@ public abstract class View : UserControl
     /// Draw again when this changes: any of its properties, or only the ones named.
     protected void Watch(System.ComponentModel.INotifyPropertyChanged source, params string[] names)
     {
-        if (watched.Any(w => ReferenceEquals(w.source, source))) return;
+        if (watched.Any(w => ReferenceEquals(w.source, source) && w.key == "")) return;
         System.ComponentModel.PropertyChangedEventHandler handler = (_, e) => { if (names.Length == 0 || names.Contains(e.PropertyName)) Later(); };
         source.PropertyChanged += handler;
-        watched.Add((source, handler));
+        watched.Add((source, handler, ""));
+    }
+
+    /// Do this when something changes, in place of drawing the whole part again: a part with a text box, or a long
+    /// list, changes only what has to. The key names the job, so building again replaces it.
+    protected void Watch(System.ComponentModel.INotifyPropertyChanged source, string key, Action changed, params string[] names)
+    {
+        foreach (var old in watched.Where(w => ReferenceEquals(w.source, source) && w.key == key).ToList())
+        {
+            old.source.PropertyChanged -= old.handler;
+            watched.Remove(old);
+        }
+        System.ComponentModel.PropertyChangedEventHandler handler = (_, e) => { if (names.Length == 0 || names.Contains(e.PropertyName)) changed(); };
+        source.PropertyChanged += handler;
+        watched.Add((source, handler, key));
     }
 
     /// Draw again soon, once, however many times this is asked before then.
