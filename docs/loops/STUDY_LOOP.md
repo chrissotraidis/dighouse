@@ -163,4 +163,6 @@ Chris sent a screenshot of the project overview in a narrow chat column: the Whe
 - **Coverage from a pin:** try a pin on the edge of a survey. Opening your own file from Home, without a project first.
 - **Export:** open the GeoTIFF and GeoJSON in QGIS or ArcGIS (QGIS is not on this Mac).
 - **Layout:** the rest of the app (Home, Decide, Settings, Toolbox, the Data tab) was not checked at the narrowest widths.
+- **Height under the pointer:** tried on the large slice and taken out (DEMO_LOOP D8). A press or the pointer gave no reading in the running app. The slice's saved table holds every height.
+- **A high stretch on a long slope** cuts off the ends of the line, because the picture is centred on the ground. Drawing the ground relative to the line between its ends would keep it all in view.
 - **Windows:** none of this is on Windows; PARITY.md lists each row as not built there.
