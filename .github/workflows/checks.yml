@@ -66,3 +66,21 @@ jobs:
         working-directory: app
       - run: swift test
         working-directory: app
+
+  windows-app:
+    name: The Windows app's logic builds and its tests pass
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      # The tests start the stand-in engine, which runs the real tools.
+      - run: uv sync --locked
+      - run: dotnet test windows/Dighouse.Tests

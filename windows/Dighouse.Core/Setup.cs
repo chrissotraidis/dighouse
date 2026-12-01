@@ -1,0 +1,309 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace Dighouse;
+
+/// Finds what Dighouse needs on this PC: the Codex engine, a model router, and the tools' runtime.
+public sealed class Setup : Observable
+{
+    bool isChecked, ocxRunning, toolsReady, toolsBusy, engineBusy, uvBusy;
+    string path = "", codexVersion = "", claudeVersion = "";
+    string? codex, uv, claude, toolsSource, toolsProblem, engineProblem, uvProblem;
+    double engineProgress;
+
+    public bool Checked { get => isChecked; private set => Set(ref isChecked, value); }
+    public string Path { get => path; private set => Set(ref path, value); }
+    public string? Codex { get => codex; private set => Set(ref codex, value); }
+    public string CodexVersion { get => codexVersion; private set => Set(ref codexVersion, value); }
+    public string? Uv { get => uv; private set => Set(ref uv, value); }
+    public bool OcxRunning { get => ocxRunning; private set => Set(ref ocxRunning, value); }
+    /// Claude Code, when the person has it: second opinions can go to Claude through it, and its agent can use the tools.
+    public string? Claude { get => claude; private set => Set(ref claude, value); }
+    public string ClaudeVersion { get => claudeVersion; private set => Set(ref claudeVersion, value); }
+    public string? ToolsSource { get => toolsSource; private set => Set(ref toolsSource, value); }
+    public bool ToolsReady { get => toolsReady; private set => Set(ref toolsReady, value); }
+    public bool ToolsBusy { get => toolsBusy; private set => Set(ref toolsBusy, value); }
+    public string? ToolsProblem { get => toolsProblem; private set => Set(ref toolsProblem, value); }
+
+    static string Venv => System.IO.Path.Combine(Paths.Support, "tools-env");
+    public string ToolsBinary => System.IO.Path.Combine(Venv, "Scripts", "dighouse-tools.exe");
+    static string Python => System.IO.Path.Combine(Venv, "Scripts", "python.exe");
+    static string Marker => System.IO.Path.Combine(Paths.Support, "tools-source.txt");
+
+    /// What the prepared tools were built from: where they live and the exact list of parts they need.
+    string? Stamp
+    {
+        get
+        {
+            if (ToolsSource is null) return null;
+            byte[] lockFile;
+            try { lockFile = File.ReadAllBytes(System.IO.Path.Combine(ToolsSource, "uv.lock")); } catch (IOException) { lockFile = []; }
+            return ToolsSource + "\n" + Convert.ToHexStringLower(SHA256.HashData(lockFile));
+        }
+    }
+
+    public string Skill
+    {
+        get
+        {
+            if (ToolsSource is null) return "";
+            foreach (var candidate in new[] { System.IO.Path.Combine(ToolsSource, "SKILL.md"), System.IO.Path.Combine(ToolsSource, "skills", "dighouse", "SKILL.md") })
+            {
+                try { return File.ReadAllText(candidate, Encoding.UTF8); } catch (IOException) { }
+            }
+            return "";
+        }
+    }
+
+    /// The folders where a person's command-line tools usually are, added to the PATH the app was started with.
+    static string FullPath()
+    {
+        var home = Paths.Home;
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var usual = new[]
+        {
+            System.IO.Path.Combine(home, ".local", "bin"), System.IO.Path.Combine(roaming, "npm"),
+            System.IO.Path.Combine(local, "Microsoft", "WinGet", "Links"), System.IO.Path.Combine(home, ".cargo", "bin"),
+        };
+        var have = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).ToList();
+        have.AddRange(usual.Where(u => !have.Contains(u, StringComparer.OrdinalIgnoreCase)));
+        return string.Join(System.IO.Path.PathSeparator, have);
+    }
+
+    public async Task Detect()
+    {
+        var home = Paths.Home;
+        var found = FullPath();
+        Path = found;
+        // A downloaded Dighouse carries its own uv, so nothing has to be installed first.
+        Uv = Shell.Existing([System.IO.Path.Combine(AppContext.BaseDirectory, "bin", "uv.exe"), Shell.OnPath("uv", found), InstalledUv,
+                             System.IO.Path.Combine(home, ".local", "bin", "uv.exe"), System.IO.Path.Combine(home, ".cargo", "bin", "uv.exe")]);
+        if (Environment.GetEnvironmentVariable("DIGHOUSE_ENGINE") is { Length: > 0 } standIn)
+        {
+            // A stand-in engine for tests (scripts/fake_engine.py), named as a whole command.
+            Codex = standIn;
+            CodexVersion = "stand-in";
+        }
+        else
+        {
+            // A PC can hold several copies of the engine: one installed for the command line, one inside the Codex app.
+            // The newest wins, because providers refuse their newer models to an older engine.
+            var copies = new[] { Shell.OnPath("codex", found), System.IO.Path.Combine(home, ".local", "bin", "codex.exe"), await CodexApp(), InstalledEngine }
+                .Where(c => !string.IsNullOrEmpty(c) && File.Exists(c)).Select(c => c!).Distinct(StringComparer.OrdinalIgnoreCase);
+            (string path, string version)? best = null;
+            foreach (var copy in copies)
+            {
+                var version = (await Shell.Run(copy, ["--version"], Shell.CleanEnvironment())).output.Trim();
+                if (best is null || Newer(version, best.Value.version)) best = (copy, version);
+            }
+            Codex = best?.path;
+            CodexVersion = best?.version ?? "";
+        }
+        OcxRunning = await RouterAnswers();
+        Claude = Shell.Existing([Environment.GetEnvironmentVariable("DIGHOUSE_CLAUDE"), Shell.OnPath("claude", found),
+                                 System.IO.Path.Combine(home, ".local", "bin", "claude.exe"),
+                                 System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "claude.cmd")]);
+        ClaudeVersion = Claude is null ? "" : (await Shell.Run(Claude, ["--version"])).output.Trim();
+        FindTools();
+        Settings.Shared.Set("setupFound", new JsonObject
+        {
+            ["path"] = Path, ["codex"] = Codex ?? "", ["version"] = CodexVersion, ["uv"] = Uv ?? "", ["claude"] = Claude ?? "", ["claudeVersion"] = ClaudeVersion,
+        });
+    }
+
+    /// The engine inside the Codex app, when the person has it. Windows keeps store apps in a folder that cannot be
+    /// listed, so the system is asked where the app is.
+    static async Task<string?> CodexApp()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var asked = await Shell.Run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(Get-AppxPackage OpenAI.Codex).InstallLocation"]);
+        var folder = asked.output.Trim().Split('\n').LastOrDefault()?.Trim();
+        return asked.code == 0 && !string.IsNullOrEmpty(folder) ? System.IO.Path.Combine(folder, "app", "resources", "codex.exe") : null;
+    }
+
+    /// What the last full check found, if the engine it found is still there. A full check asks the system where things
+    /// are, which takes seconds; with this, the engine starts at once and the check runs after.
+    public bool Restore()
+    {
+        if (Settings.Shared.Json_("setupFound") is not JsonObject found || found.Str("codex") is not { Length: > 0 } engine
+            || !(File.Exists(engine) || engine == Environment.GetEnvironmentVariable("DIGHOUSE_ENGINE")) || found.Str("path") is not { } saved) return false;
+        Path = saved;
+        Codex = engine;
+        CodexVersion = found.Str("version") ?? "";
+        Uv = found.Str("uv") is { Length: > 0 } u && File.Exists(u) ? u : null;
+        Claude = found.Str("claude") is { Length: > 0 } c && File.Exists(c) ? c : null;
+        ClaudeVersion = Claude is null ? "" : found.Str("claudeVersion") ?? "";
+        FindTools();
+        return ToolsReady;
+    }
+
+    void FindTools()
+    {
+        ToolsSource = new[] { Environment.GetEnvironmentVariable("DIGHOUSE_TOOLS_DIR"), System.IO.Path.Combine(AppContext.BaseDirectory, "tools") }
+            .FirstOrDefault(d => !string.IsNullOrEmpty(d) && File.Exists(System.IO.Path.Combine(d, "pyproject.toml")));
+        string? made;
+        try { made = File.ReadAllText(Marker, Encoding.UTF8); } catch (IOException) { made = null; }
+        ToolsReady = Stamp is not null && made == Stamp && File.Exists(ToolsBinary);
+        Checked = true;
+    }
+
+    /// Where Dighouse puts the Codex engine when it installs it itself. The download is a folder: the engine, and beside
+    /// it the helpers that run and sandbox the model's commands.
+    public static string EngineFolder => System.IO.Path.Combine(Paths.Support, "engine");
+    public static string InstalledEngine => System.IO.Path.Combine(EngineFolder, $"codex-{Arch}-pc-windows-msvc.exe");
+    static string Arch => System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "aarch64" : "x86_64";
+
+    public bool EngineBusy { get => engineBusy; private set => Set(ref engineBusy, value); }
+    public string? EngineProblem { get => engineProblem; private set => Set(ref engineProblem, value); }
+    /// How much of the engine has come down, from 0 to 1. It is about 220 MB.
+    public double EngineProgress { get => engineProgress; private set => Set(ref engineProgress, value); }
+
+    /// Download OpenAI's Codex engine from its GitHub releases into Dighouse's own folder, for a PC that has none.
+    public async Task InstallEngine()
+    {
+        EngineBusy = true;
+        EngineProblem = null;
+        EngineProgress = 0;
+        var asset = $"codex-{Arch}-pc-windows-msvc.exe.zip";
+        try
+        {
+            var fresh = EngineFolder + ".new";
+            await Unpack($"https://github.com/openai/codex/releases/latest/download/{asset}", fresh, asset, p => EngineProgress = p);
+            if (!File.Exists(System.IO.Path.Combine(fresh, System.IO.Path.GetFileName(InstalledEngine)))) throw new EngineError($"{asset} did not hold the engine.");
+            // Never deleted: the copy that was there is moved aside, and the next install writes over that.
+            if (Directory.Exists(EngineFolder)) MoveAside(EngineFolder);
+            Directory.Move(fresh, EngineFolder);
+            await Detect();
+        }
+        catch (Exception e) when (e is EngineError or HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or TaskCanceledException)
+        {
+            EngineProblem = e.Message;
+        }
+        EngineBusy = false;
+    }
+
+    /// Where Dighouse puts uv, which prepares the tools, when the PC has none.
+    public static string InstalledUv => System.IO.Path.Combine(Paths.Support, "bin", "uv.exe");
+    public bool UvBusy { get => uvBusy; private set => Set(ref uvBusy, value); }
+    public string? UvProblem { get => uvProblem; private set => Set(ref uvProblem, value); }
+
+    /// Download uv from its GitHub releases into Dighouse's own folder.
+    public async Task InstallUv()
+    {
+        UvBusy = true;
+        UvProblem = null;
+        var asset = $"uv-{Arch}-pc-windows-msvc.zip";
+        try
+        {
+            var fresh = System.IO.Path.Combine(Paths.Support, "bin.new");
+            await Unpack($"https://github.com/astral-sh/uv/releases/latest/download/{asset}", fresh, asset, _ => { });
+            var bin = System.IO.Path.GetDirectoryName(InstalledUv)!;
+            Directory.CreateDirectory(bin);
+            foreach (var file in Directory.GetFiles(fresh, "*.exe", SearchOption.AllDirectories))
+                File.Move(file, System.IO.Path.Combine(bin, System.IO.Path.GetFileName(file)), overwrite: true);
+            MoveAside(fresh);
+            if (!File.Exists(InstalledUv)) throw new EngineError($"{asset} did not hold uv.");
+            await Detect();
+        }
+        catch (Exception e) when (e is EngineError or HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or TaskCanceledException)
+        {
+            UvProblem = e.Message;
+        }
+        UvBusy = false;
+    }
+
+    /// Download a zip and unpack it into an empty folder.
+    static async Task Unpack(string url, string folder, string asset, Action<double> progress)
+    {
+        if (Directory.Exists(folder)) MoveAside(folder);
+        Directory.CreateDirectory(folder);
+        var zip = folder + ".zip";
+        using (var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) })
+        using (var reply = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+        {
+            if ((int)reply.StatusCode != 200) throw new EngineError($"GitHub did not hand out {asset}.");
+            var total = reply.Content.Headers.ContentLength ?? 0;
+            await using var from = await reply.Content.ReadAsStreamAsync();
+            await using var to = File.Create(zip);
+            var buffer = new byte[1 << 16];
+            long done = 0;
+            int n;
+            while ((n = await from.ReadAsync(buffer)) > 0)
+            {
+                await to.WriteAsync(buffer.AsMemory(0, n));
+                done += n;
+                if (total > 0) progress((double)done / total);
+            }
+        }
+        try { await Task.Run(() => ZipFile.ExtractToDirectory(zip, folder, overwriteFiles: true)); }
+        catch (InvalidDataException e) { throw new EngineError($"Could not unpack {asset}: {e.Message}"); }
+        File.Delete(zip);
+    }
+
+    /// Move a folder out of the way under a dated name beside it. Nothing is deleted.
+    public static void MoveAside(string folder)
+    {
+        var aside = $"{folder}.aside-{DateTime.Now:yyyyMMdd-HHmmss}";
+        for (var n = 2; Directory.Exists(aside); n++) aside = $"{folder}.aside-{DateTime.Now:yyyyMMdd-HHmmss}-{n}";
+        Directory.Move(folder, aside);
+    }
+
+    /// Build the tools' private Python environment. Needs uv; takes about a minute the first time.
+    public async Task PrepareTools()
+    {
+        if (Uv is null || ToolsSource is null) return;
+        ToolsBusy = true;
+        ToolsProblem = null;
+        var env = Shell.CleanEnvironment();
+        env["PATH"] = Path;
+        env["UV_PROJECT_ENVIRONMENT"] = Venv;
+        env["PYTHONUTF8"] = "1";
+        var run = await Shell.Run(Uv, ["sync", "--frozen", "--no-dev", "--directory", ToolsSource], env);
+        // Installed is not the same as working: load the tool server once, so a Python that can't run it shows here.
+        var load = run.code == 0 ? await Shell.Run(Python, ["-c", "import dighouse.server"], env) : run;
+        ToolsBusy = false;
+        if (load.code == 0 && File.Exists(ToolsBinary))
+        {
+            try { File.WriteAllText(Marker, Stamp ?? "", new UTF8Encoding(false)); } catch (IOException) { }
+            ToolsReady = true;
+        }
+        else
+        {
+            ToolsProblem = load.output.Length > 400 ? load.output[^400..] : load.output;
+        }
+    }
+
+    /// Whether one "codex-cli 0.167.0-alpha.4" style version is later than another. With the same numbers, a finished
+    /// release is later than its alpha.
+    public static bool Newer(string a, string b)
+    {
+        static (List<int> numbers, bool finished) Parts(string text)
+        {
+            var word = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+            var core = word.Split('-', 2);
+            return (core[0].Split('.', StringSplitOptions.RemoveEmptyEntries).Select(n => int.TryParse(n, out var v) ? v : 0).ToList(), core.Length == 1);
+        }
+        var (x, y) = (Parts(a), Parts(b));
+        for (var i = 0; i < Math.Max(x.numbers.Count, y.numbers.Count); i++)
+        {
+            var (m, n) = (i < x.numbers.Count ? x.numbers[i] : 0, i < y.numbers.Count ? y.numbers[i] : 0);
+            if (m != n) return m > n;
+        }
+        return x.finished && !y.finished;
+    }
+
+    /// OpenCodex listens on a fixed local address. Any answer, even a refusal, means it is running.
+    static async Task<bool> RouterAnswers()
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(1.5) };
+            using var _ = await client.GetAsync("http://127.0.0.1:10100/v1/models");
+            return true;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
+    }
+}
