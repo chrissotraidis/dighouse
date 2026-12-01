@@ -1,4 +1,7 @@
 <Solution>
+  <Project Path="Dighouse.App/Dighouse.App.csproj">
+    <Platform Project="x64" />
+  </Project>
   <Project Path="Dighouse.Core/Dighouse.Core.csproj" />
   <Project Path="Dighouse.Tests/Dighouse.Tests.csproj" />
 </Solution>
