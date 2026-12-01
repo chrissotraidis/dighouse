@@ -36,7 +36,30 @@ public sealed class ProjectSplit : View
 }
 
 /// The archaeology side of the window: the terrain, the candidate records, and the project's notes.
+/// A page is made when its tab is chosen and kept while the project's files change under it, so a slice on the map
+/// or a message on Data is not lost when the agent writes a record.
 public sealed class WorkspaceView : View
+{
+    static AppState App => Dighouse.App.State;
+
+    protected override UIElement Build()
+    {
+        Watch(App, nameof(AppState.Tab));
+        Watch(App.Store, nameof(ProjectStore.Current));
+        UIElement page = App.Tab switch
+        {
+            WorkTab.Map => new MapView(),
+            WorkTab.Records => new RecordsView(),
+            WorkTab.Notes => new NotesView(),
+            WorkTab.Sources => new SourcesView(),
+            _ => new DataView(),
+        };
+        return new Border { Background = Theme.Bg, Child = Ui.V(0, new WorkTabs(), Pieces.Hairline(), page.Fill()) };
+    }
+}
+
+/// The workspace's tabs, with how many finds and sources there are.
+public sealed class WorkTabs : View
 {
     static AppState App => Dighouse.App.State;
     bool icons;
@@ -63,7 +86,7 @@ public sealed class WorkspaceView : View
         protected override void Show() => Background = chosen ? Theme.Ink(0.1) : Hovering ? Theme.Ink(0.05) : Theme.Clear;
     }
 
-    public WorkspaceView()
+    public WorkTabs()
     {
         // Words when there is room; icons with their counts when the workspace is narrow, never "M… N…".
         SizeChanged += (_, e) =>
@@ -84,7 +107,7 @@ public sealed class WorkspaceView : View
     protected override UIElement Build()
     {
         Watch(App, nameof(AppState.Tab));
-        Watch(App.Store, nameof(ProjectStore.Candidates), nameof(ProjectStore.Current));
+        Watch(App.Store, nameof(ProjectStore.Candidates), nameof(ProjectStore.ProjectSources), nameof(ProjectStore.Current));
         var tabs = Enum.GetValues<WorkTab>().Select(tab =>
         {
             var chosen = App.Tab == tab;
@@ -94,15 +117,7 @@ public sealed class WorkspaceView : View
             FrameworkElement button = new Tab(face, chosen, icons, () => App.Tab = tab).Tip(tab.ToString()).Named(tab + (Count(tab) is { } count ? $", {count}" : ""));
             return (UIElement)(tab == WorkTab.Records ? Coach.Ring(button, Tutorial.Target.Records, 15) : tab == WorkTab.Notes ? Coach.Ring(button, Tutorial.Target.Notes, 15) : button);
         }).ToArray();
-        UIElement page = App.Tab switch
-        {
-            WorkTab.Notes => new NotesView(),
-            WorkTab.Map => new MapView(),
-            WorkTab.Records => new RecordsView(),
-            WorkTab.Sources => new SourcesView(),
-            _ => new DataView(),
-        };
-        return new Border { Background = Theme.Bg, Child = Ui.V(0, Ui.H(4, tabs).Left().Margin(12, 0).Size(height: 46), Pieces.Hairline(), page.Fill()) };
+        return Ui.H(4, tabs).Left().Margin(12, 0).Size(height: 46);
     }
 }
 
