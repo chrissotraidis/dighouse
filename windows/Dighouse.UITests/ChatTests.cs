@@ -20,10 +20,11 @@ public class ChatTests
         Assert.True(app.Shows("Ask again", 20));
         Assert.True(app.Shows("Copy the chat up to here, to try something else"));
         Assert.True(app.Says("% full"));
+        // The picture is taken with the step closed: opened, it shows where the place is, and no picture in the docs does.
+        app.Picture($"chat-{size.Split('x')[0]}");
         app.Press("Looked up Poverty Point");
         Assert.True(app.Says("find_place"));
         Assert.True(app.Says("query: Poverty Point"));
-        app.Picture($"chat-{size.Split('x')[0]}");
         // The chat is in the sidebar, under Chats, and the message box is ready for the next message.
         Assert.True(app.Says("Chats"));
         Assert.False(app.Enabled("Send"));

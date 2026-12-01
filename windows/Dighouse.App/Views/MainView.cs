@@ -64,7 +64,7 @@ public sealed class PageHost : View
 
     protected override UIElement Build()
     {
-        Watch(App, nameof(AppState.Route), nameof(AppState.Starting));
+        Watch(App, nameof(AppState.Route), nameof(AppState.Starting), nameof(AppState.DraftProject));
         Watch(App.Engine, nameof(Engine.Ready), nameof(Engine.Problem));
         Watch(App.Setup, nameof(Setup.ToolsBusy), nameof(Setup.Codex), nameof(Setup.ToolsReady));
         Watch(App.Store, nameof(ProjectStore.Current));
@@ -72,7 +72,7 @@ public sealed class PageHost : View
         return App.Route switch
         {
             Route.Home => new HomeView(),
-            Route.NewProject => new ComingPage("New project", "dig.grid", "The map of open lidar comes in a later step of the Windows loop (W5)."),
+            Route.NewProject => new NewProjectView(App.DraftProject),
             Route.Chat => App.Store.Current is null ? new ChatView() : new ProjectSplit(),
             Route.Toolbox => new ComingPage("Toolbox", "dig.trowel", "The Toolbox comes in a later step of the Windows loop (W5)."),
             Route.Settings => new SettingsPage(),

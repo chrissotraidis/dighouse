@@ -90,6 +90,7 @@ public static partial class Icons
         ["icloud.slash"] = (0xE3A8, false),
         ["info.circle"] = (0xF4A3, false),
         ["key"] = (0xF4B6, false),
+        ["key.fill"] = (0xF4C0, true),
         ["lightbulb"] = (0xF4D6, false),
         ["line.diagonal"] = (0xE765, false),
         ["link"] = (0xF4E4, false),
