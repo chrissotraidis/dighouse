@@ -49,7 +49,7 @@ public sealed partial class AppState : Observable
     WorkTab tab = WorkTab.Map;
     SettingsSection settingsSection = SettingsSection.Account;
     List<ToolServer> toolServers = Settings.Shared.Decode<List<ToolServer>>("toolServers") ?? [];
-    string userName = Settings.Shared.String("userName") ?? Environment.UserName;
+    string userName = Settings.Shared.String("userName") ?? Paths.FullName;
 
     public Route Route { get => route; set => Set(ref route, value); }
     public bool Onboarded { get => onboarded; private set => Set(ref onboarded, value); }

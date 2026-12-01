@@ -16,8 +16,7 @@ public sealed class SettingsPage : View
             var chosen = App.Look == look.Name();
             var swatch = Ui.H(4, Dot(look, "bg"), Dot(look, "tan"), Dot(look, "accent"));
             var card = new SurfaceButton(Ui.V(8, swatch.Left(), Ui.V(2, Ui.Text(look.Name(), 14, Ui.Semibold), Ui.Text(look.Note(), 12.5, color: Theme.Dim))).Margin(14),
-                                         action: () => App.Look = look.Name());
-            if (chosen) { card.BorderBrush = Theme.Accent; card.Loaded += (_, _) => card.BorderBrush = Theme.Accent; }
+                                         action: () => App.Look = look.Name()) { Chosen = chosen };
             return (UIElement)card.Named(look.Name() + (chosen ? ", chosen" : "")).Fill();
         }).ToArray();
         var sizes = TextSize.All.Select(size => (UIElement)(App.TextSize == size.id
@@ -26,12 +25,11 @@ public sealed class SettingsPage : View
         return Ui.Scroll(Ui.V(24,
             Ui.Text("How it looks", 22, Ui.Semibold),
             Pieces.PageSection("Look", "Three looks. Earth is the app icon's own colours.", Ui.H(10, VerticalAlignment.Stretch, looks)),
-            Pieces.PageSection("Text size", "Ctrl and + or − step through the same five sizes.", Ui.H(8, sizes).Left())).Margin(32).MaxWidth(720));
+            Pieces.PageSection("Text size", "Ctrl and + or − step through the same five sizes.", Ui.H(8, sizes).Left())).Margin(32).MaxWidth(720).Left());
     }
 
     static UIElement Dot(Look look, string colour)
     {
-        var was = Theme.Look;
         var found = Theme.ColourIn(look, colour);
         return new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 18, Height = 18, Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(found), Stroke = Theme.Line, StrokeThickness = 1 };
     }

@@ -61,6 +61,7 @@ public partial class App : Application
         window.TitleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(40, 255, 255, 255);
         window.TitleBar.ButtonHoverForegroundColor = Colors.White;
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"))) window.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        Limits();
         RestoreFrame();
         root.Loaded += (_, _) => DragRegions(root);
         root.SizeChanged += (_, _) => DragRegions(root);
@@ -135,6 +136,39 @@ public partial class App : Application
 
     [DllImport("user32.dll")]
     static extern uint GetDpiForWindow(IntPtr window);
+
+    // The window is never smaller than 560 by 520 points, as on the Mac. Windows also stops a window being made larger
+    // than the screen; a check that asks for a size (-windowSize 1440x900 on a small display) is let past that.
+    delegate IntPtr Subclass(IntPtr window, uint message, IntPtr w, IntPtr l, IntPtr id, IntPtr data);
+    static Subclass? limits;   // kept, so the system's pointer to it stays good
+
+    [DllImport("comctl32.dll")]
+    static extern bool SetWindowSubclass(IntPtr window, Subclass handler, IntPtr id, IntPtr data);
+
+    [DllImport("comctl32.dll")]
+    static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MinMax { public PointInt32 Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
+
+    static void Limits()
+    {
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(Window);
+        limits = (window, message, w, l, _, _) =>
+        {
+            if (message == 0x0024)   // WM_GETMINMAXINFO
+            {
+                var scale = GetDpiForWindow(window) / 96.0;
+                var info = Marshal.PtrToStructure<MinMax>(l);
+                info.MinTrack = new PointInt32((int)(560 * scale), (int)(520 * scale));
+                if (Settings.Shared.String("windowSize") is not null) info.MaxTrack = new PointInt32(16000, 16000);
+                Marshal.StructureToPtr(info, l, false);
+                return IntPtr.Zero;
+            }
+            return DefSubclassProc(window, message, w, l);
+        };
+        SetWindowSubclass(handle, limits, 1, IntPtr.Zero);
+    }
 
     // MARK: the keyboard
 

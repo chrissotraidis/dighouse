@@ -145,6 +145,7 @@ public sealed class SurfaceButton : Pressable
     public SurfaceButton(UIElement content, double radius = 14, Action? action = null)
     {
         Content = content;
+        HorizontalAlignment = HorizontalAlignment.Stretch;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         CornerRadius = new CornerRadius(radius);
@@ -152,9 +153,13 @@ public sealed class SurfaceButton : Pressable
         if (action is not null) On(action);
     }
 
+    /// Outlined in the accent colour: the one of several cards that is chosen.
+    public bool Chosen;
+
     protected override void Show()
     {
         Background = Theme.Surface(Hovering);
+        if (Chosen) { BorderBrush = Theme.Accent; return; }
         BorderBrush = Hovering ? Theme.Brush("tan", 0.45) : Theme.Line;
         Translation = new System.Numerics.Vector3(0, Hovering && !Down ? -1 : 0, 0);
     }

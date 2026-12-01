@@ -139,11 +139,14 @@ public static class Paths
         try
         {
             if (OperatingSystem.IsWindows())
-                Shell.Run("cmd.exe", ["/c", "mklink", "/J", link, target]).GetAwaiter().GetResult();
-            else
-                Directory.CreateSymbolicLink(link, target);
+            {
+                // Waited for here and now, on whichever thread asked: this runs as the engine starts, on the window's own thread.
+                using var made = System.Diagnostics.Process.Start(Shell.Quiet("cmd.exe", ["/c", "mklink", "/J", link, target]));
+                made?.WaitForExit(5000);
+            }
+            else Directory.CreateSymbolicLink(link, target);
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     /// Folders that Windows keeps in OneDrive. Files there go offline, and every read of one waits for a download, so
@@ -193,6 +196,24 @@ public static class Paths
             return null;
         }
     }
+
+    /// The person's name as Windows shows it on the sign-in screen ("Chris Sotraidis"), else their account's short name.
+    public static string FullName
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var name = new System.Text.StringBuilder(256);
+                var size = (uint)name.Capacity;
+                if (GetUserNameEx(3, name, ref size) && name.Length > 0) return name.ToString();   // 3: the display name
+            }
+            return Environment.UserName;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("secur32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern bool GetUserNameEx(int format, System.Text.StringBuilder name, ref uint size);
 
     /// A path as a person reads it, with the home folder as ~.
     public static string Short(string path) => Inside(path, Home) ? "~" + path[Home.TrimEnd('\\', '/').Length..] : path;
