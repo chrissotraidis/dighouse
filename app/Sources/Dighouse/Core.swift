@@ -480,6 +480,14 @@ struct Source: Identifiable {
     }
 }
 
+/// One of the person's own points, from a CSV: its name and where it sits on its tile. Off the ground, it has no tile.
+struct OwnPoint: Identifiable, Sendable {
+    let id: Int
+    let name: String
+    let tile: String?
+    let x: Double, y: Double
+}
+
 struct Candidate: Identifiable {
     let id: String
     let name: String

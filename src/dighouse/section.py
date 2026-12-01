@@ -109,8 +109,9 @@ def cut(p: Project, terrain_id: str, a: tuple[float, float], b: tuple[float, flo
         "canopy_height_m": round(float(np.percentile(above, 95)), 1) if len(above) > 20 else None,
         "has_vegetation_returns": bool((~ground).sum() > 20),
         **_heights(profile, 5, heights),
+        "points_near": _points_near(p, meta, (ax, ay), (ux, uy), length, steps, profile),
     }
-    img, stats["heights_stretched"] = _draw(s, z, ground, length, heights_line=_heights_line(stats))
+    img, stats["heights_stretched"] = _draw(s, z, ground, length, heights_line=_heights_line(stats), marks=stats["points_near"])
     rows = [(round(float(d), 1), round(float(h), 2), int(n)) for d, h, n in zip(steps, profile, hits)]
     return img, stats, rows
 
@@ -129,6 +130,23 @@ def _heights_line(stats: dict) -> str:
             f"{stats['highest_ground_m']:.2f} at the highest")
 
 
+def _points_near(p: Project, meta: dict, a: tuple[float, float], u: tuple[float, float], length: float,
+                 steps: np.ndarray, profile: np.ndarray, within_m: float = 10.0) -> list[dict]:
+    """The person's own points within 10 m of the slice: where along it each falls, and its height, from the person's
+    elevation where they gave one, else from the ground under it. Names and distances only, no coordinates."""
+    near = []
+    for point in p.load("points", []) or []:
+        x, y = sources.project_bbox([point["lon"], point["lat"], point["lon"], point["lat"]], meta["epsg"])[:2]
+        along = (x - a[0]) * u[0] + (y - a[1]) * u[1]
+        across = -(x - a[0]) * u[1] + (y - a[1]) * u[0]
+        if 0 <= along <= length and abs(across) <= within_m:
+            given = point.get("elevation_m") is not None
+            near.append({"name": point["name"], "at_m": round(float(along), 1), "off_line_m": round(abs(float(across)), 1),
+                         "height_m": round(float(point["elevation_m"] if given else np.interp(along, steps, profile)), 2),
+                         "height_from": "your elevation" if given else "the ground"})
+    return sorted(near, key=lambda m: m["at_m"])
+
+
 def _model_only(p: Project, meta: dict, ax: float, ay: float, ux: float, uy: float, length: float,
                 heights: dict) -> tuple[Image.Image, dict, list[tuple]]:
     """A section through a ready-made ground model: the profile, with no points to show the canopy."""
@@ -142,9 +160,11 @@ def _model_only(p: Project, meta: dict, ax: float, ay: float, ux: float, uy: flo
     stats = {"length_m": round(length, 1), "ground_returns": None, "other_returns": None, "ground_returns_per_m": None,
              "ground_returns_within_5m_of_peak": None, "feature_height_m": round(float(rise[peak]), 2),
              "peak_at_m": round(float(steps[peak]), 1), "canopy_height_m": None, "has_vegetation_returns": False,
-             "from_ground_model_only": True, **_heights(profile, 10, heights)}
+             "from_ground_model_only": True, **_heights(profile, 10, heights),
+             "points_near": _points_near(p, meta, (ax, ay), (ux, uy), length, steps, profile)}
     legend = "seafloor, from a sonar survey" if meta.get("seafloor") else "ground model, no raw points"
-    img, stats["heights_stretched"] = _draw(steps, profile, np.ones(len(steps), bool), length, legend, _heights_line(stats))
+    img, stats["heights_stretched"] = _draw(steps, profile, np.ones(len(steps), bool), length, legend, _heights_line(stats),
+                                            stats["points_near"])
     return img, stats, [(round(float(d), 2), round(float(h), 2), None) for d, h in zip(steps, profile)]
 
 
@@ -158,7 +178,7 @@ def _sample_model(p: Project, meta: dict, xs: np.ndarray, ys: np.ndarray) -> tup
 
 
 def _draw(s: np.ndarray, z: np.ndarray, ground: np.ndarray, length: float, legend: str = "",
-          heights_line: str = "") -> tuple[Image.Image, float | None]:
+          heights_line: str = "", marks: list[dict] = ()) -> tuple[Image.Image, float | None]:
     """The slice as a picture, and how many times taller than lengths its heights are drawn (None with no points)."""
     img = np.zeros((H, W, 3), np.uint8)
     img[:] = BG_RGB
@@ -203,4 +223,10 @@ def _draw(s: np.ndarray, z: np.ndarray, ground: np.ndarray, length: float, legen
         d.text((W - MARGIN - d.textlength("ground returns", font=small) - 24, 16), "trees and other returns", fill=VEG_RGB, font=small, anchor="ra")
     if heights_line:
         d.text((W - MARGIN, H - 18), heights_line + (f" · heights drawn ×{stretch:g}" if stretch else ""), fill=faint, font=small, anchor="rm")
+    if len(z):
+        for m in marks:  # the person's own points: a diamond at its height, its name above
+            mx = MARGIN + m["at_m"] / length * (W - 2 * MARGIN)
+            my = H - MARGIN - (min(max(m["height_m"], z0), z1) - z0) / (z1 - z0) * (H - 2 * MARGIN)
+            d.polygon([(mx, my - 7), (mx + 7, my), (mx, my + 7), (mx - 7, my)], outline=ink, fill=BG_RGB)
+            d.text((mx, my - 11), m["name"], fill=ink, font=small, anchor="md")
     return out, stretch

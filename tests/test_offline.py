@@ -1262,3 +1262,24 @@ def test_benchmark_counts_finds_per_square_km(tmp_path):
                      "scored": "2026-11-25", "finds": {}, "note": ""})
     text = " ".join(answers.score_lines(p))
     assert "12.0 finds per square kilometre" in text and "4.0 of them not in the key" in text
+
+def test_a_persons_own_points_show_on_the_ground_and_on_a_slice(tmp_path, survey):
+    """Points from a CSV are kept privately, placed on their tile, and marked on a slice that passes within 10 m."""
+    root = str(tmp_path / "points")
+    server.init_project(root, "Samples", "Where were the cores taken?", *survey["bbox"])
+    p = Project(root)
+    t = server.fetch_terrain(root, "usgs:synthetic", *survey["bbox"])
+    server.make_tiles(root, t["terrain"], tile_m=100)
+    lon, lat = survey["mound_lonlat"]
+    csv = tmp_path / "samples.csv"
+    csv.write_text(f"Name,Latitude,Longitude,Elevation_m,Note\nCore 1,{lat},{lon},70.5,top of the mound\n"
+                   f"Core 2,{lat + 1},{lon},,far away\nbad,,,,no place\n")
+    got = server.add_points(root, str(csv))
+    assert got["points"] == 2 and got["on_the_ground"] == 1 and got["off_the_ground"] == ["Core 2"]
+    assert got["skipped"] == ["line 4: no latitude and longitude"] and str(lat) not in json.dumps(got)
+    assert p.load("points")[0]["tile"] and p.load("points")[0]["elevation_m"] == 70.5
+
+    tile, fx, fy = tile_at(p, survey["mound_xy"])
+    stats = json.loads(server.cut_section(root, tile, fx - 0.3, fy, fx + 0.3, fy)[0])
+    assert [m["name"] for m in stats["points_near"]] == ["Core 1"]
+    assert stats["points_near"][0]["height_m"] == 70.5 and stats["points_near"][0]["height_from"] == "your elevation"

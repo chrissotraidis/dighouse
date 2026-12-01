@@ -418,6 +418,58 @@ def _fetch(p, dataset: str, bbox: list[float], km2: float, tid: str, resolution_
 
 
 @tool
+def add_points(project: str, file: str) -> dict:
+    """Add the person's own points from a CSV on this Mac: samples, cores, test units or GPS readings.
+
+    Columns: name, lat and lon, and optionally elevation_m and note (latitude, longitude, elevation and notes are read
+    too). The points replace any added before. They are kept under private/ with the project's other locations and show
+    on the project's map, and a slice marks those within 10 m of its line. The reply names them but gives no coordinates.
+    """
+    import csv
+    p = Project(project).check()
+    src = Path(file).expanduser()
+    if not src.exists():
+        raise ValueError(f"No file at {src}.")
+    with src.open(newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+
+    def column(row: dict, *names: str) -> str | None:
+        for key, value in row.items():
+            if key and key.strip().lower() in names and value and value.strip():
+                return value.strip()
+        return None
+
+    points, skipped = [], []
+    for line, row in enumerate(rows, start=2):
+        try:
+            lat = float(column(row, "lat", "latitude"))
+            lon = float(column(row, "lon", "lng", "long", "longitude"))
+        except (TypeError, ValueError):
+            skipped.append(f"line {line}: no latitude and longitude")
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            skipped.append(f"line {line}: the latitude or longitude is out of range")
+            continue
+        try:
+            elevation = float(column(row, "elevation_m", "elevation", "height_m", "z") or "nan")
+        except ValueError:
+            elevation = float("nan")
+        point = {"name": column(row, "name", "id", "sample") or f"Point {line - 1}", "lon": lon, "lat": lat,
+                 "elevation_m": None if elevation != elevation else elevation, "note": column(row, "note", "notes") or ""}
+        spot = tiles.place(p, lon, lat)
+        if spot:
+            point.update(tile=spot[0], x=round(spot[1], 4), y=round(spot[2], 4))
+        points.append(point)
+    if not points:
+        raise ValueError("No row has a latitude and a longitude. The CSV needs columns named lat and lon (or latitude and longitude).")
+    p.save("points", points)
+    p.note(f"Added {len(points)} of the person's own points from {src.name}")
+    return {"points": len(points), "on_the_ground": sum("tile" in x for x in points),
+            "off_the_ground": [x["name"] for x in points if "tile" not in x], "skipped": skipped,
+            "kept": "private/state/points.json, on this Mac only"}
+
+
+@tool
 def import_terrain(project: str, file: str, name: str = "") -> dict:
     """Use the person's own data as a terrain: a ground model (GeoTIFF) or a point cloud (LAS or LAZ) on this Mac.
 

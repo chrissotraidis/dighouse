@@ -318,6 +318,23 @@ struct MapView: View {
                                 }
                             }
                         }
+                        // The person's own points, a diamond and a name each, on the tiles shown.
+                        let ownPoints: [(point: OwnPoint, at: CGPoint)] = store.points.compactMap { pt in
+                            spots.first { $0.tile.id == pt.tile }.map { (pt, CGPoint(x: ($0.x + pt.x * $0.w) * scale, y: ($0.y + pt.y * $0.h) * scale)) }
+                        }
+                        ForEach(ownPoints, id: \.point.id) { item in
+                            HStack(spacing: 4) {
+                                Image(systemName: "diamond.fill").font(.system(size: 11)).foregroundStyle(Theme.text)
+                                    .shadow(color: .black.opacity(0.6), radius: 1.5)
+                                Text(item.point.name).font(.system(size: 11 * Theme.scale, weight: .medium)).foregroundStyle(Theme.text)
+                                    .padding(.horizontal, 4).padding(.vertical, 1)
+                                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.bg.opacity(0.85)))
+                            }
+                            .fixedSize()
+                            .offset(x: item.at.x - 6, y: item.at.y - 8)
+                            .allowsHitTesting(false)
+                            .accessibilityElement().accessibilityLabel("Your point \(item.point.name)")
+                        }
                         if let line {
                             Path { p in p.move(to: line.0); p.addLine(to: line.1) }
                                 .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: cutting ? [6, 4] : []))
@@ -612,6 +629,12 @@ struct MapView: View {
                 if let stretch = info["heights_stretched"] as? Double {
                     heights += "Heights are drawn \(stretch.formatted()) times taller than lengths. "
                 }
+                let near = (info["points_near"] as? [JSON] ?? []).compactMap { m -> String? in
+                    guard let name = m["name"] as? String, let at = m["at_m"] as? Double, let h = m["height_m"] as? Double else { return nil }
+                    let from = (m["height_from"] as? String) == "your elevation" ? "your elevation" : "the ground there"
+                    return "\(name) at \(Int(at.rounded())) m, \(String(format: "%.2f", h)) m from \(from)"
+                }
+                if !near.isEmpty { heights += "Your points by the line: \(near.joined(separator: "; ")). " }
                 let filed = candidate.map { "Filed on \($0)'s record." } ?? "Not filed on a record; select a find first to file it."
                 let image = candidate.map { "\(root)/candidates/img/\($0)-section.png" } ?? "\(root)/data/tiles/\(spot.tile.id)-section.png"
                 cut = Cut(image: image, text: (words.isEmpty ? "" : words.joined(separator: ", ").prefix(1).uppercased() + words.joined(separator: ", ").dropFirst() + ". ") + heights + filed)

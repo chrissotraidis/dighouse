@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/chrissotraidis/dighouse/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chrissotraidis/dighouse?label=release&color=8B5E3C"></a>
   <img alt="macOS 14 or later on Apple silicon" src="https://img.shields.io/badge/macOS%2014%2B-Apple%20silicon-0A84FF?logo=apple">
-  <img alt="65 tools over the Model Context Protocol" src="https://img.shields.io/badge/MCP-65%20tools-8B5E3C">
+  <img alt="66 tools over the Model Context Protocol" src="https://img.shields.io/badge/MCP-66%20tools-8B5E3C">
   <img alt="Free to use" src="https://img.shields.io/badge/price-free-30D158">
   <img alt="Site locations stay on your Mac" src="https://img.shields.io/badge/site%20locations-stay%20on%20your%20Mac-30D158">
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-30D158">
@@ -134,6 +134,7 @@ These live in the tools, so they hold whichever model is running.
 - **Turn it in 3D** turns the ground 120 m around a find, with heights ×1, ×2 or ×4, a light you can move, a person 1.70 m tall for scale and a ruler.
 - **Mark a spot** on the Map makes anything you see into a find in your name, with its slice and checks. Drag a box instead and the agent looks closely at the tiles under it, up to 24.
 - **Slices with heights.** Draw a line on the Map and its slice gives the ground's height at each end and at its highest. Where USGS's 1 m ground model agrees with the lidar, the heights are named as metres above NAVD88. Otherwise it says the datum is not stated. It also says how many times taller than lengths the heights are drawn, and saves a table of distances and heights, with no coordinates, for a spreadsheet.
+- **Your own points.** In a project's Data tab, **Add your points** reads a CSV of samples, cores or GPS readings (name, lat, lon, and elevation_m and note if you have them). They are kept under `private/`, show on the Map by name, and a slice marks those within 10 m of its line at their height.
 - **Not sure what it is?** **Ask the agent about it** puts a question about the find in a new chat for you to send.
 - **Agree in bulk** shows the routine finds as a grid. Untick any that look wrong and agree with the rest in one press. **Done** lists what you decided, with Undo.
 

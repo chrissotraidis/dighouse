@@ -101,3 +101,14 @@ Built in the tools (`section.py`, `national.py`, `_file_section` in `server.py`)
 - **Checks.** `uv run pytest -q`: 67 passed (the full-chain test now checks the datum, the start height and the table). `scripts/smoke_test.py` passed in 26 s.
 - **Also fixed.** The project overview's Where card put the map, the place and three buttons side by side, so in the narrow chat column the place's name wrapped one letter to a line. The buttons now go under the name when the row does not fit. Seen in both the split and the chat-only layouts.
 - **Not done yet.** A choice of ×1, ×2 or ×5 for the stretch, and the height under the pointer. A tree in a slice still sets the scale, so low ridges can look flat.
+
+### S2, 2026-12-01: passed
+
+Built as a new tool, `add_points` (`server.py`, with `tiles.place` to put a point on its tile), marks on the slice picture (`section.py`), a row in the Data tab (`DataView.swift`), the points on the Map (`Workspace.swift`) and their reading (`ProjectStore.swift`). The tools are now 66.
+
+- **Adding them.** A made-up CSV of four points at Poverty Point (three on the ground, one far away, one with an elevation) was chosen with **Choose a CSV…** in the Data tab. The app said: "Added 4 points from made-up-samples.csv, 3 of them on this project's ground. They stay on this Mac. Off the ground: Far away." The section's line reads "4 points · 3 on the ground".
+- **On the map.** Test 1, Test 2 and Test 3 showed as diamonds with their names, on the line where they were placed.
+- **On a slice.** A line through them gave: "Your points by the line: Test 1 at 62 m, 30.51 m from the ground there; Test 2 at 162 m, 31.50 m from your elevation; Test 3 at 282 m, 31.02 m from the ground there." The picture marks each with a diamond and its name.
+- **Kept private.** The points are in `private/state/points.json`. The tool's reply names them and gives no coordinates. `check_before_publishing` on the project: ready, no problems.
+- **Checks.** `uv run pytest -q`: 68 passed, with a new test that adds points (one on the ground, one off it, one row with no place), checks the reply holds no coordinate, and finds the right point on a slice. `swift test`: 13 passed.
+- **Not done yet.** Points can only be replaced as a whole, not edited one by one in the app. An elevation the person gives is shown as they gave it; the app cannot know its datum.

@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 from . import terrain as T
 from .project import Project
-from .sources import to_lonlat
+from .sources import project_bbox, to_lonlat
 
 VERDICTS = ("nothing", "natural", "modern", "possible", "built")
 MIN_PIXELS = 1000
@@ -178,6 +178,22 @@ def tile_lonlat(p: Project, tile_id: str, fx: float, fy: float) -> tuple[float, 
     x, y, epsg = tile_xy(p, tile_id, fx, fy)
     lon, lat = to_lonlat(epsg, x, y)
     return float(lon), float(lat)
+
+
+def place(p: Project, lon: float, lat: float) -> tuple[str, float, float] | None:
+    """The tile a lon/lat point falls on, and the point as fractions of it, or None when it is off the project's ground."""
+    terrains = p.load("terrains", {}) or {}
+    for tile_id, tile in (p.load("tiles", {}) or {}).items():
+        meta = terrains.get(tile["terrain"])
+        if not meta:
+            continue
+        x, y = project_bbox([lon, lat, lon, lat], meta["epsg"])[:2]
+        x0, _, _, y1 = meta["box"]
+        col, row = (x - x0) / meta["res"], (y1 - y) / meta["res"]
+        r, c, h, w = tile["window"]
+        if r <= row < r + h and c <= col < c + w:
+            return tile_id, (col - c) / w, (row - r) / h
+    return None
 
 
 def next_unscreened(p: Project, n: int = 8) -> list[str]:
