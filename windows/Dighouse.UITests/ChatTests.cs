@@ -6,10 +6,12 @@ public class ChatTests
 {
     /// A question from Home runs a chat: the agent says what it will do, calls a tool, and answers. The step opens to
     /// show the tool and what came back.
-    [Fact]
-    public void AChatRunsAToolAndShowsItsResult()
+    [Theory]
+    [InlineData("1440x900")]
+    [InlineData("1280x800")]
+    public void AChatRunsAToolAndShowsItsResult(string size)
     {
-        using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES");
+        using var app = new Running(null, "-windowSize", size, "-onboarded", "YES");
         app.Type("Message", "Is there open lidar over Poverty Point?");
         app.Press("Send");
         Assert.True(app.Says("Is there open lidar over Poverty Point?"));
@@ -21,7 +23,7 @@ public class ChatTests
         app.Press("Looked up Poverty Point");
         Assert.True(app.Says("find_place"));
         Assert.True(app.Says("query: Poverty Point"));
-        app.Picture("chat-1440");
+        app.Picture($"chat-{size.Split('x')[0]}");
         // The chat is in the sidebar, under Chats, and the message box is ready for the next message.
         Assert.True(app.Says("Chats"));
         Assert.False(app.Enabled("Send"));

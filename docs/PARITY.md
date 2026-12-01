@@ -24,8 +24,8 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | Welcome guide: the engine and tools set themselves up | In 0.2.1 | Works (2026-12-01) | |
 | Sign in with ChatGPT, an OpenAI API key, or Claude through Claude Code | In 0.2.1 | Built. Seen: an existing ChatGPT sign-in is used, and the three choices show. Not seen: a sign-in finished in the browser, a real key, Claude Code | |
 | The engine's sandbox and approvals | In 0.2.1 | Not built | |
-| Home: Find something, Start your first project, Places to start, Test it blind, Waiting for you | In 0.2.1 | Not built | |
-| What is this? | In 0.2.1 | Not built | |
+| Home: Find something, Start your first project, Places to start, Test it blind, Waiting for you | In 0.2.1 | Built in part (2026-12-01). Seen: Home for a first visit and for someone coming back, Find something's sheet with How long, Places to start (known sites and open surveys from the live catalog), Where you left off, and Waiting for you as leads and by project. Left: Start your first project and Pick a place open New project, which is not built; Test it blind and Decide are not built; the map of where open data reaches is not on Home yet | |
+| What is this? | In 0.2.1 | Works (2026-12-01): a place typed on Home, a quick look with the real engine, the two views in the chat. Search this properly was not pressed | |
 | New project: the map of open lidar, surveys and searched areas | In 0.2.1 | Not built | |
 | A search shown live on the map, with the strongest leads | In 0.2.1 | Not built | |
 | Find and report back, and timed sessions | In 0.2.1 | Not built | |
@@ -47,7 +47,7 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | A project's Map, Records, Notes, Sources and Data tabs | In 0.2.1 | Not built | |
 | A lead's progress, and the letter to the records office | In 0.2.1 | Not built | |
 | Export finds as GeoJSON, under `private/` | In 0.2.1 | Not built | |
-| Chat: `/` commands, `@` mentions, ⌘K, the usage dial, Stop | In 0.2.1 | Not built | |
+| Chat: `/` commands, `@` mentions, ⌘K, the usage dial, Stop | In 0.2.1 | Works (2026-12-01). The dial opens Settings, whose account page is not built yet | |
 | The Toolbox | In 0.2.1 | Not built | |
 | Settings: accounts, models, How it runs, keys, Space used with Clear | In 0.2.1 | Not built | |
 | Three looks and five text sizes | In 0.2.1 | Works (2026-12-01) | |
