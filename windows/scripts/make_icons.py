@@ -61,7 +61,7 @@ ICONS = {
     "person.crop.circle": "person_circle", "exclamationmark.circle": "error_circle", "xmark.circle": "dismiss_circle",
     "checkmark.circle": "checkmark_circle", "circle.fill": "circle!", "mountain.2": "mountain_trail", "ruler": "ruler",
     "plus.circle": "add_circle", "arrow.counterclockwise": "arrow_counterclockwise", "hourglass": "hourglass", "timer": "timer",
-    "bolt": "flash", "shippingbox": "box", "hammer": "wrench", "square.on.square": "square_multiple",
+    "person": "person", "bolt": "flash", "shippingbox": "box", "hammer": "wrench", "square.on.square": "square_multiple",
 }
 SIZES = (20, 24, 16, 28, 32, 48, 12)
 

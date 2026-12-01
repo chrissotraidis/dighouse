@@ -367,6 +367,12 @@ public sealed partial class AppState : Observable
         Settings.Shared.Set("onboarded", true);
     }
 
+    /// Start one of the workflows by its id. The workflows themselves come with the chat (W3 of the Windows loop).
+    public void RunWorkflow(string id) => GoHome();
+
+    /// The first-project tutorial comes with Home (W3 of the Windows loop). Until then the guide ends on Home.
+    public void StartTutorial() => GoHome();
+
     /// The text size one step larger or smaller, from the keyboard, with a short note saying which.
     public void StepTextSize(int by)
     {

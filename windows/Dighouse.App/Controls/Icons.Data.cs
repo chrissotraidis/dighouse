@@ -106,6 +106,7 @@ public static partial class Icons
         ["paperclip"] = (0xF1A9, false),
         ["pause.circle"] = (0xF6BC, false),
         ["pencil"] = (0xF3DD, false),
+        ["person"] = (0xF5BD, false),
         ["person.2"] = (0xF5A8, false),
         ["person.2.fill"] = (0xF5B2, true),
         ["person.badge.plus"] = (0xF5C2, false),

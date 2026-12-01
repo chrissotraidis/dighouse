@@ -90,6 +90,9 @@ public static class Theme
     public static Color Named(string name) =>
         ((ResourceDictionary)Colours[look.ToString()]).TryGetValue(name, out var found) ? (Color)found : (Color)Colours[name];
 
+    /// A colour as one of the looks has it, for a picture of that look.
+    public static Color ColourIn(Look other, string name) => (Color)((ResourceDictionary)Colours[other.ToString()])[name];
+
     /// "ink@0.07" is the ink colour at 7 parts in 100; "#000000@0.3" is a fixed colour.
     static Color Find(string key)
     {
