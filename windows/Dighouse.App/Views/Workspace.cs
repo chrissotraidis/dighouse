@@ -98,7 +98,7 @@ public sealed class WorkspaceView : View
         {
             WorkTab.Notes => new NotesView(),
             WorkTab.Map => new EmptyPane("dig.grid", "Map", "The ground, the tiles and the finds on them come to this tab in the next step of the Windows loop (W4)."),
-            WorkTab.Records => new EmptyPane("dig.brush", "Records", "Each find's record comes to this tab in the next step of the Windows loop (W4)."),
+            WorkTab.Records => new RecordsView(),
             WorkTab.Sources => new SourcesView(),
             _ => new EmptyPane("dig.layers", "Data", "The project's downloads, your own points and the exports come to this tab in the next step of the Windows loop (W4)."),
         };
