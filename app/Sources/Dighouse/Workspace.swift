@@ -602,9 +602,19 @@ struct MapView: View {
                 if let length { words.append("\(Int(length.rounded())) m long") }
                 if let height { words.append("rises \(String(format: "%.2f", height)) m above the line between its ends") }
                 if let inGround = info["in_ground"] as? Bool { words.append(inGround ? "in the ground returns" : "not dense in the ground returns") }
+                var heights = ""
+                if let start = info["ground_at_start_m"] as? Double, let end = info["ground_at_end_m"] as? Double,
+                   let top = info["highest_ground_m"] as? Double {
+                    let above = (info["heights_above"] as? String).map { "m above \($0)" } ?? "m, measured from a datum the data does not state"
+                    heights = "Ground \(String(format: "%.2f", start)) \(above) at the start, \(String(format: "%.2f", end)) at the end, "
+                        + "\(String(format: "%.2f", top)) at the highest. "
+                }
+                if let stretch = info["heights_stretched"] as? Double {
+                    heights += "Heights are drawn \(stretch.formatted()) times taller than lengths. "
+                }
                 let filed = candidate.map { "Filed on \($0)'s record." } ?? "Not filed on a record; select a find first to file it."
                 let image = candidate.map { "\(root)/candidates/img/\($0)-section.png" } ?? "\(root)/data/tiles/\(spot.tile.id)-section.png"
-                cut = Cut(image: image, text: (words.isEmpty ? "" : words.joined(separator: ", ").prefix(1).uppercased() + words.joined(separator: ", ").dropFirst() + ". ") + filed)
+                cut = Cut(image: image, text: (words.isEmpty ? "" : words.joined(separator: ", ").prefix(1).uppercased() + words.joined(separator: ", ").dropFirst() + ". ") + heights + filed)
                 store.reloadIfChanged()
             } catch {
                 cut = Cut(image: "", text: "Could not cut the slice: \(error.localizedDescription)")
@@ -625,6 +635,14 @@ struct MapView: View {
                     Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
                 }
                 Text(cut.text).font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                if !cut.image.isEmpty {
+                    // The picture and its table of distances and heights, to open in a spreadsheet or share. Neither holds a coordinate.
+                    Button("Show the picture and table") {
+                        let picture = URL(fileURLWithPath: cut.image)
+                        NSWorkspace.shared.activateFileViewerSelecting([picture, picture.deletingPathExtension().appendingPathExtension("csv")])
+                    }
+                    .buttonStyle(SecondaryButton())
+                }
             }
         }
         .padding(12).frame(width: 360, alignment: .leading)

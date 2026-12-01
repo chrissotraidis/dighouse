@@ -52,7 +52,7 @@ The search works; deciding does not. Across the 66 projects in Chris's list ther
 
 ## The study loop (STUDY_LOOP, planned 2026-12-01)
 
-Many archaeologists come with a place they already know, to measure it and see it beside their own samples. [STUDY_LOOP.md](loops/STUDY_LOOP.md) plans S1 to S6: heights above a named datum on slices, your own points on the map and on slices, a height to follow an old lake level, a known site opened without a search, coverage from a pin, and export for GIS. It takes the place of W7 in the Windows loop. Nothing is built yet, and its decisions wait for Chris.
+Many archaeologists come with a place they already know, to measure it and see it beside their own samples. [STUDY_LOOP.md](loops/STUDY_LOOP.md) plans S1 to S6: heights above a named datum on slices, your own points on the map and on slices, a height to follow an old lake level, a known site opened without a search, coverage from a pin, and export for GIS. It takes the place of W7 in the Windows loop. S1 is built: a slice gives heights above NAVD88 where USGS's ground model agrees with the lidar, says how much it is stretched, and saves a table of distances and heights.
 
 ## The Windows loop (WINDOWS_LOOP, planned 2026-11-30)
 

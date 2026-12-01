@@ -327,6 +327,17 @@ _client = httpx.Client(timeout=120, follow_redirects=True,
 OTHER_PUBLISHERS = {"usgs": "USGS 3DEP", "ot": "OpenTopography", "own": "a file added by a person"}
 
 
+def usgs_spot_height(lon: float, lat: float) -> float | None:
+    """The ground's height at one spot in USGS's 1 m ground model, in metres above NAVD88, or None if it cannot be had."""
+    try:
+        r = _client.get("https://epqs.nationalmap.gov/v1/json", timeout=20,
+                        params={"x": lon, "y": lat, "wkid": 4326, "units": "Meters", "includeDate": "false"})
+        height = float(r.json()["value"])
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return None
+    return height if height > -1000 else None  # the service answers -1000000 where it has no ground
+
+
 def publisher(dataset: str) -> str:
     """Who publishes a dataset, from its id or its prefix ("es:mdt-5m" or "es")."""
     prefix = dataset.split(":")[0]

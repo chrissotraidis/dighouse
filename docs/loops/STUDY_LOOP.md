@@ -1,6 +1,6 @@
 # Dighouse study loop: a place you already know
 
-Planned 2026-12-01. Nothing in it is built yet. Read [HANDOFF.md](../HANDOFF.md) first. This loop takes the place of goal W7 in [WINDOWS_LOOP.md](WINDOWS_LOOP.md).
+Planned and started 2026-12-01. Read [HANDOFF.md](../HANDOFF.md) first. This loop takes the place of goal W7 in [WINDOWS_LOOP.md](WINDOWS_LOOP.md).
 
 ## Why this loop
 
@@ -32,7 +32,7 @@ A rehearsal at Poverty Point on 2026-12-01 showed where Dighouse falls short:
 
 ## Decisions
 
-Assumed on 2026-12-01 so the plan could be written. Chris confirms or changes each before S1 starts.
+Assumed on 2026-12-01 so the plan could be written. Chris left them to the agent's judgment on 2026-12-01, and can change any of them.
 
 - **Heights come from a model that names its datum.** In the United States that is the USGS 3DEP 1 m ground model (`us:3dep-dem-1m`), in metres above NAVD88. The points still draw the shape and the trees. Where no datum is known, the slice says "datum not stated" and shows heights relative only.
 - **Studying uses no model.** Getting the ground, naming what is on record and cutting slices run the tools directly. The agent answers only when asked.
@@ -74,6 +74,12 @@ Use public places only, until the people who asked share their own:
 5. Record the result in the log, run `uv run pytest -q` and `swift test`, add the PARITY.md row, and commit.
 6. Stop when S1 to S6 are checked, or when a decision is needed from Chris.
 
+### Where the app runs while the loop runs
+
+- **On the second screen only.** Chris works on the Mac's own screen. After every launch the window is moved to the external screen at once, and the checks drive it there. Anything that opens its own window, such as Finder, is closed as soon as it is seen.
+- **A copy of the released build is kept.** `app/scripts/bundle.sh` always writes `app/build/Dighouse.app`, so the 0.2.1 build is kept beside it as `app/build/Dighouse-demo-0.2.1.app` for showing people. Opening it again puts the 0.2.1 tools back (about a minute), because the app prepares the tools of whichever copy opened last.
+- **Nothing is released or merged** without Chris. Each goal is a commit he can read.
+
 ## Not checked yet
 
 - Whether the 3DEP ground model gives NAVD88 metres everywhere these test places lie.
@@ -83,4 +89,15 @@ Use public places only, until the people who asked share their own:
 
 ## Log
 
-Nothing built yet.
+### S1, 2026-12-01: passed
+
+Built in the tools (`section.py`, `national.py`, `_file_section` in `server.py`) and shown on the Map's slice card (`Workspace.swift`).
+
+- **What a slice says now.** At Poverty Point, across the open ridges south of the road: "248 m long, rises 0.29 m above the line between its ends, in the ground returns. Ground 30.66 m above NAVD88 at the start, 30.30 at the end, 30.84 at the highest. Heights are drawn 2.5 times taller than lengths." Seen in the running app on the external screen.
+- **The datum is checked, not assumed.** USGS's point surveys do not state a vertical datum. The first slice in a terrain compares one spot of its ground with USGS's 1 m ground model, and names NAVD88 only if they agree within 1 m. At Poverty Point they differ by 0.03 m. The answer is kept with the terrain, so later slices ask nothing. If USGS cannot be reached, nothing is kept and the next slice asks again.
+- **Heights against USGS's own spot heights.** Four slice ends at Poverty Point: 29.86 against 29.87, 30.45 against 30.47 and 30.39 against 30.39. USGS gave no height for the fourth. The goal asked for 0.3 m.
+- **The stretch.** Two slices across the same ground were drawn 2.6 and 17.2 times taller than long. The number is now on the card and on the picture.
+- **The table.** Each slice writes a CSV beside its picture: `distance_m`, `ground_height_m_above_NAVD88` (or `..._datum_not_stated`), `ground_returns`. It holds no coordinates. **Show the picture and table** opened Finder with both files selected.
+- **Checks.** `uv run pytest -q`: 67 passed (the full-chain test now checks the datum, the start height and the table). `scripts/smoke_test.py` passed in 26 s.
+- **Also fixed.** The project overview's Where card put the map, the place and three buttons side by side, so in the narrow chat column the place's name wrapped one letter to a line. The buttons now go under the name when the row does not fit. Seen in both the split and the chat-only layouts.
+- **Not done yet.** A choice of ×1, ×2 or ×5 for the stretch, and the height under the pointer. A tree in a slice still sets the scale, so low ridges can look flat.

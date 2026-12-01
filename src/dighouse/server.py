@@ -895,7 +895,7 @@ def cut_section(project: str, tile: str, x1: float, y1: float, x2: float, y2: fl
 def _file_section(p: Project, terrain: str, tile: str, a, b, width_m: float, candidate: str = "", key: str = "section") -> tuple[dict, object]:
     """Cut a slice between two points in the terrain's coordinates, judge whether the feature is in the ground, and file
     it on the candidate's record (or beside the tile when there is no candidate)."""
-    img, stats = section.cut(p, terrain, a, b, width_m)
+    img, stats, rows = section.cut(p, terrain, a, b, width_m)
     if stats.get("from_ground_model_only") and p.load("terrains", {}).get(terrain, {}).get("seafloor"):
         stats["in_ground"] = None
         stats["seafloor"] = True
@@ -916,6 +916,12 @@ def _file_section(p: Project, terrain: str, tile: str, a, b, width_m: float, can
     else:
         f = p.path("data", "tiles", f"{tile}-section.png")
         img.save(f)
+    # The profile as a table for a spreadsheet: distances along the line and heights, no coordinates.
+    height_column = (f"ground_height_m_above_{stats['heights_above'].replace(' ', '_')}" if stats["heights_above"]
+                     else "ground_height_m_datum_not_stated")
+    f.with_suffix(".csv").write_text(f"distance_m,{height_column},ground_returns\n"
+                                     + "".join(f"{d},{h},{'' if n is None else n}\n" for d, h, n in rows))
+    stats["table"] = str(f.with_suffix(".csv").relative_to(p.root))
     return stats, f
 
 

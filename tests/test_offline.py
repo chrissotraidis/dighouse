@@ -101,6 +101,12 @@ def test_full_chain(tmp_path, survey, monkeypatch):
     assert abs(stats["feature_height_m"] - (survey["height_at"](mx, my) - ends)) < 0.8
     assert stats["in_ground"] and stats["has_vegetation_returns"]
     assert 12 < stats["canopy_height_m"] < 18
+    # heights are named against USGS's ground model, and the profile is saved as a table with no coordinates
+    assert stats["heights_above"] == "NAVD88" and stats["heights_stretched"] > 0
+    assert abs(stats["ground_at_start_m"] - survey["height_at"](mx - 30, my)) < 0.8
+    table = p.path(stats["table"]).read_text().splitlines()
+    assert table[0] == "distance_m,ground_height_m_above_NAVD88,ground_returns" and len(table) > 50
+    assert p.load("terrains")[next(iter(p.load("terrains")))]["heights"]["datum"] == "NAVD88"
     assert server.set_status(root, "C-001", "ground_confirmed")["status"] == "ground_confirmed"
 
     with pytest.raises(ValueError, match="different model"):

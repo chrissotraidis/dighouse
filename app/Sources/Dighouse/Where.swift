@@ -294,49 +294,22 @@ struct WherePanel: View {
         // A stack rather than a Group: an empty Group is no view at all, so its task would never start.
         VStack(spacing: 0) {
             if !place.isEmpty {
-                let areas = Set(store.terrains.compactMap(\.area)).sorted()
-                HStack(alignment: .center, spacing: 14) {
-                    Locator(lon: place.lon, lat: place.lat).frame(width: 190, height: 104)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Where").font(.system(size: 12 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.faint)
-                        // The state comes from the survey's own name, and the town only once the person asks for it.
-                        let state = Whereabouts.usState(store.terrains.map(\.dataset))
-                        let named = [state, place.region].compactMap { $0 }.joined(separator: ", ")
-                        Text(named.isEmpty ? "Its own ground" : named)
-                            .font(.system(size: 16 * Theme.scale, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                        if let near = place.near {
-                            Text("Near \(near)").font(.system(size: 13 * Theme.scale, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Text(([place.boxes.count > 1 ? "\(place.boxes.count) areas" : nil,
-                               "\(place.km2.formatted(.number.precision(.fractionLength(place.km2 < 10 ? 1 : 0)))) square km"].compactMap { $0 }
-                              + (areas.isEmpty ? [] : [areas.prefix(3).joined(separator: ", ") + (areas.count > 3 ? " and \(areas.count - 3) more" : "")]))
-                            .joined(separator: " · "))
-                            .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                        Label("Shown on this Mac only", systemImage: "lock").font(.system(size: 11.5 * Theme.scale)).foregroundStyle(Theme.faint)
+                // The buttons sit beside the words where the column is wide, and under them where it is narrow,
+                // so the place's name never has to wrap a letter at a time.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 14) {
+                        Locator(lon: place.lon, lat: place.lat).frame(width: 190, height: 104)
+                        details
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 6) { actions }
                     }
-                    Spacer(minLength: 8)
-                    VStack(alignment: .trailing, spacing: 6) {
-                        // Offered only while the map is out of sight: beside the map it would change nothing.
-                        if app.layout == .chat || app.tab != .map {
-                            Button { app.tab = .map; app.route = .chat; if app.layout == .chat { app.layout = .split } } label: {
-                                Label("The project's map", systemImage: "map")
-                            }
-                            .buttonStyle(SecondaryButton()).help("The ground, the tiles and every find, on the project's own map.")
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .center, spacing: 14) {
+                            Locator(lon: place.lon, lat: place.lat).frame(width: 190, height: 104)
+                            details
+                            Spacer(minLength: 0)
                         }
-                        if place.near == nil {
-                            Button {
-                                guard let root = store.current?.path else { return }
-                                naming = true
-                                Task {
-                                    if let near = await Whereabouts.nameNearest(place, in: root) { place.near = near } else { unnamed = true }
-                                    naming = false
-                                }
-                            } label: { Label(naming ? "Asking…" : unnamed ? "No town found" : "Name the nearest town", systemImage: "mappin.and.ellipse") }
-                                .buttonStyle(SecondaryButton()).disabled(naming || unnamed)
-                                .help("Asks Apple Maps for the town nearest the middle of this ground, and keeps the answer in the project. Apple then sees where this ground is.")
-                        }
-                        Button { place.openInMaps() } label: { Label("Open in Maps", systemImage: "arrow.up.right") }
-                            .buttonStyle(SecondaryButton()).help("Opens Apple Maps at the middle of this ground. Apple then sees where you look.")
+                        HStack(spacing: 6) { actions }
                     }
                 }
                 .padding(12).panel()
@@ -346,6 +319,51 @@ struct WherePanel: View {
             guard let root = store.current?.path else { place = Whereabouts(); return }
             place = await Task.detached { Whereabouts.read(root) }.value
         }
+    }
+
+    private var details: some View {
+        let areas = Set(store.terrains.compactMap(\.area)).sorted()
+        // The state comes from the survey's own name, and the town only once the person asks for it.
+        let state = Whereabouts.usState(store.terrains.map(\.dataset))
+        let named = [state, place.region].compactMap { $0 }.joined(separator: ", ")
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Where").font(.system(size: 12 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.faint)
+            Text(named.isEmpty ? "Its own ground" : named)
+                .font(.system(size: 16 * Theme.scale, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            if let near = place.near {
+                Text("Near \(near)").font(.system(size: 13 * Theme.scale, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(([place.boxes.count > 1 ? "\(place.boxes.count) areas" : nil,
+                   "\(place.km2.formatted(.number.precision(.fractionLength(place.km2 < 10 ? 1 : 0)))) square km"].compactMap { $0 }
+                  + (areas.isEmpty ? [] : [areas.prefix(3).joined(separator: ", ") + (areas.count > 3 ? " and \(areas.count - 3) more" : "")]))
+                .joined(separator: " · "))
+                .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            Label("Shown on this Mac only", systemImage: "lock").font(.system(size: 11.5 * Theme.scale)).foregroundStyle(Theme.faint)
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        // Offered only while the map is out of sight: beside the map it would change nothing.
+        if app.layout == .chat || app.tab != .map {
+            Button { app.tab = .map; app.route = .chat; if app.layout == .chat { app.layout = .split } } label: {
+                Label("The project's map", systemImage: "map")
+            }
+            .buttonStyle(SecondaryButton()).help("The ground, the tiles and every find, on the project's own map.")
+        }
+        if place.near == nil {
+            Button {
+                guard let root = store.current?.path else { return }
+                naming = true
+                Task {
+                    if let near = await Whereabouts.nameNearest(place, in: root) { place.near = near } else { unnamed = true }
+                    naming = false
+                }
+            } label: { Label(naming ? "Asking…" : unnamed ? "No town found" : "Name the nearest town", systemImage: "mappin.and.ellipse") }
+                .buttonStyle(SecondaryButton()).disabled(naming || unnamed)
+                .help("Asks Apple Maps for the town nearest the middle of this ground, and keeps the answer in the project. Apple then sees where this ground is.")
+        }
+        Button { place.openInMaps() } label: { Label("Open in Maps", systemImage: "arrow.up.right") }
+            .buttonStyle(SecondaryButton()).help("Opens Apple Maps at the middle of this ground. Apple then sees where you look.")
     }
 }
 
