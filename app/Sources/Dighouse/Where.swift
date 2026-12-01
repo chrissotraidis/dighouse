@@ -311,6 +311,12 @@ struct WherePanel: View {
                         }
                         HStack(spacing: 6) { actions }
                     }
+                    // The narrowest chat: the map above the words, and one button to a line.
+                    VStack(alignment: .leading, spacing: 12) {
+                        Locator(lon: place.lon, lat: place.lat).frame(maxWidth: .infinity).frame(height: 104)
+                        details
+                        VStack(alignment: .leading, spacing: 6) { actions }
+                    }
                 }
                 .padding(12).panel()
             }

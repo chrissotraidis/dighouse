@@ -762,7 +762,8 @@ struct ModelControl: View {
     var body: some View {
         Button { open = true } label: {
             HStack(spacing: 6) {
-                Text(app.modelName).foregroundStyle(Theme.text).lineLimit(1)
+                Text(app.modelName).foregroundStyle(Theme.text).lineLimit(1).layoutPriority(1)
+                // The effort gives way first when the box is narrow, so the model's name stays whole.
                 if let effort = app.activeEffort { Text(Effort.label(effort)).foregroundStyle(Theme.faint).lineLimit(1) }
                 Image(systemName: "chevron.down").font(.system(size: 8.5 * Theme.scale, weight: .bold)).foregroundStyle(Theme.dim)
             }
@@ -1124,7 +1125,8 @@ struct Composer: View {
                 Button { showWhere.toggle() } label: {
                     HStack(spacing: 4) {
                         Image(systemName: store.current == nil ? "bubble.left" : "folder").font(.system(size: 11.5 * Theme.scale))
-                        Text(chipName).font(.system(size: 12.5 * Theme.scale)).lineLimit(1)
+                        // In a narrow box the icon alone says where; the model's name needs the room.
+                        if wide { Text(chipName).font(.system(size: 12.5 * Theme.scale)).lineLimit(1) }
                         Image(systemName: "chevron.down").font(.system(size: 9 * Theme.scale, weight: .semibold))
                     }
                     .foregroundStyle(Theme.dim).padding(.horizontal, 8).frame(height: 30).contentShape(Rectangle())
@@ -1163,7 +1165,7 @@ struct Composer: View {
                     .animation(Motion.ease(0.12), value: dialHover)
                     .accessibilityHint("Opens your account in Settings")
             }
-            ModelControl()
+            ModelControl().layoutPriority(1)
             // A run can always be stopped, even with words in the box; the words then go to the agent with Send.
             if chat.running {
                 Button { Task { await chat.stop() } } label: {

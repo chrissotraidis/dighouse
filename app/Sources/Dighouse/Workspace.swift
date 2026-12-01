@@ -720,7 +720,7 @@ struct MapView: View {
                     .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(12).frame(width: 360, alignment: .leading)
+        .padding(12).frame(maxWidth: 360, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
@@ -750,7 +750,7 @@ struct MapView: View {
                 }
             }
         }
-        .padding(12).frame(width: 360, alignment: .leading)
+        .padding(12).frame(maxWidth: 360, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
@@ -803,7 +803,7 @@ struct MapView: View {
                 }
             }
         }
-        .padding(12).frame(width: 340, alignment: .leading)
+        .padding(12).frame(maxWidth: 340, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
@@ -914,7 +914,7 @@ struct MapView: View {
                     }
                 }
             }
-            .padding(12).frame(width: 340, alignment: .leading)
+            .padding(12).frame(maxWidth: 340, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
             .shadow(color: .black.opacity(0.35), radius: 14, y: 4)

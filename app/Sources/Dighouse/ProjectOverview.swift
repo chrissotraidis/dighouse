@@ -84,6 +84,13 @@ struct ProjectOverview: View {
         var coach: Tutorial.Target? = nil
     }
 
+    @ViewBuilder private func nextButtons(_ next: Next) -> some View {
+        Button(next.label, action: next.action).buttonStyle(PrimaryButton()).coach(next.coach)
+        if let other = next.other {
+            Button(other.label, action: other.action).buttonStyle(SecondaryButton()).help(other.help)
+        }
+    }
+
     /// A provider's refusal in one plain sentence: the part a person can act on, without codes and links.
     static func shortReason(_ text: String) -> String {
         var t = text
@@ -235,13 +242,11 @@ struct ProjectOverview: View {
                     }
                     VStack(alignment: .leading, spacing: 14) {
                         words
-                        HStack(spacing: 8) {
-                            Button(next.label, action: next.action).buttonStyle(PrimaryButton()).coach(next.coach)
-                            if let other = next.other {
-                                Button(other.label, action: other.action).buttonStyle(SecondaryButton()).help(other.help)
-                            }
+                        // Side by side under the words where there is room, one above the other in a narrow chat.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { nextButtons(next) }.padding(.leading, 52)   // aligns under an icon
+                            VStack(alignment: .leading, spacing: 8) { nextButtons(next) }
                         }
-                        .padding(.leading, 52)   // aligns under an icon
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 14).fill(Theme.tan.opacity(0.08)))
@@ -263,10 +268,14 @@ struct ProjectOverview: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(stage.title).font(.system(size: 13.5 * Theme.scale, weight: .medium))
                                     Text(stage.plain).font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 Spacer(minLength: 8)
                                 // A count rolls to its new value, and the tick lands, when a run moves a stage on.
                                 Text(stage.detail).font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim)
+                                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                                    .frame(minWidth: 70, maxWidth: 120, alignment: .trailing)
                                     .contentTransition(.numericText()).animation(Motion.ease(0.25), value: stage.detail)
                                 Image(systemName: "checkmark").font(.system(size: 11 * Theme.scale, weight: .bold)).foregroundStyle(Theme.green)
                                     .opacity(stage.done ? 1 : 0).scaleEffect(stage.done ? 1 : 0.3).animation(Motion.settle, value: stage.done)
@@ -444,14 +453,18 @@ private struct ProjectHistory: View {
                 ForEach(Array(docs.enumerated()), id: \.element.id) { i, doc in
                     if i > 0 { Hairline() }
                     Button(action: doc.open) {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(doc.name).font(.system(size: 12.5 * Theme.scale, design: .monospaced)).foregroundStyle(Theme.tan)
-                                .frame(width: 128, alignment: .leading)
-                            Text(doc.what).font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.text.opacity(0.85))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 8)
-                            Text(doc.detail).font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
-                            Image(systemName: "chevron.right").font(.system(size: 9 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.faint)
+                        // Name, what it holds and its count in a row; in a narrow chat the name sits above the rest.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                docName(doc).frame(width: 128, alignment: .leading)
+                                docWhat(doc).frame(minWidth: 160, alignment: .leading)
+                                Spacer(minLength: 8)
+                                docDetail(doc)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(alignment: .firstTextBaseline) { docName(doc); Spacer(minLength: 8); docDetail(doc) }
+                                docWhat(doc)
+                            }
                         }
                         .padding(.horizontal, 14).padding(.vertical, 8).contentShape(Rectangle())
                     }
@@ -475,16 +488,9 @@ private struct ProjectHistory: View {
                 }
                 .panel()
             }
-            HStack(spacing: 8) {
-                Button { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: root) } label: { Label("Show in Finder", systemImage: "folder") }
-                    .buttonStyle(SecondaryButton())
-                Button { Task { @MainActor in await app.beginPublish() } } label: {
-                    Label(remote.isEmpty ? "Publish to GitHub…" : "Push changes", systemImage: "arrow.up.circle")
-                }
-                .buttonStyle(SecondaryButton()).disabled(step != nil && !finished)
-                .help(remote.isEmpty ? "Makes a private repository on your GitHub account, after checking that no location leaves this Mac."
-                                     : "Sends the new history to GitHub. private/ and data/ stay on this Mac.")
-                if let web = webURL { Link("Open on GitHub", destination: web).font(.system(size: 12.5 * Theme.scale)) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { folderButtons }
+                VStack(alignment: .leading, spacing: 8) { folderButtons }
             }
             if let step { panel(step).transition(.opacity) }
         }
@@ -494,6 +500,36 @@ private struct ProjectHistory: View {
     }
 
     private var step: AppState.PublishStep? { app.publishing?.path == root ? app.publishing?.step : nil }
+
+    private func docName(_ doc: Doc) -> some View {
+        Text(doc.name).font(.system(size: 12.5 * Theme.scale, design: .monospaced)).foregroundStyle(Theme.tan)
+            .fixedSize()
+    }
+
+    private func docWhat(_ doc: Doc) -> some View {
+        Text(doc.what).font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.text.opacity(0.85))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func docDetail(_ doc: Doc) -> some View {
+        HStack(spacing: 6) {
+            Text(doc.detail).font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
+            Image(systemName: "chevron.right").font(.system(size: 9 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.faint)
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var folderButtons: some View {
+        Button { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: root) } label: { Label("Show in Finder", systemImage: "folder") }
+            .buttonStyle(SecondaryButton())
+        Button { Task { @MainActor in await app.beginPublish() } } label: {
+            Label(remote.isEmpty ? "Publish to GitHub…" : "Push changes", systemImage: "arrow.up.circle")
+        }
+        .buttonStyle(SecondaryButton()).disabled(step != nil && !finished)
+        .help(remote.isEmpty ? "Makes a private repository on your GitHub account, after checking that no location leaves this Mac."
+                             : "Sends the new history to GitHub. private/ and data/ stay on this Mac.")
+        if let web = webURL { Link("Open on GitHub", destination: web).font(.system(size: 12.5 * Theme.scale)) }
+    }
 
     private var finished: Bool {
         switch step {

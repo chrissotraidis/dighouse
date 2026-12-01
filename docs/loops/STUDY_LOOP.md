@@ -145,3 +145,22 @@ Built as a new tool, `export_ground` (`server.py`), and a row in the Data tab's 
 
 - **Names on a known site.** The open records Dighouse reads hold two entries for Poverty Point, Wikidata's site and the National Register's monument, and neither names a mound or a ridge. OpenStreetMap might, but both Overpass servers failed to answer that day, so it could not be checked.
 - **Opening without a model.** Today a project's first step asks the agent to get the ground. Doing it directly is a change to how every project starts, so it waits for Chris.
+
+### Layout in a narrow chat, 2026-12-01: fixed
+
+Chris sent a screenshot of the project overview in a narrow chat column: the Where card's place name ran one letter to a line, and the page spilled left over the sidebar.
+
+- **Cause.** The chat column can be dragged down to 320 points, but parts of the overview needed more (a fixed 128-point name column, rows of buttons that could not wrap), so the whole page grew wider than its column and was drawn past both edges.
+- **Fixed.** The chat column clips at its edge (`MainView.swift`). In a narrow column the Where card puts the map above the words and the buttons one to a line, the Next card's buttons stack, the folder list puts each name above its description, the stage rows keep their counts readable, the Finder and GitHub buttons stack, and the message box shows the project as an icon so the model's name stays whole (`Where.swift`, `ProjectOverview.swift`, `ChatView.swift`). The slice, height, mark and tile cards on the Map shrink to fit a narrow map pane instead of running past it (`Workspace.swift`).
+- **Seen** on the external screen at the narrowest chat column, the default split and the narrowest map pane.
+
+## Still to fix
+
+- **S4:** name a known site's features on the map, and open it without asking the agent. Open records hold no mound names at Poverty Point, and OpenStreetMap could not be read when tried.
+- **Slices:** a choice of ×1, ×2 or ×5 for how much heights are stretched, the height under the pointer, and a larger view of a slice than its card. A tree in a slice still sets the scale, so low ridges can look flat.
+- **Points:** edit or remove one point in the app (today the CSV replaces them all). An elevation a person gives is shown as given; its datum is not known.
+- **Follow a height:** type a height exactly.
+- **Coverage from a pin:** try a pin on the edge of a survey. Opening your own file from Home, without a project first.
+- **Export:** open the GeoTIFF and GeoJSON in QGIS or ArcGIS (QGIS is not on this Mac).
+- **Layout:** the rest of the app (Home, Decide, Settings, Toolbox, the Data tab) was not checked at the narrowest widths.
+- **Windows:** none of this is on Windows; PARITY.md lists each row as not built there.
