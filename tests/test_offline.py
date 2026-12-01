@@ -1296,3 +1296,22 @@ def test_following_a_height_shades_the_ground_below_it(tmp_path, survey):
     assert middle["heights_above"] == "NAVD88"
     assert all(p.path("data", "tiles", f"{tid}-below.png").exists() for tid in p.load("tiles"))
     assert server.follow_height(root, middle["high_m"] + 50)["share_below"] == 1.0
+
+def test_the_ground_and_points_export_for_mapping_software(tmp_path, survey):
+    """Each area's heights as a one-band GeoTIFF saying what they are measured from, and the points as GeoJSON."""
+    import rasterio
+    root = str(tmp_path / "gis")
+    server.init_project(root, "For QGIS", "Where is the mound?", *survey["bbox"])
+    t = server.fetch_terrain(root, "usgs:synthetic", *survey["bbox"])
+    server.make_tiles(root, t["terrain"], tile_m=100)
+    lon, lat = survey["mound_lonlat"]
+    csv = tmp_path / "samples.csv"
+    csv.write_text(f"name,lat,lon\nCore 1,{lat},{lon}\n")
+    server.add_points(root, str(csv))
+    files = server.export_ground(root)["files"]
+    assert all("/private/exports/" in f for f in files) and files[-1].endswith("points.geojson")
+    with rasterio.open(files[0]) as tif:
+        assert tif.count == 1 and tif.tags()["measured_from"] == "NAVD88"
+        x, y = survey["mound_xy"]
+        assert abs(float(next(tif.sample([(x, y)]))[0]) - survey["height_at"](x, y)) < 0.8
+    assert json.loads(Path(files[-1]).read_text())["features"][0]["properties"]["name"] == "Core 1"

@@ -189,6 +189,46 @@ def export_finds(project: str) -> dict:
 
 
 @tool
+def export_ground(project: str) -> dict:
+    """Save the project's ground for mapping software (QGIS, ArcGIS): each area as a GeoTIFF of heights alone, and the
+    person's own points as GeoJSON.
+
+    Each GeoTIFF has one band, the ground's height in metres, in the area's own coordinate system, with no value where
+    the survey has no ground. Its tags say what the heights are measured from. The files go under private/exports/,
+    because they hold coordinates.
+    """
+    import rasterio
+    from rasterio.transform import from_origin
+    p = Project(project).check()
+    folder = p.path("private", "exports")
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for tid, meta in (p.load("terrains", {}) or {}).items():
+        dtm, _, outside = T.load_terrain(p.path(meta["file"]))
+        heights = np.where(np.isfinite(dtm) & ~outside, dtm, -9999).astype("float32")
+        datum = section.heights_from(p, tid)
+        f = folder / f"{tid}-ground.tif"
+        x0, _, _, y1 = meta["box"]
+        with rasterio.open(f, "w", driver="GTiff", height=heights.shape[0], width=heights.shape[1], count=1, dtype="float32",
+                           crs=f"EPSG:{meta['epsg']}", transform=from_origin(x0, y1, meta["res"], meta["res"]),
+                           nodata=-9999, compress="deflate") as dst:
+            dst.write(heights, 1)
+            dst.update_tags(heights="ground height in metres", measured_from=datum["datum"] or "not stated",
+                            how=datum["how"], dataset=meta.get("dataset", ""))
+        written.append(str(f))
+    points = p.load("points", []) or []
+    if points:
+        f = folder / "points.geojson"
+        f.write_text(json.dumps({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [x["lon"], x["lat"]]},
+             "properties": {"name": x["name"], "elevation_m": x.get("elevation_m"), "note": x.get("note", "")}} for x in points]}, indent=1))
+        written.append(str(f))
+    if not written:
+        raise ValueError("The project has no ground and no points yet.")
+    return {"files": written, "note": "The files hold coordinates. They stay under private/ and are not part of what a project shares."}
+
+
+@tool
 def init_project(project: str, name: str, question: str, west: float, south: float, east: float, north: float) -> dict:
     """Create a new project in its own folder, as a git repository. The box is the search area in degrees.
 

@@ -130,3 +130,17 @@ New project already listed the open lidar for any spot on its map and saved noth
 - **Not covered.** A point in the Atlantic: "No open data Dighouse reads covers this spot."
 - **Nothing saved.** Cancel left no project.
 - **Not done.** A pin on the edge of a survey was not tried. Opening your own file from Home was not built: it still needs a project first, in the Data tab.
+
+### S6, 2026-12-01: passed, QGIS not opened
+
+Built as a new tool, `export_ground` (`server.py`), and a row in the Data tab's "Take it elsewhere" (`DataView.swift`). The tools are now 68.
+
+- **In the app.** **Export ground** said "Saved 2 files to private/exports" and showed them in Finder: one GeoTIFF for the area and `points.geojson`.
+- **The GeoTIFF.** One band of heights in metres, in EPSG:32615 at 0.5 m, no value (-9999) where the survey has no ground, and tags saying "measured_from: NAVD88" and how that was checked. Read at the three test points it gave 30.51, 30.14 and 31.04 m. The slice through them had given 30.51 and 31.02 for the two it measured from the ground, so the file sits in the right place.
+- **Checks.** `uv run pytest -q`: 70 passed, with a new test that the GeoTIFF has one band, names its datum, holds the right height at the mound, and that the points come out by name.
+- **Not checked.** QGIS is not installed on this Mac, so the files were read with rasterio, not opened in QGIS or ArcGIS.
+
+### S4, 2026-12-01: not built
+
+- **Names on a known site.** The open records Dighouse reads hold two entries for Poverty Point, Wikidata's site and the National Register's monument, and neither names a mound or a ridge. OpenStreetMap might, but both Overpass servers failed to answer that day, so it could not be checked.
+- **Opening without a model.** Today a project's first step asks the agent to get the ground. Doing it directly is a change to how every project starts, so it waits for Chris.

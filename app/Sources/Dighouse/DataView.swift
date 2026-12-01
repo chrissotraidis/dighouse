@@ -83,6 +83,9 @@ struct DataView: View {
                     VStack(spacing: 0) {
                         row("The finds, for mapping software", "A GeoJSON file for QGIS, ArcGIS or Google Earth.", "Export finds", id: "finds", keeps: true, action: exportFinds)
                         Hairline()
+                        row("The ground and your points, for mapping software", "Each area's heights as a GeoTIFF, saying what they are measured from, and your points as GeoJSON.",
+                            "Export ground", id: "ground", keeps: true, action: exportGround)
+                        Hairline()
                         row("The project, to share", "A zip of the records, notes, sources and reports, without the downloaded data.", "Export project…",
                             id: "zip", keeps: false, action: exportProject)
                     }
@@ -275,6 +278,23 @@ struct DataView: View {
                 if !file.isEmpty { NSWorkspace.shared.selectFile(file, inFileViewerRootedAtPath: "") }
             } catch {
                 message = "Could not export the finds: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func exportGround() {
+        guard let root = store.current?.path else { return }
+        busy = "ground"
+        Task {
+            defer { busy = nil }
+            do {
+                let reply = try await engine.callTool("export_ground", ["project": root])
+                let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON ?? [:]
+                let files = info["files"] as? [String] ?? []
+                message = "Saved \(files.count) file\(files.count == 1 ? "" : "s") to private/exports. They hold locations, so keep them on this Mac."
+                if !files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(files.map { URL(fileURLWithPath: $0) }) }
+            } catch {
+                message = "Could not export the ground: \(error.localizedDescription)"
             }
         }
     }
