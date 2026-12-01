@@ -39,6 +39,16 @@ public class HomeTests
         app.Press("Cancel");
         Assert.False(app.Shows("8 hours", 1));
 
+        // Test it blind lists the known sites, on land and under water, and starts nothing until one is pressed.
+        app.Press("Test it blind");
+        Assert.True(app.Says("Test it on a known site"));
+        Assert.True(app.Shows("Maiden Castle"));
+        Assert.True(app.Says("Under water"));
+        Assert.True(app.Says("Tests: wrecks on the lake bed"));
+        app.Picture($"test-picker-{tag}");
+        app.Press("Cancel");
+        Assert.True(app.Gone("Maiden Castle"));
+
         // Suggest a place shows what the agent will do, with Start.
         app.Press("Suggest a place");
         Assert.True(app.Says("proposes three searches, each with the closest published study."));

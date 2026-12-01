@@ -26,13 +26,7 @@ public sealed class SheetLayer : View
         else if (App.Previewing is { } flow) (sheet, close) = (new StartSheet(flow), () => App.Previewing = null);
         else if (App.Reviewing) (sheet, close) = (new DecideView(), () => App.Reviewing = false);
         else if (App.ReportShown is { } report) (sheet, close) = (new ReportSheet(report), () => App.ReportShown = null);
-        else if (App.TestPicking)
-        {
-            var words = Ui.V(14, HorizontalAlignment.Center, Pieces.EmptyDrawing("dig.grid"), Ui.Text("Test it blind", 19, Ui.Semibold),
-                Ui.Text("The blind test comes in a later step of the Windows loop (W5).", 13.5, color: Theme.Dim, wrap: true).MaxWidth(360),
-                new SecondaryButton("Close", action: () => App.TestPicking = false));
-            (sheet, close) = (words.Margin(24), () => App.TestPicking = false);
-        }
+        else if (App.TestPicking) (sheet, close) = (new TestPicker(), () => App.TestPicking = false);
         if (sheet is null) return new Border();
         var veil = new Border { Background = Theme.Black(0.35) };
         veil.Tapped += (_, _) => close();
