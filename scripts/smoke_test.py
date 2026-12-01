@@ -9,6 +9,7 @@ No model is used. A failure names the step.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import time
@@ -34,6 +35,8 @@ def step(name, fn):
 def main() -> None:
     start = time.time()
     folder = Path(tempfile.mkdtemp(prefix="dighouse-smoke-"))
+    # Windows keeps projects out of its Temp folder and would put this one with the person's own. It stays here.
+    os.environ["DIGHOUSE_PROJECTS_HOME"] = str(folder)
     root = step("start a blind test", lambda: answers.start(folder, "cahokia")["project"])
     p = Project(root)
     p.save("project", {**p.load("project"), "bbox": BOX})

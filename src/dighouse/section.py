@@ -3,25 +3,17 @@
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from . import terrain as T
-from . import national, sources
+from . import national, sources, system
 from .project import Project
 from .sources import Points
 
 W, H, MARGIN = 1200, 380, 48
 
 
-def _font(size: int):
-    """A clear font for the scale labels, so they read at the size the picture is shown."""
-    for path in ("/System/Library/Fonts/SFNS.ttf", "/System/Library/Fonts/Helvetica.ttc",
-                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"):
-        try:
-            return ImageFont.truetype(path, size)
-        except OSError:
-            continue
-    return ImageFont.load_default(size=size)
+_font = system.font   # a clear font for the scale labels, so they read at the size the picture is shown
 GROUND_RGB, VEG_RGB, BG_RGB = (214, 168, 110), (86, 190, 96), (14, 16, 15)
 
 

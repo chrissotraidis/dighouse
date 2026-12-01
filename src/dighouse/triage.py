@@ -98,7 +98,7 @@ def sort_tiles(project: str, model: str = "", at_once: int = 8, limit: int = 0) 
     tiles called possible or built, and any other tile where the model pointed at a shape, with those spots. A tile whose request fails stays unlooked."""
     p = Project(Path(project)).check()
     model = model or MODEL
-    guide = (Path(__file__).parent / "FEATURES.md").read_text()
+    guide = (Path(__file__).parent / "FEATURES.md").read_text(encoding="utf-8")
     all_tiles = p.load("tiles", {}) or {}
     terrains = p.load("terrains", {}) or {}
     todo = [tid for tid, t in all_tiles.items() if t["status"] == "unscreened"]

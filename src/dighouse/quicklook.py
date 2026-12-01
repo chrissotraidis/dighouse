@@ -11,9 +11,9 @@ import json
 import math
 import time
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
-from . import answers, discover, national, sources
+from . import answers, discover, national, sources, system
 from . import terrain as T
 from .project import Project
 
@@ -44,10 +44,7 @@ def _panel(left: Image.Image, right: Image.Image, labels=("Sky view", "Hillshade
         x = i * (side + 12) + (side - im.width) // 2
         out.paste(im, (x, (side - im.height) // 2))
         d = ImageDraw.Draw(out)
-        try:
-            font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 22)
-        except OSError:
-            font = ImageFont.load_default()
+        font = system.font(22, system.HELVETICA)
         d.rounded_rectangle([x + 10, 10, x + 140, 44], radius=8, fill=(20, 16, 14))
         d.text((x + 20, 14), labels[i], fill=(235, 225, 210), font=font)
     return out

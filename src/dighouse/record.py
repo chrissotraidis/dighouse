@@ -11,7 +11,7 @@ import datetime as dt
 import json
 import re
 
-from . import ledger, national
+from . import ledger, national, system
 from .project import INDEX_MD, KEPT_SECTION, METHODOLOGY_MD, RECORD_SECTION, Project, commit
 
 # A decimal degree. DOIs such as 10.2307/503404 are left alone: their number runs straight into a slash.
@@ -32,15 +32,15 @@ def _clean(text: str, limit: int = 0) -> str:
 def _upgrade(p: Project) -> None:
     """Give a project made before the record existed the method, the notes index and the history it lacks."""
     if not p.path(".gitignore").exists():
-        p.path(".gitignore").write_text("data/\nprivate/\n")
+        p.path(".gitignore").write_text("data/\nprivate/\n", encoding="utf-8", newline="\n")
     method = p.path("METHODOLOGY.md")
     if not method.exists():
-        method.write_text(METHODOLOGY_MD)
-    elif "## How this project keeps its record" not in method.read_text():
-        method.write_text(method.read_text().rstrip() + "\n\n" + RECORD_SECTION)
+        method.write_text(METHODOLOGY_MD, encoding="utf-8", newline="\n")
+    elif "## How this project keeps its record" not in method.read_text(encoding="utf-8"):
+        method.write_text(method.read_text(encoding="utf-8").rstrip() + "\n\n" + RECORD_SECTION, encoding="utf-8", newline="\n")
     project_md = p.path("PROJECT.md")
-    if project_md.exists() and "## How this project is kept" not in project_md.read_text():
-        project_md.write_text(project_md.read_text().rstrip() + "\n\n" + KEPT_SECTION)
+    if project_md.exists() and "## How this project is kept" not in project_md.read_text(encoding="utf-8"):
+        project_md.write_text(project_md.read_text(encoding="utf-8").rstrip() + "\n\n" + KEPT_SECTION, encoding="utf-8", newline="\n")
     index = p.path("notes", "INDEX.md")
     if not index.exists():
         index.parent.mkdir(parents=True, exist_ok=True)
@@ -48,14 +48,14 @@ def _upgrade(p: Project) -> None:
         def when(stem: str) -> str:
             day, _, hm = stem.partition("-run-")
             return f"{day} {hm[:2]}:{hm[2:]}" if len(hm) == 4 else stem
-        index.write_text(INDEX_MD + "".join(f"- [{when(f.stem)}]({f.name})\n" for f in runs))
+        index.write_text(INDEX_MD + "".join(f"- [{when(f.stem)}]({f.name})\n" for f in runs), encoding="utf-8", newline="\n")
 
 
 def _searches(p: Project) -> list[tuple[str, str, str]]:
     """Literature searches, read from the dated notes: (date, query, results), newest first, each query once."""
     seen: dict[str, tuple[str, str, str]] = {}
     for f in sorted(p.path("notes").glob("20??-??-??.md")):
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding="utf-8").splitlines():
             m = re.search(r"Searched the literature for '(.+)': (\d+) results", line)
             if m:
                 seen[m.group(1).lower()] = (f.stem, m.group(1), m.group(2))
@@ -66,7 +66,7 @@ def _map_failures(p: Project) -> dict[str, str]:
     """Candidates whose check for modern features was tried and got no answer, with the last day it was tried."""
     out: dict[str, str] = {}
     for f in sorted(p.path("notes").glob("20??-??-??.md")):
-        for cid in re.findall(r"Could not check for modern features near (C-\d+)", f.read_text()):
+        for cid in re.findall(r"Could not check for modern features near (C-\d+)", f.read_text(encoding="utf-8")):
             out[cid] = f.stem
     return out
 
@@ -75,7 +75,7 @@ def _last_stop(p: Project) -> tuple[str, str, str] | None:
     """The day, time and stage of the last stop by a person, unless a run has finished or a report been written since."""
     last = None
     for f in sorted(p.path("notes").glob("20??-??-??.md")):
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding="utf-8").splitlines():
             m = re.match(r"- (\d\d:\d\d) (.*)", line)
             if not m:
                 continue
@@ -96,7 +96,7 @@ def facts(p: Project) -> tuple[dict, dict]:
     """
     f = p.path("notes", "record.json")
     try:
-        kept = json.loads(f.read_text()) if f.exists() else {}
+        kept = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     except ValueError:
         kept = {}
     terrains = {k: {x: v.get(x) for x in ("dataset", "source", "collected", "area_km2", "ground_points_per_m2", "res", "survey_details", "area")}
@@ -111,15 +111,15 @@ def facts(p: Project) -> tuple[dict, dict]:
     if terrains or tiles:
         f.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps({"terrains": terrains, "tiles": tiles}, indent=1, ensure_ascii=False)
-        if not f.exists() or f.read_text() != text:
-            f.write_text(text)
+        if not f.exists() or f.read_text(encoding="utf-8") != text:
+            f.write_text(text, encoding="utf-8", newline="\n")
     return terrains, tiles
 
 
 def question(p: Project) -> str:
     q = p.load("project", {}).get("question", "")
     if not q and p.path("PROJECT.md").exists():
-        after = p.path("PROJECT.md").read_text().split("## Question", 1)
+        after = p.path("PROJECT.md").read_text(encoding="utf-8").split("## Question", 1)
         line = next((l.strip() for l in after[1].splitlines() if l.strip()), "") if len(after) > 1 else ""
         q = "" if line.startswith("#") else line
     return q
@@ -144,7 +144,7 @@ def still_to_do(p: Project) -> list[str]:
     earlier = sum(t["status"] == "screened" and bool(t.get("earlier")) for t in tiles.values())
     notice = ""
     if terrains and all(t.get("earlier") for t in terrains.values()):
-        notice = ("To look at the ground yourself, fetch it again: the downloads and the locations stayed on the Mac "
+        notice = (f"To look at the ground yourself, fetch it again: the downloads and the locations stayed on the {system.COMPUTER} "
                   f"this project came from. {earlier} tile{'s were' if earlier != 1 else ' was'} already looked at, "
                   "and each is listed below with what it showed, so this is not needed to carry on.")
     elif not terrains:
@@ -205,7 +205,7 @@ def document(p: Project, commit_it: bool = True) -> dict:
     searches = _searches(p)
     # Sources read in the chat a project was made from, before there were any finds to log them against.
     log = p.path("sources", "read-log.md")
-    from_chat = [l.split(" · read · ", 1)[1] for l in log.read_text().splitlines()
+    from_chat = [l.split(" · read · ", 1)[1] for l in log.read_text(encoding="utf-8").splitlines()
                  if " · before the project, in the chat · read · " in l] if log.exists() else []
     todo = still_to_do(p)
     name = info.get("name") or _title(p) or p.root.name
@@ -249,7 +249,7 @@ def document(p: Project, commit_it: bool = True) -> dict:
     else:
         short.append("Nothing published has been read yet.")
     if handed:
-        short.append("The project was handed over without its downloaded data and its locations, which stay on the Mac "
+        short.append(f"The project was handed over without its downloaded data and its locations, which stay on the {system.COMPUTER} "
                      "that made them. What is written here still stands.")
     L = [f"# Research record: {name}", "", "**In short.** " + " ".join(short), ""]
     if records:
@@ -271,7 +271,7 @@ def document(p: Project, commit_it: bool = True) -> dict:
     L += ["**How to continue.** Open this folder in Dighouse (File, then Open Project Folder) and ask the agent to carry on. "
           "It reads this record first, so nothing listed here is done twice."
           + (f" Next: {todo[0][0].lower() + todo[0][1:]}" if todo else ""), "",
-          f"Updated {now:%Y-%m-%d %H:%M}. Started {info.get('created') or 'on another Mac'}.", ""]
+          f"Updated {now:%Y-%m-%d %H:%M}. Started {info.get('created') or 'on another ' + system.COMPUTER}.", ""]
     area = sum(t.get("area_km2") or 0 for t in terrains.values())
     L += ["## Where things stand", "",
           f"- **Ground:** {len(terrains)} survey download{'s' if len(terrains) != 1 else ''}, {area:.2f} sq km"
@@ -331,7 +331,7 @@ def document(p: Project, commit_it: bool = True) -> dict:
             L.append("Looked at by " + ", ".join(f"{k} ({v})" for k, v in sorted(models.items(), key=lambda kv: -kv[1])) + ".")
         if any(t.get("earlier") for t in tiles.values()):
             L += ["", "Tiles marked \"earlier\" were looked at before the project was handed over. Their pictures are not on "
-                  "this Mac, but what each showed is."]
+                  f"this {system.COMPUTER}, but what each showed is."]
         L += ["", "| Tile | Verdict | Note |", "|---|---|---|"]
         for tid, t in sorted(tiles.items()):
             verdict = VERDICT_WORDS.get(t.get("verdict"), t["status"].replace("unscreened", "not yet"))
@@ -398,7 +398,7 @@ def document(p: Project, commit_it: bool = True) -> dict:
     L.append("")
 
     index = p.path("notes", "INDEX.md")
-    runs = [l for l in index.read_text().splitlines() if l.startswith("- [")] if index.exists() else []
+    runs = [l for l in index.read_text(encoding="utf-8").splitlines() if l.startswith("- [")] if index.exists() else []
     # The index links from inside notes/; from here the same files are under notes/.
     runs = [re.sub(r"\]\((?!notes/|https?:)([^)]+)\)", r"](notes/\1)", l) for l in runs]
     L += ["## History", ""] + (runs[:8] or ["No runs yet."])
@@ -406,7 +406,7 @@ def document(p: Project, commit_it: bool = True) -> dict:
     L += ["## How this project keeps its record", "",
           "Dighouse rebuilds this file from the records, notes and logs whenever a run ends, a decision is recorded or the "
           "project is opened, so do not edit it by hand: write in notes/ or in a find's Notes instead. "
-          "It holds no coordinates; those stay in private/ on the Mac that made them.", "",
+          f"It holds no coordinates; those stay in private/ on the {system.COMPUTER} that made them.", "",
           "- [PROJECT.md](PROJECT.md): the question and the rules.",
           "- [METHODOLOGY.md](METHODOLOGY.md): how the search is done here, and lessons learned.",
           "- RESEARCH.md: this file.",
@@ -416,14 +416,14 @@ def document(p: Project, commit_it: bool = True) -> dict:
           "survives when the project is shared.",
           "- sources/: the log of every source, and pages a person saved for the agent.",
           "- reports/: drafts for a heritage authority, sent only by a person.",
-          "- private/ and data/ hold locations and downloads. They stay on this Mac and out of the history.", ""]
+          f"- private/ and data/ hold locations and downloads. They stay on this {system.COMPUTER} and out of the history.", ""]
 
     f = p.path("RESEARCH.md")
     text = "\n".join(L)
-    old = f.read_text() if f.exists() else ""
+    old = f.read_text(encoding="utf-8") if f.exists() else ""
     changed = re.sub(r"Updated .*?\.", "", old) != re.sub(r"Updated .*?\.", "", text)
     if changed:
-        f.write_text(text)
+        f.write_text(text, encoding="utf-8", newline="\n")
     # The newest search report follows the records too, so it never asks for what is already done.
     from . import report
     try:
@@ -453,6 +453,6 @@ def areas(terrains: dict) -> list[str]:
 def _title(p: Project) -> str:
     """The project's name from the first heading of PROJECT.md, for a project that arrived without its private state."""
     f = p.path("PROJECT.md")
-    first = f.read_text().splitlines()[0] if f.exists() and f.read_text().strip() else ""
+    first = f.read_text(encoding="utf-8").splitlines()[0] if f.exists() and f.read_text(encoding="utf-8").strip() else ""
     return first.lstrip("# ").strip() if first.startswith("#") else ""
 

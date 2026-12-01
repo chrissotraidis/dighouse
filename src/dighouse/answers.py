@@ -17,14 +17,14 @@ WORK_REACH_M = 20    # how close to a rampart or wall line a find must be
 
 
 def keys() -> list[dict]:
-    return [json.loads(f.read_text()) for f in sorted(KEYS.glob("*.json"))]
+    return [json.loads(f.read_text(encoding="utf-8")) for f in sorted(KEYS.glob("*.json"))]
 
 
 def key(site: str) -> dict:
     f = KEYS / f"{site}.json"
     if not f.exists():
         raise ValueError(f"No answer key called {site!r}. Known: {[k['id'] for k in keys()]}")
-    return json.loads(f.read_text())
+    return json.loads(f.read_text(encoding="utf-8"))
 
 
 def summary(k: dict) -> dict:
@@ -162,11 +162,11 @@ def _registry_file() -> Path:
 
 def _registry() -> dict:
     f = _registry_file()
-    return json.loads(f.read_text()) if f.exists() else {}
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
 
 
 def _save_registry(reg: dict) -> None:
-    _registry_file().write_text(json.dumps(reg, indent=1))
+    _registry_file().write_text(json.dumps(reg, indent=1), encoding="utf-8", newline="\n")
 
 
 POOLED = 10  # a calibration counts the last ten tests of the same site on the same lidar: one test varies by a few features
@@ -181,17 +181,17 @@ def _remember_score(p, result: dict) -> None:
     """Keep every blind score on this Mac (site, lidar, found, known, date; no places), so a calibration is judged on
     more than one test."""
     f = _scores_file()
-    rows = json.loads(f.read_text()) if f.exists() else []
+    rows = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
     sources = sorted({t["dataset"] for t in (p.load("terrains", {}) or {}).values() if t.get("dataset")})
     rows.append({"site": result["key"]["id"], "sources": sources, "found": result["found"], "known": result["known"],
                  "scored": result["scored"], "test": str(p.root)})
-    f.write_text(json.dumps(rows[-500:], indent=1))
+    f.write_text(json.dumps(rows[-500:], indent=1), encoding="utf-8", newline="\n")
 
 
 def pooled_scores(site: str, sources: list[str]) -> list[dict]:
     """The last few scored tests of a site on the same lidar, newest last."""
     f = _scores_file()
-    rows = json.loads(f.read_text()) if f.exists() else []
+    rows = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
     return [r for r in rows if r["site"] == site and r["sources"] == sorted(sources)][-POOLED:]
 
 

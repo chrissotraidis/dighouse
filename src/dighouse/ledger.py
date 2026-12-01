@@ -16,6 +16,7 @@ import re
 import threading
 from urllib.parse import unquote, urlparse
 
+from . import system
 from .project import Project, commit, today
 
 STATUSES = ("flagged", "ground_confirmed", "modern", "natural", "already_published",
@@ -70,7 +71,7 @@ def get(p: Project, cid: str) -> tuple[dict, str]:
     f = _file(p, cid)
     if not f.exists():
         raise ValueError(f"No find {cid}. Known: {[c['id'] for c in everything(p)]}")
-    _, head, body = f.read_text().split("---\n", 2)
+    _, head, body = system.read_text(f).split("---\n", 2)
     meta = {k: json.loads(v) for k, v in (line.split(": ", 1) for line in head.strip().splitlines())}
     notes = body.split(NOTES, 1)[1].strip() if NOTES in body else ""
     return meta, notes
@@ -86,8 +87,8 @@ def write(p: Project, meta: dict, notes: str = "") -> None:
     # Written beside the file and swapped in whole: checks run on many finds at once while the record and the report
     # read them, and a half-written find once stopped the report ("not enough values to unpack").
     tmp = f.with_name(f".{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_text(f"---\n{head}\n---\n{_body(meta, p)}\n{NOTES}\n\n{notes}\n")
-    os.replace(tmp, f)
+    tmp.write_text(f"---\n{head}\n---\n{_body(meta, p)}\n{NOTES}\n\n{notes}\n", encoding="utf-8", newline="\n")
+    system.swap(tmp, f)
 
 
 def create(p: Project, name: str, tile: str, lonlat: tuple[float, float], note: str, flagged_by: str,
@@ -105,7 +106,7 @@ def create(p: Project, name: str, tile: str, lonlat: tuple[float, float], note: 
 def location(p: Project, cid: str) -> tuple[float, float]:
     places = p.load("locations", {}) or {}
     if cid not in places:
-        raise ValueError(f"{cid}'s location is not on this Mac. Locations stay under private/, which is not part of a shared "
+        raise ValueError(f"{cid}'s location is not on this {system.COMPUTER}. Locations stay under private/, which is not part of a shared "
                          "project. Ask whoever shared the project for it, or mark the feature again on ground fetched here.")
     loc = places[cid]
     return loc["lon"], loc["lat"]
@@ -307,7 +308,7 @@ def set_check(p: Project, cid: str, key: str, value: dict) -> dict:
 
 def project_sources(p: Project) -> dict:
     path = p.path("sources", "project.json")
-    return json.loads(path.read_text()) if path.exists() else p.load("project_sources", {})
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else p.load("project_sources", {})
 
 
 def add_source(p: Project, cid: str, title: str, status: str, finding: str, link: str = "") -> dict:
@@ -325,8 +326,8 @@ def add_source(p: Project, cid: str, title: str, status: str, finding: str, link
 def log_read(p, cid, title, status, finding, link):
     log = p.path("sources", "read-log.md")
     if not log.exists():
-        log.write_text("# Sources read\n\n")
-    with log.open("a") as fh:
+        log.write_text("# Sources read\n\n", encoding="utf-8", newline="\n")
+    with log.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(f"- {today()} · {cid} · {status} · {title}" + (f" · {link}" if link else "") + f" · {finding}\n")
 
 

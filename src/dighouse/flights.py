@@ -16,7 +16,7 @@ import numpy as np
 import pyproj
 from PIL import Image, ImageDraw
 
-from . import ledger, sources
+from . import ledger, sources, system
 from . import terrain as T
 from .project import Project
 
@@ -124,7 +124,7 @@ def compare(p: Project, cid: str) -> dict:
     draw candidates/img/<id>-flights.png. Returns the check."""
     loc = (p.load("locations", {}) or {}).get(cid)
     if not loc or "lon" not in loc:
-        raise ValueError(f"{cid} has no location on this Mac.")
+        raise ValueError(f"{cid} has no location on this {system.COMPUTER}.")
     meta, _ = ledger.get(p, cid)
     across = float((meta["checks"].get("shape") or {}).get("diameter_m") or 15.0)
     check, picture = compare_at(loc["lon"], loc["lat"], across)

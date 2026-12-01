@@ -29,6 +29,8 @@ import numpy as np
 import pyproj
 import shapefile
 
+from . import system
+
 OT_CATALOG = "https://portal.opentopography.org/API/otCatalog"
 OT_BULK = "https://opentopography.s3.sdsc.edu/pc-bulk"
 USGS_INDEX = "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson"
@@ -63,7 +65,7 @@ class Points:
 
 
 def cache_dir() -> Path:
-    d = Path(os.environ.get("DIGHOUSE_CACHE", Path.home() / ".cache" / "dighouse"))
+    d = Path(os.environ.get("DIGHOUSE_CACHE") or system.cache_dir())
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -141,7 +143,7 @@ def _usgs_index() -> list[dict]:
         r = _client.get(USGS_INDEX)
         r.raise_for_status()
         f.write_bytes(r.content)
-    return json.loads(f.read_text())["features"]
+    return json.loads(f.read_text(encoding="utf-8"))["features"]
 
 
 def _rings(geom: dict):
@@ -221,14 +223,14 @@ def fetch_points(dataset: str, bbox: list[float], spacing: float = 0.35) -> tupl
     about = kept.with_suffix(".json")
     if kept.exists() and about.exists():
         os.utime(kept)  # the cache keeps what was used last
-        return Points.load(kept), json.loads(about.read_text())
+        return Points.load(kept), json.loads(about.read_text(encoding="utf-8"))
     if kind == "usgs":
         pts, info = _fetch_ept(f"https://s3-us-west-2.amazonaws.com/usgs-lidar-public/{name}/ept.json", bbox, spacing)
     else:
         pts, info = _fetch_opentopography(name, bbox)
     kept.parent.mkdir(parents=True, exist_ok=True)
     pts.save(kept)
-    about.write_text(json.dumps(info))
+    about.write_text(json.dumps(info), encoding="utf-8", newline="\n")
     trim_points_cache()
     return pts, info
 
@@ -281,7 +283,7 @@ def _download(url: str) -> Path:
             with tmp.open("wb") as fh:
                 for chunk in r.iter_bytes(1 << 20):
                     fh.write(chunk)
-        tmp.rename(f)
+        tmp.replace(f)
     return f
 
 

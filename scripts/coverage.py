@@ -68,7 +68,7 @@ def main():
     if "--json" in sys.argv:
         from dighouse import sources
         out = sources.cache_dir() / "coverage.json"
-        out.write_text(json.dumps(rows, indent=1))
+        out.write_text(json.dumps(rows, indent=1), encoding="utf-8", newline="\n")
         print(f"written to {out}")
 
 

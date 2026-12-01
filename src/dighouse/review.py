@@ -17,7 +17,7 @@ from pathlib import Path
 
 import httpx
 
-from . import ledger
+from . import ledger, system
 from .project import Project, today, without_coordinates
 
 ROUTER = os.environ.get("DIGHOUSE_ROUTER", "http://127.0.0.1:10100/v1/responses")
@@ -57,11 +57,10 @@ CLAUDE_CODE = "claude-code/"   # second opinions asked through Claude Code on th
 
 def claude_binary() -> str:
     """Where Claude Code is: the path the app found, then the usual places."""
-    for found in (os.environ.get("DIGHOUSE_CLAUDE"), shutil.which("claude"), str(Path.home() / ".local" / "bin" / "claude"),
-                  "/opt/homebrew/bin/claude", "/usr/local/bin/claude"):
+    for found in (os.environ.get("DIGHOUSE_CLAUDE"), shutil.which("claude"), *system.claude_places()):
         if found and Path(found).is_file():
             return found
-    raise RuntimeError("Claude Code is not on this Mac")
+    raise RuntimeError(f"Claude Code is not on this {system.COMPUTER}")
 
 
 def ask_claude_code(model: str, images: list[str], question: str) -> str:
@@ -73,7 +72,7 @@ def ask_claude_code(model: str, images: list[str], question: str) -> str:
     run = subprocess.run([claude_binary(), "-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
                           "--model", alias, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
                          input=json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n",
-                         capture_output=True, text=True, timeout=240, cwd=tempfile.gettempdir())
+                         capture_output=True, text=True, timeout=240, cwd=tempfile.gettempdir(), encoding="utf-8", **system.QUIET)
     result = None
     for line in run.stdout.splitlines():
         try:
@@ -85,7 +84,7 @@ def ask_claude_code(model: str, images: list[str], question: str) -> str:
     if not result or result.get("is_error"):
         why = str((result or {}).get("result") or run.stderr.strip() or run.stdout.strip() or f"Claude Code stopped ({run.returncode})")
         if "authenticat" in why.lower() or "log in" in why.lower() or "/login" in why:
-            why = "Claude Code is not signed in: run claude in Terminal and sign in with /login"
+            why = f"Claude Code is not signed in: run claude in {system.TERMINAL} and sign in with /login"
         raise RuntimeError(why[:300])
     return str(result.get("result") or "")
 
@@ -125,7 +124,7 @@ def second_opinions(project: str, candidates: list[str], models: list[tuple[str,
         try:
             images, question = crops(p, cid)
         except Exception as exc:
-            return {"candidate": cid, "failed": f"no ground on this Mac to show ({str(exc)[:120]})"}
+            return {"candidate": cid, "failed": f"no ground on this {system.COMPUTER} to show ({str(exc)[:120]})"}
         last = "no second-opinion model is offered"
         for model, name in models:
             if model in refused:
