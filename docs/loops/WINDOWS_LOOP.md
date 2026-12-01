@@ -268,6 +268,7 @@ Nothing here blocks the loop.
 - Signing: apply to SignPath Foundation after the first public release.
 - Merging `codex/windows` into `main`, and publishing the first release for both systems.
 - A Mac agent to take a full set of Mac screenshots for comparison, and to check in the running Mac app any Swift change listed under "For the Mac".
+- Whether the Windows app should offer the engine's stronger sandbox (`elevated`), which asks for an administrator once. It runs with `unelevated` until then (Log, W0).
 
 ## Log
 
@@ -277,8 +278,23 @@ Newest first. Each entry gives the date and time, the goal, what was built, what
 
 Swift changes made from Windows, to be checked in the running Mac app:
 
-- None yet.
+- None yet. W0 changed the Python tools, which the Mac runs too: the lock, the fonts and the words are the same there, and the macOS runner passes the offline tests. Worth one look in the running Mac app: a slice's labels, and a search that writes records.
 
 ### Entries
 
+- **2026-12-01, 06:30. W0: the tools run on Windows.** Pull request #6.
+  - **Built.** `src/dighouse/system.py` holds what differs between systems: Dighouse's own folder, the folders a system empties, the file lock (`msvcrt` on Windows, `fcntl` elsewhere, unchanged on the Mac), swapping a finished file into place, the fonts, and where Claude Code is installed. Every text read and write in `src/`, `tests/` and `scripts/` names UTF-8, and writes use plain line ends, so a record made on Windows is byte for byte what a Mac writes. Paths in records use `/` (`Project.rel`). Projects stay out of the Windows Temp folders, Dighouse's own folder and OneDrive. `funnel.py` reads `settings.json`. Messages that said "this Mac" say "this PC" on Windows (`system.COMPUTER`), tool descriptions included. A `.gitattributes` file checks text out with plain line ends on every system.
+  - **The stand-in engine.** `scripts/fake_engine.py` takes the engine's arguments and speaks its protocol. A turn replays `tests/fixtures/shared/engine/find-place.json`, the first shared fixture. Tool calls the app makes itself go to the real tool server, so only the model is missing. `scripts/engine_check.py` is the probe script with a time limit on every read: `tools` lists the tools over MCP, `engine` starts the real engine with the settings in `Engine.swift`, and `--turn` adds one short turn with the cheapest model.
+  - **Checks.** The offline tests run on Ubuntu, macOS and Windows runners, and a macOS job runs `swift build` and `swift test`. The .NET job comes with W1, when there is something to build. The Mac app does not build with Xcode 26.6 (Swift 6.3.3), the default on `macos-latest`: `ProjectStore.swift` stops at an expression too slow to type-check and at `Candidate`'s initializer, which a private property makes private there. So the job runs on the `xcode-27` image.
+  - **Seen on the PC.** `uv sync --locked` worked. `uv run pytest -q`: 76 passed, 1 skipped (the macOS `/tmp` test). `scripts/smoke_test.py` passed in 39 s against USGS, and its slice of Monks Mound was drawn with Segoe UI labels. The tool server lists 68 tools over MCP. Four processes of four threads each changed one piece of project state 600 times under the lock, and none was lost.
+  - **The real engine.** `codex app-server` 0.172.0, from `codex-x86_64-pc-windows-msvc.exe.zip`, and 0.171 inside the Codex app, both answered `initialize` with the Mac's settings, read the ChatGPT sign-in, listed 53 models, listed Dighouse's 68 tools, and ran `find_place` with no model. A turn with primary/gpt-6.1-terra called `find_place` and answered.
+  - **What the Windows sandbox did.** With the settings as on the Mac, a thread asked for `workspace-write` came back as `readOnly`. The model's shell commands that write were refused before they ran ("blocked by policy"), inside the chat's folder and outside it. Dighouse's own tools still ran, because the engine does not sandbox tool servers. With `-c windows.sandbox="unelevated"` added, the thread came back as `workspaceWrite`: a write inside the chat's folder worked, and a write to the home folder was refused ("Access to the path is denied"). That matches the Mac and needs no administrator, so the Windows engine will pass it. The stronger `elevated` sandbox needs an administrator once, and was not tried.
+  - **Found on the way.**
+    - The engine's zip is 222 MB and unpacks to 633 MB (the engine, a command runner, a sandbox helper, ripgrep and a voice host).
+    - A PC with the Codex app has an engine at `%ProgramFiles%\WindowsApps\OpenAI.Codex_...\app\resources\codex.exe`, which is not on the PATH. It runs from outside the app.
+    - A shell inside the Codex app carries Codex's own variables. With `CODEX_WINDOWS_REGISTERED_CORE` set, every sandboxed command failed ("registered Core process has no package identity"). The app must start its engine without the `CODEX_*` variables, and so must any check run from an agent's shell.
+    - Windows made a hard link to `auth.json` and a junction to `plugins` without Developer Mode or an administrator, and the engine signed in through the hard link. But the engine's source saves a sign-in by writing a new file in place of the old one, which leaves a hard link pointing at the old sign-in. So W1 copies `auth.json` at each launch and lets the newer of the two copies win. Not seen: a sign-in refreshed while Dighouse runs.
+    - The first test run on Windows put four blind tests in `%USERPROFILE%\Dighouse`, because pytest's folders are in Temp and the new rule sent them to the projects folder. They were moved aside, and the tests now name another folder as temp (`tests/conftest.py`).
+    - This PC has 9 GB free on C:, so the .NET SDK, NuGet packages and uv's cache are on D: (`D:\DighouseDev`).
+  - **Left.** The skill still says "the first Mac" (changing it means rerunning the blind tests). ARM waits, as planned.
 - **2026-12-01.** Loop written on the Mac, with the probe results above. Nothing built for Windows yet.

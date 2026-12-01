@@ -54,7 +54,8 @@ jobs:
     # The Windows app is built on a PC, where Swift cannot be built. This job is the guard for any change to app/
     # or to a fixture both apps read (docs/loops/WINDOWS_LOOP.md).
     name: The Mac app builds and its tests pass
-    runs-on: macos-latest
+    # Xcode 27. The app does not build with Xcode 26.6, the default on macos-latest (WINDOWS_LOOP.md, Log, W0).
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
