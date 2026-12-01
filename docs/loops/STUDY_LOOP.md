@@ -79,6 +79,7 @@ Use public places only, until the people who asked share their own:
 - **On the second screen only.** Chris works on the Mac's own screen. After every launch the window is moved to the external screen at once, and the checks drive it there. Anything that opens its own window, such as Finder, is closed as soon as it is seen.
 - **A copy of the released build is kept.** `app/scripts/bundle.sh` always writes `app/build/Dighouse.app`, so the 0.2.1 build is kept beside it as `app/build/Dighouse-demo-0.2.1.app` for showing people. Opening it again puts the 0.2.1 tools back (about a minute), because the app prepares the tools of whichever copy opened last.
 - **Nothing is released or merged** without Chris. Each goal is a commit he can read.
+- **One copy open at a time.** Two copies share Dighouse's folder, so the second one prepares its own tools under the first. Drive a copy by its full path, never by the name "Dighouse", which opens `app/build/Dighouse.app`.
 
 ## Not checked yet
 
