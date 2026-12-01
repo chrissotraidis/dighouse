@@ -1,0 +1,55 @@
+name: Windows probe
+
+# Throwaway: measures what the Python tools and the Codex engine do on Windows today, for the Windows loop.
+on:
+  push:
+    branches: [codex/windows-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare the tools (timed)
+        run: |
+          start=$(date +%s)
+          uv sync --locked
+          echo "uv sync took $(( $(date +%s) - start )) s"
+      - name: Import the tool server
+        continue-on-error: true
+        run: uv run python -c "import dighouse.server, platform; print('import ok', platform.machine(), platform.python_version())"
+      - name: Offline tests
+        continue-on-error: true
+        run: uv run pytest -q -rfE -p no:cacheprovider 2>&1 | tail -150
+      - name: Tool server over MCP
+        continue-on-error: true
+        run: uv run python scripts/windows_probe.py tools
+      - name: Smoke test against the real services
+        continue-on-error: true
+        run: uv run python scripts/smoke_test.py
+      - name: Codex engine
+        continue-on-error: true
+        run: |
+          npm install -g @openai/codex 2>&1 | tail -3
+          codex --version
+          uv run python scripts/windows_probe.py engine
