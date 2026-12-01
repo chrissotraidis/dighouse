@@ -229,6 +229,7 @@ public sealed class ProjectOverview : View
             parts.Add(Ui.Box(Ui.V(14, words, buttons), Theme.Brush("tan", 0.08), 14, new Thickness(16), Theme.Brush("tan", 0.3)));
         }
         if (Store.Candidates.Count > 0) parts.Add(FoundStrip());
+        parts.Add(new ProjectChats());
 
         var rows = new List<UIElement?>();
         foreach (var (stage, i) in Stages().Select((stage, i) => (stage, i)))
@@ -251,8 +252,52 @@ public sealed class ProjectOverview : View
             parts.Add(Ui.V(6, Ui.Text($"The last run, {date}", 14, Ui.Semibold), Ui.Text(text, 13, color: Theme.Dim, wrap: true),
                 new SecondaryButton("Read the run summaries", action: () => App.ShowNotes("runs")).Left()));
         }
+        if (Store.Current?.Path is { } folder) parts.Add(Folder(folder));
         parts.Add(Ui.Text("Or ask the agent anything about this project, below. Type / for commands.", 12.5, color: Theme.Faint, wrap: true));
         return Ui.Scroll(Ui.V(20, parts.ToArray()).Margin(24).MaxWidth(640));
+    }
+
+    /// The project's folder: what each of its documents holds, with live counts. Its history in git and publishing it
+    /// come with W6 of the Windows loop.
+    UIElement Folder(string root)
+    {
+        static int Files(string folder, string pattern) => Directory.Exists(folder) ? Directory.GetFiles(folder, pattern).Length : 0;
+        static string Count(int c, string one, string many) => c == 0 ? "none yet" : $"{c} {(c == 1 ? one : many)}";
+        var record = ProjectStore.Modified(Path.Combine(root, "RESEARCH.md"));
+        var age = record is { } at ? DateTimeOffset.Now - DateTimeOffset.FromUnixTimeMilliseconds((long)(at * 1000)) : (TimeSpan?)null;
+        // A file written a moment ago can carry a time a little ahead of the clock; it reads "just now", never "in 0 seconds".
+        var updated = age is not { } ago ? "not written yet" : ago.TotalSeconds < 60 ? "updated just now"
+            : ago.TotalMinutes < 60 ? $"updated {(int)ago.TotalMinutes} minute{((int)ago.TotalMinutes == 1 ? "" : "s")} ago"
+            : ago.TotalHours < 24 ? $"updated {(int)ago.TotalHours} hour{((int)ago.TotalHours == 1 ? "" : "s")} ago"
+            : $"updated {(int)ago.TotalDays} day{((int)ago.TotalDays == 1 ? "" : "s")} ago";
+        (string name, string what, string detail, Action open)[] docs =
+        [
+            ("PROJECT.md", "The question, why this area, and how the folder is kept", "", () => App.ShowNotes("method", "PROJECT.md")),
+            ("METHODOLOGY.md", "How searches are done here. The agent follows it", "", () => App.ShowNotes("method", "METHODOLOGY.md")),
+            ("RESEARCH.md", "Everything looked at, read and decided, and what is left", updated, () => App.ShowNotes("record")),
+            ("candidates/", "A page for each find, with its pictures, checks and decision", Count(Store.Candidates.Count, "find", "finds"), () => App.ShowRecords()),
+            ("notes/", "A summary of each run, and a dated log of every step", Count(Files(Path.Combine(root, "notes"), "*-run-*.md"), "run", "runs"), () => App.ShowNotes("runs")),
+            ("sources/", "Every source, read or could not be opened", Count(Store.AllSources.Count, "source", "sources"),
+                () => { App.Tab = WorkTab.Sources; App.Route = Route.Chat; if (App.Layout == PaneLayout.Chat) App.Layout = PaneLayout.Split; }),
+            ("reports/", "The search report, and drafts only you send", Count(Files(Path.Combine(root, "reports"), "*.md"), "report", "reports"),
+                () => { if (App.LatestReport is { } report) App.ReportShown = report; else App.ShowNotes("log"); }),
+        ];
+        var rows = new List<UIElement?>();
+        foreach (var (doc, i) in docs.Select((doc, i) => (doc, i)))
+        {
+            if (i > 0) rows.Add(Pieces.Hairline());
+            var name = Ui.Text(doc.name, 12.5, Ui.Medium);
+            name.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas");
+            var what = Ui.Text(doc.what, 12.5, color: Theme.Dim, wrap: true);
+            var detail = Ui.Text(doc.detail, 12, color: Theme.Faint);
+            // Name, what it holds and its count in a row; in a narrow chat the name sits above the rest.
+            UIElement face = wide ? Ui.H(12, name.Size(width: 128), what.Fill(), detail) : Ui.V(2, Ui.H(8, name, Ui.Spacer(8), detail), what);
+            rows.Add(new RowButton(face, action: doc.open) { Padding = new Thickness(14, 8, 14, 8) }.Named(doc.name));
+        }
+        return Ui.V(8, Ui.Text("The project folder", 14, Ui.Semibold),
+            Ui.Text($"Everything this project does is written here, at {Paths.Short(root)}, with its own history. Anyone, person or agent, can open the folder and carry on.", 12.5, color: Theme.Faint, wrap: true),
+            Pieces.Panel(Ui.V(0, rows.ToArray())),
+            new SecondaryButton("Show in File Explorer", "folder", action: () => Dighouse.App.Reveal(root)).Left());
     }
 
     /// What the search found, best first: the finds waiting for a person, then the strongest of the rest, each with its
@@ -289,5 +334,45 @@ public sealed class ProjectOverview : View
             Ui.Text(waiting ? "Needs you" : c.InLayer ? "Kept on the map" : c.StatusLabel, 12, color: waiting ? Theme.Accent : Theme.Dim, lines: 1));
         var card = new SurfaceButton(Ui.V(8, Ui.Z(picture, rank).Shaped(1), words).Margin(8), action: () => { if (waiting) App.OpenDecide(c.Id); else App.ShowRecords(c.Id); });
         return card.Named($"{c.Id}, {c.Name}, rank {c.Rank}, {(waiting ? "needs you" : c.StatusLabel)}");
+    }
+}
+
+/// The project's chats, newest first: each opens with a press, and says when its agent is at work.
+public sealed class ProjectChats : View
+{
+    static AppState App => Dighouse.App.State;
+    bool all;
+
+    /// What a chat is doing, in a few words, or nothing when it is resting.
+    static string? State(ChatThread thread)
+    {
+        var chat = App.Chat;
+        if (chat.Timed.Status(thread.Id) is { } timed) return timed.Contains("Ends at") ? "Searching on its own · ends " + timed.Split("Ends at ").Last() : timed;
+        if (chat.Goals.Contains(thread.Id)) return "Working on its goal";
+        return chat.Live.ContainsKey(thread.Id) ? "Working" : null;
+    }
+
+    protected override UIElement Build()
+    {
+        var chat = App.Chat;
+        Watch(chat, nameof(ChatModel.Threads), nameof(ChatModel.Live), nameof(ChatModel.Goals));
+        var threads = chat.Threads;
+        var head = Ui.H(8, Ui.Text(threads.Count == 0 ? "Chats" : $"Chats · {threads.Count}", 14, Ui.Semibold), Ui.Spacer(), Ui.Text("Type below to start another", 12, color: Theme.Faint));
+        if (threads.Count == 0)
+        {
+            return Ui.V(8, head, Ui.Text("No chats yet. Anything you ask below becomes a chat here, and each one starts from the research record.", 12.5, color: Theme.Faint, wrap: true));
+        }
+        var rows = new List<UIElement?>();
+        foreach (var (thread, i) in (all ? threads : threads.Take(5)).Select((thread, i) => (thread, i)))
+        {
+            if (i > 0) rows.Add(Pieces.Hairline());
+            var state = State(thread);
+            var face = Ui.H(10, Glyph.Make("bubble.left", 12 * Theme.Scale, color: Theme.Faint).Size(width: 18), Ui.Text(thread.Label, 13, lines: 1).Fill(),
+                state is not null && chat.Live.ContainsKey(thread.Id) ? new DigIndicator(12) : null, state is null ? null : Ui.Text(state, 12, color: Theme.Dim, lines: 1),
+                Glyph.Make("chevron.right", 9 * Theme.Scale, medium: true, Theme.Faint));
+            rows.Add(new RowButton(face, action: () => App.OpenChat(thread, App.Store.Current)) { Padding = new Thickness(14, 10, 14, 10) }.Tip("Open this chat").Named(thread.Label));
+        }
+        return Ui.V(8, head, Pieces.Panel(Ui.V(0, rows.ToArray())),
+            threads.Count > 5 ? new PlainButton(all ? "Show fewer" : $"Show all {threads.Count}", 12.5, Theme.Tan, () => { all = !all; Later(); }).Left() : null);
     }
 }
