@@ -78,6 +78,19 @@ public class CommandsTests
     }
 
     [Fact]
+    public void EverySiteOfTheBlindTestHasItsPictureAndTheLastScoreIsRead()
+    {
+        Assert.Equal(10, TestSites.All.Length);
+        foreach (var site in TestSites.All) Assert.True(File.Exists(Path.Combine(Repo.Root, "app", "Resources", "starts", site.Image + ".jpg")), site.Id);
+        Assert.Single(TestSites.All, s => s.Underwater);
+        using var home = new Home();
+        var project = Path.Combine(home.Folder, "test-1");
+        home.File(Path.Combine("test-1", "private", "state", "test.json"), """{"key": "borre"}""");
+        home.File(Path.Combine("test-1", "private", "state", "score.json"), """{"found": 19, "known": 24}""");
+        Assert.Equal("Last run here: 19 of 24 found", TestSites.LastScores([project, Path.Combine(home.Folder, "nothing-here")])["borre"]);
+    }
+
+    [Fact]
     public void TheTutorialStartsOnTheNewProjectPageWithSerpentMound()
     {
         using var home = new Home();

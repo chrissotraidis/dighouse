@@ -60,8 +60,10 @@ public class ChatTests
     {
         var project = Running.FixtureProject("north-field");
         using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES", "-openProject", project);
-        Assert.True(app.Says("What next?", 30));
-        Assert.True(app.Shows("Look at the tiles"));
+        Assert.True(app.Says("The search so far", 30));
+        Assert.True(app.Says("Next: look at 1 tile"));
+        Assert.True(app.Shows("Only look at 1 tile"));
+        Assert.True(app.Says("What was found"));
         app.Type("Message", "Compare @C-00");
         Assert.True(app.Shows("@C-001"));
         Assert.True(app.Shows("@C-009"));

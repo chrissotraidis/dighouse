@@ -300,7 +300,7 @@ public sealed class MapView : View
     protected override UIElement Build()
     {
         Watch(Store, nameof(ProjectStore.Tiles), nameof(ProjectStore.Terrains), nameof(ProjectStore.Candidates), nameof(ProjectStore.Points), nameof(ProjectStore.SelectedTile),
-              nameof(ProjectStore.SelectedCandidate), nameof(ProjectStore.Current), nameof(ProjectStore.Fresh));
+              nameof(ProjectStore.SelectedCandidate), nameof(ProjectStore.Current), nameof(ProjectStore.Fresh), nameof(ProjectStore.Watching));
         if (Store.Tiles.Count == 0) return Empty();
         // Before the pane has a size there is nothing to fit the ground to; the size's arrival draws it.
         if (ActualWidth < 1 || ActualHeight < 1) return new Border();
@@ -396,7 +396,9 @@ public sealed class MapView : View
                 : "Drag a line across the ground, starting and ending on the ground around the shape.", 12.5).Middle(), Theme.Raised, 15, new Thickness(12, 0, 12, 0), Theme.Line)
                 .Size(height: 30).Centre().Top().Margin(0, 56, 0, 0);   // aligns under the map's controls
         }
-        return Ui.Z(surface, ((FrameworkElement)top).Top().Margin(12), hint, card?.Left().Bottom().Margin(12));
+        // While an agent works in the project, the search shows as it goes.
+        var live = Store.Watching ? LiveSearch().Right().Bottom().Margin(12) : null;
+        return Ui.Z(surface, ((FrameworkElement)top).Top().Margin(12), hint, card?.Left().Bottom().Margin(12), live);
     }
 
     UIElement Empty()
@@ -794,6 +796,38 @@ public sealed class MapView : View
             markBusy = null;
             Later();
         }
+    }
+
+    /// The search as it goes, on the map while an agent works: how much ground has been looked at, how many finds, and
+    /// the strongest leads so far, which move up as checks come in. A lead selects its find on the map.
+    static FrameworkElement LiveSearch()
+    {
+        var tiles = Store.Tiles;
+        var looked = tiles.Count(t => t.Status != "unscreened");
+        var finds = Store.Candidates.Where(c => !c.InLayer).ToList();
+        var leads = Store.Strongest(3, finds, Store.Fresh);
+        var bar = new ProgressBar { Minimum = 0, Maximum = Math.Max(tiles.Count, 1), Value = looked, Height = 4, Foreground = Theme.Green, Background = Theme.Ink(0.1), CornerRadius = new CornerRadius(2) };
+        var parts = new List<UIElement?>
+        {
+            Ui.H(8, new DigIndicator(12), Ui.Text("Searching", 13, Ui.Semibold), Ui.Spacer(), Ui.Text($"{looked} of {tiles.Count} tiles", 12, color: Theme.Dim)),
+            bar,
+            Ui.Text(finds.Count == 0 ? "No finds yet" : $"{finds.Count} find{(finds.Count == 1 ? "" : "s")}" + (Store.OnMap > 0 ? $", {Store.OnMap} more kept on the map" : ""), 12, color: Theme.Dim),
+        };
+        if (leads.Count > 0)
+        {
+            var rows = new List<UIElement?> { Ui.Text("Strongest so far", 11.5, Ui.Semibold, Theme.Faint) };
+            foreach (var c in leads)
+            {
+                var rank = Ui.Box(Ui.Text(c.Rank, 10.5, Ui.Bold, Theme.Black()).Centre().Middle(), c.Rank == "A" ? Theme.Green : c.Rank == "B" ? Theme.Tan : Theme.Ink(0.45), 9).Size(18, 18);
+                var fresh = Store.Fresh.Contains(c.Id) ? new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Background = Theme.Green }.Tip("Just found") : null;
+                rows.Add(new PlainButton(Ui.H(8, rank, Ui.Text(c.Id, 12, Ui.Semibold), Ui.Text(c.Name, 12, color: Theme.Dim, lines: 1).Fill(), fresh),
+                    () => (Store.SelectedCandidate, Store.SelectedTile) = (c.Id, c.Tile)) { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch }.Named($"{c.Id} {c.Name}"));
+            }
+            parts.Add(Ui.V(4, rows.ToArray()));
+        }
+        var card = Card(Ui.V(10, parts.ToArray()), 270 * Theme.Scale);
+        card.Width = 270 * Theme.Scale;
+        return card;
     }
 
     // MARK: what is selected

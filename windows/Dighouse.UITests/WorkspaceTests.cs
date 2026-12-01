@@ -10,7 +10,7 @@ public class WorkspaceTests
         var project = Running.FixtureProject("north-field");
         using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES", "-openProject", project, "-openTab", "Records");
         Assert.True(app.Shows("Records, 9", 30));
-        Assert.True(app.Says("What next?"));   // the chat is beside it
+        Assert.True(app.Says("The search so far"));   // the project's own page, with the chat's box, is beside it
         Assert.True(app.Says("candidates/C-001.md"));
         Assert.True(app.Says("Location kept on this PC"));
         Assert.True(app.Says("Probably no match in the sources read"));

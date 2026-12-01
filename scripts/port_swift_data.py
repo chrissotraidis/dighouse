@@ -63,6 +63,16 @@ PORTS = [
         ],
     },
     {
+        "swift": "app/Sources/Dighouse/BlindTest.swift",
+        "cs": "windows/Dighouse.Core/BlindTest.Data.cs",
+        "class": "TestSites",
+        "types": ["Site"],
+        "enums": {},
+        "lists": [
+            ("static let all: [Site] = [", "public static readonly Site[] All = ["),
+        ],
+    },
+    {
         "swift": "app/Sources/Dighouse/Tutorial.swift",
         "cs": "windows/Dighouse.Core/Tutorial.Data.cs",
         "class": "Tutorial",

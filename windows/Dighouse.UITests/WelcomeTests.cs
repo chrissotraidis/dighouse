@@ -44,6 +44,18 @@ public class WelcomeTests
     {
         using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES");
         app.Press("Settings");
+        // Settings opens on the account: who is signed in, and the models that search and check.
+        Assert.True(app.Says("Signed in as person@example.org"));
+        Assert.True(app.Says("Runs the search and looks at every tile, so it must read images."));
+        Assert.True(app.Says("Sees each find on its own, without the agent's verdict."));
+        app.Picture("settings-account-1440");
+        app.Press("Data and keys");
+        Assert.True(app.Says("Locations never leave this PC"));
+        Assert.True(app.Says("Projects folder"));
+        app.Press("About");
+        Assert.True(app.Says("Open source, under the Apache 2.0 licence."));
+        Assert.True(app.Says("engine fake-engine") || app.Says("Dighouse 0."));
+        app.Press("How it looks");
         Assert.True(app.Shows("Earth, chosen"));
         app.Picture("looks-earth-1440");
         app.Press("Canopy");
