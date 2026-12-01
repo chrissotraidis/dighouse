@@ -194,7 +194,13 @@ def _draw(s: np.ndarray, z: np.ndarray, ground: np.ndarray, length: float, legen
             span = (H - 2 * MARGIN) * length / ((W - 2 * MARGIN) * stretch)
             z0, z1 = middle - span / 2, middle + span / 2
         else:
-            z0, z1 = float(z.min()) - 1, float(z.max()) + 1
+            # Fitted to the bulk of the returns: one stray return far above or below the ground (a bird, a pit in the
+            # data) would otherwise squash the whole slice flat. Strays beyond the picture are left out.
+            low, high = np.percentile(z, [0.5, 99.5])
+            if ground.any():
+                ground_low, ground_high = np.percentile(z[ground], [0.2, 99.8])
+                low, high = min(low, ground_low), max(high, ground_high)
+            z0, z1 = float(low) - 1, float(high) + 1
         drawn = round(((H - 2 * MARGIN) / (z1 - z0)) / ((W - 2 * MARGIN) / length), 1)
         inside = (z >= z0) & (z <= z1)
         px = (MARGIN + s / length * (W - 2 * MARGIN)).astype(int)

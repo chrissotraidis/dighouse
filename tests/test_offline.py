@@ -1318,3 +1318,13 @@ def test_the_ground_and_points_export_for_mapping_software(tmp_path, survey):
         x, y = survey["mound_xy"]
         assert abs(float(next(tif.sample([(x, y)]))[0]) - survey["height_at"](x, y)) < 0.8
     assert json.loads(Path(files[-1]).read_text())["features"][0]["properties"]["name"] == "Core 1"
+
+def test_one_stray_return_does_not_flatten_a_slice():
+    """Auto fits the bulk of the returns, so one return 300 m up leaves low ridges visible."""
+    from dighouse import section
+    s = np.linspace(0, 160, 4000)
+    z = 30 + 0.4 * np.sin(s / 10)
+    ground = np.ones(len(s), bool)
+    _, plain = section._draw(s, z, ground, 160.0)
+    _, with_stray = section._draw(np.append(s, 80.0), np.append(z, 330.0), np.append(ground, False), 160.0)
+    assert with_stray == plain and plain > 5

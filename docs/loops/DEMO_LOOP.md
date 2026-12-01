@@ -48,3 +48,15 @@ The app runs only on the external screen while this loop runs, as in STUDY_LOOP.
 - **Each step of the run of show was checked** in this build or the one before it, on the external screen: Poverty Point slices with heights, Lake Lahontan slice at Auto and ×1, the large view, Follow a height typed at 1205, coverage from coordinates in New project.
 - **The timed pass from start to end was not finished.** Halfway through, the external screen moved to another desktop that Chris was using, and the window could be read but not clicked. It waits for a moment when that desktop is free.
 - **The run of show** is a Notion page, "Dighouse call with Linda Scott Cummings — run of show (Dec 2)".
+## Goals added 2026-12-01, evening
+
+| Goal | What | Check |
+|---|---|---|
+| D7 | **The timed pass.** The run of show from Home to the end in the newest build. | Every step works, and the time is written down. |
+| D8 | **Height under the pointer.** On the large slice, pointing at the ground says how far along the line it is and its height. | On the Lahontan slice, pointing at a step reads its height above NAVD88. |
+| D9 | **Narrow windows elsewhere.** Home, Decide, the Data tab, Settings and the Toolbox at the narrowest window. | Nothing overlaps or wraps a letter to a line. |
+| D10 | **The call page.** Coverage in southern New Mexico, published Lake Lahontan stands, the fallback pictures and a follow-up email on the Notion page. | The page holds each of them. |
+### D7 and D8, 2026-12-01 evening
+
+- **D7 found a fault.** A Poverty Point slice in Auto was drawn 0.9 times taller than long, so its ridges were flat: one stray return far above or below the ground had set the scale. Auto now fits the picture to the bulk of the returns (0.5th to 99.5th percentile, and always the ground's own range), and leaves strays out of the picture. The same slice was then drawn 14.1 times taller, with its ridges plain. A test checks that one return 300 m up changes nothing.
+- **D8 was taken out.** A reading of the ground's height under the pointer on the large slice was built twice, once as an overlay and once on the picture itself. Neither showed a reading when the slice was pressed in the running app, while a press on Done in the same sheet worked. A prompt to point at the slice that then did nothing would look broken on a call, so the large slice is back to its picture and words. The table of distances and heights saved with every slice still gives each height.
