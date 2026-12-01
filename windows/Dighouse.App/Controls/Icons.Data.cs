@@ -46,6 +46,7 @@ public static partial class Icons
         ["checkmark.seal.fill"] = (0xE31F, true),
         ["checkmark.shield"] = (0xEAC8, false),
         ["checkmark.square"] = (0xF28D, false),
+        ["checkmark.square.fill"] = (0xF28D, true),
         ["chevron.down"] = (0xF2A3, false),
         ["chevron.left"] = (0xF2AA, false),
         ["chevron.right"] = (0xF2B0, false),
