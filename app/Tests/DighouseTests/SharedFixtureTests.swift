@@ -143,6 +143,24 @@ final class SharedFixtureTests: XCTestCase {
         }
     }
 
+    func testASlashCommandIsReadFromADraft() throws {
+        for row in try Self.rows("slash_parse") {
+            let parsed = SlashCommands.parse(row[0] as? String ?? "")
+            XCTAssertEqual(parsed?.name, Self.text(row[1]), "\(row)")
+            XCTAssertEqual(parsed?.argument, Self.text(row[2]), "\(row)")
+        }
+        for row in try Self.rows("slash_matches") {
+            XCTAssertEqual(SlashCommands.matches(row[0] as? String ?? "").map(\.id), row[1] as? [String], "\(row)")
+        }
+    }
+
+    @MainActor
+    func testAModelsTitleForAChatIsTidied() throws {
+        for row in try Self.rows("clean_titles") {
+            XCTAssertEqual(AppState.cleanTitle(row[0] as? String ?? ""), Self.text(row[1]), "\(row)")
+        }
+    }
+
     func testLinksFromDataServicesGoToThePageAPersonReads() throws {
         for row in try Self.rows("readable_links") {
             XCTAssertEqual(Source.readable(row[0] as? String ?? ""), Self.text(row[1]))

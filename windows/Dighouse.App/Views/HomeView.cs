@@ -382,8 +382,7 @@ public sealed class LeadCard : Pressable
             ? lead.X is { } x && lead.Y is { } y ? Images.Around(source, x, y, 0.5) : Images.Filling(source)
             : Ui.Z(new Border { Background = Theme.Ink(0.04) }, Glyph.Make("dig.mound", 22 * Theme.Scale, color: Theme.Faint).Centre().Middle());
         var badge = Ui.Box(Ui.Text(rank, 11, Ui.Bold, Theme.Black()).Centre().Middle(), lead.Agreement >= 3 ? Theme.Green : Theme.Tan, 10).Size(20, 20).Left().Top().Margin(8);
-        var top = Ui.Z(picture, badge);
-        top.SizeChanged += (_, e) => { if (Math.Abs(top.Height - e.NewSize.Width * 3 / 4) > 1) top.Height = e.NewSize.Width * 3 / 4; };
+        var top = Ui.Z(picture, badge).Shaped(3.0 / 4);
         var words = Ui.V(2, Ui.Text(lead.Name.Replace("Seen in bulk: ", ""), 13, Ui.Medium, lines: 3), Ui.Text($"{lead.Id} · {project.Name}", 12, color: Theme.Dim, lines: 2)).Margin(10);
         Content = new Border { CornerRadius = new CornerRadius(13), Child = Ui.V(0, top, words) };
         HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -467,9 +466,7 @@ public sealed class StartCard : Pressable
         var picture = StartPictures.Of(point.Id) is { } source ? Images.Filling(source) : new Border { Background = Theme.Ink(0.04) };
         var tag = point.Source.Length == 0 ? null
             : Ui.Box(Ui.Text(point.Source, 11, Ui.Medium, Theme.White()).Middle(), Theme.Black(0.62), 10, new Thickness(8, 0, 8, 0)).Size(height: 20).Right().Top().Margin(8);
-        var top = Ui.Z(picture, tag);
-        var share = compact ? 2.0 / 3 : 9.0 / 16;
-        top.SizeChanged += (_, e) => { if (Math.Abs(top.Height - e.NewSize.Width * share) > 1) top.Height = e.NewSize.Width * share; };
+        var top = Ui.Z(picture, tag).Shaped(compact ? 2.0 / 3 : 9.0 / 16);
         var about = compact ? StartingPoints.Teaser.GetValueOrDefault(point.Id) ?? point.About : point.About;
         var words = Ui.V(4, Ui.Text(point.Title, 14.5, Ui.Semibold, wrap: true), Ui.Text(point.Place, 12, color: Theme.Faint),
             Ui.Text(about, 12.5, color: Theme.Dim, wrap: true).Margin(0, 2, 0, 0)).Margin(compact ? 12 : 14);

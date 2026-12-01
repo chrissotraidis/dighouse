@@ -391,5 +391,87 @@
    0,
    120
   ]
+ ],
+ "slash_parse": [
+  [
+   "/look",
+   "look",
+   ""
+  ],
+  [
+   "/Goal  search this area ",
+   "goal",
+   "search this area"
+  ],
+  [
+   "/",
+   "",
+   ""
+  ],
+  [
+   "look at this",
+   null,
+   null
+  ],
+  [
+   "/rename\nNorth field",
+   null,
+   null
+  ]
+ ],
+ "slash_matches": [
+  [
+   "/new",
+   [
+    "new",
+    "new-project",
+    "fork"
+   ]
+  ],
+  [
+   "/se",
+   [
+    "second-opinion",
+    "research"
+   ]
+  ],
+  [
+   "/sli",
+   [
+    "check"
+   ]
+  ],
+  [
+   "/goal keep going",
+   [
+    "goal"
+   ]
+  ],
+  [
+   "/zz",
+   []
+  ],
+  [
+   "plain words",
+   []
+  ]
+ ],
+ "clean_titles": [
+  [
+   "\"Open lidar at Poverty Point.\"",
+   "Open lidar at Poverty Point"
+  ],
+  [
+   "**Ring ditch in the north field**\nA second line",
+   "Ring ditch in the north field"
+  ],
+  [
+   "one two three four five six seven eight",
+   "one two three four five six"
+  ],
+  [
+   "",
+   ""
+  ]
  ]
 }

@@ -147,6 +147,17 @@ public static class Ui
         };
     }
 
+    /// Keep a height that is this share of the width, whatever the width turns out to be: a picture's frame.
+    public static T Shaped<T>(this T e, double heightOverWidth) where T : FrameworkElement
+    {
+        e.SizeChanged += (_, size) =>
+        {
+            var height = size.NewSize.Width * heightOverWidth;
+            if (double.IsNaN(e.Height) || Math.Abs(e.Height - height) > 1) e.Height = height;
+        };
+        return e;
+    }
+
     public static Thickness Pad(double horizontal, double vertical) => new(horizontal, vertical, horizontal, vertical);
 
     /// A page that scrolls up and down.
@@ -167,7 +178,13 @@ public sealed class CardGrid : Panel
 
     public CardGrid(params UIElement?[] cards)
     {
-        foreach (var card in cards) if (card is not null) Children.Add(card);
+        foreach (var card in cards)
+        {
+            if (card is null) continue;
+            // Every card fills its place, so the cards of a row are one height.
+            if (card is FrameworkElement f) (f.HorizontalAlignment, f.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
+            Children.Add(card);
+        }
     }
 
     protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)

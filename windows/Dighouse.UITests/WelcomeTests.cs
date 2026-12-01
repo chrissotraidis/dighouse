@@ -57,6 +57,6 @@ public class WelcomeTests
         Assert.Contains("\"textSize\": \"largest\"", app.Settings);
         // The gear again goes back where Settings was opened from.
         app.Press("Settings");
-        Assert.True(app.Says("Welcome"));
+        Assert.True(app.Shows("Find something"));
     }
 }

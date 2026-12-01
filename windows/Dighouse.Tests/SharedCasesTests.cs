@@ -35,6 +35,24 @@ public class SharedCasesTests
     }
 
     [Fact]
+    public void ASlashCommandIsReadFromADraft()
+    {
+        foreach (var row in Rows("slash_parse"))
+        {
+            var parsed = SlashCommands.Parse(row[0].Str()!);
+            Assert.Equal(row[1].Str(), parsed?.name);
+            Assert.Equal(row[2].Str(), parsed?.argument);
+        }
+        foreach (var row in Rows("slash_matches")) Assert.Equal(row[1].Strs(), SlashCommands.Matches(row[0].Str()!).Select(c => c.Id).ToList());
+    }
+
+    [Fact]
+    public void AModelsTitleForAChatIsTidied()
+    {
+        foreach (var row in Rows("clean_titles")) Assert.Equal(row[1].Str(), AppState.CleanTitle(row[0].Str()!));
+    }
+
+    [Fact]
     public void ACommandIsSplitIntoWords()
     {
         foreach (var row in Rows("command_split")) Assert.Equal(row[1].Strs(), Engine.Words(row[0].Str()!));

@@ -72,6 +72,8 @@ public static class Coach
             var on = App.State.TutorialTarget == target;
             if (on == (ring.Visibility == Visibility.Visible)) return;
             ring.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            // Narrator says so too, since it cannot see the ring.
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(Children[0], on ? "The tutorial's next step" : "");
             breathing?.Stop();
             if (!on || Motion.Reduce) return;
             var pulse = new DoubleAnimation { From = 1, To = 0.45, Duration = TimeSpan.FromSeconds(0.9), AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
