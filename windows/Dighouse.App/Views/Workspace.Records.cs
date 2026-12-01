@@ -189,12 +189,54 @@ public sealed class RecordsView : View
             }).ToArray()));
         }
         if (c.Decisions.Count > 0) parts.Add(Section("Decisions", c.Decisions.Select(d => (UIElement)Words(d, 12.5)).ToArray()));
+        if (!Store.IsBlindTest && c.Status is "no_match_in_sources_read" or "reported") parts.Add(Section("What happened next", LeadProgress(c)));
         if (!Store.IsBlindTest && !c.Waiting)
         {
             parts.Add(Section("Change the decision", Ui.H(8, new SecondaryButton("Change it", action: () => App.OpenDecide(c.Id)),
                 new SecondaryButton("Show file", action: () => Dighouse.App.Reveal(c.Folder))).Left()));
         }
         return Ui.V(16, parts.ToArray());
+    }
+
+    string leadNote = "";
+    string? leadProblem;
+    bool leadBusy;
+
+    /// A lead after its letter: what the person did and what the office answered, each step dated and named on the record.
+    UIElement LeadProgress(Candidate c)
+    {
+        var done = c.Progress.Select(p => p.Step).ToHashSet();
+        var steps = new List<(string id, string label)>();
+        if (!done.Contains("sent")) steps.Add(("sent", "Sent to the office"));
+        if (done.Contains("sent") && !done.Contains("answered_known") && !done.Contains("answered_new"))
+            steps.AddRange([("answered_known", "They have it on record"), ("answered_new", "They recorded it as new")]);
+        if (!done.Contains("visited")) steps.Add(("visited", "Visited"));
+        if (c.Progress.Count > 0) steps.Add(("undo", "Take back the last"));
+
+        async Task Record(string step)
+        {
+            (leadBusy, leadProblem) = (true, null);
+            Later();
+            try { await App.LeadProgress(c.Id, step, step == "undo" ? "" : leadNote); leadNote = ""; }
+            catch (EngineError error) { leadProblem = error.Message; }
+            leadBusy = false;
+            Later();
+        }
+
+        var parts = new List<UIElement?>();
+        if (c.Progress.Count == 0)
+            parts.Add(Words("Once the letter goes, mark each step here, so the record keeps the answer. Only the office can say a place is new.", 12.5));
+        foreach (var e in c.Progress)
+            parts.Add(Words($"{e.Date} · {Candidate.ProgressWords.GetValueOrDefault(e.Step) ?? e.Step}, recorded by {e.By}" + (e.Note.Length == 0 ? "" : $". {e.Note}"), 12.5));
+        var note = Pieces.Field("A note, such as who answered (optional)");
+        note.Text = leadNote;
+        note.TextChanged += (_, _) => leadNote = note.Text;
+        parts.Add(note);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        foreach (var (id, label) in steps) buttons.Children.Add(new SecondaryButton(label, action: () => _ = Record(id)) { IsEnabled = !leadBusy });
+        parts.Add(buttons);
+        if (leadProblem is not null) parts.Add(Ui.Text(leadProblem, 12, color: Theme.Amber, wrap: true));
+        return Ui.V(8, parts.ToArray());
     }
 
     PlainButton Fold(string title, string key, bool open)
