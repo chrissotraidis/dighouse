@@ -168,7 +168,7 @@ public static class Paths
     public static bool Inside(string path, string folder)
     {
         var f = folder.TrimEnd('\\', '/');
-        return path.Length > f.Length + 1 && path.StartsWith(f, StringComparison.OrdinalIgnoreCase) && path[f.Length] is '\\' or '/' && path.Length > f.Length;
+        return path.Length > f.Length + 1 && path.StartsWith(f, StringComparison.OrdinalIgnoreCase) && path[f.Length] is '\\' or '/';
     }
 
     /// Where projects go when they leave OneDrive: the chosen projects folder if it is on this PC, else Dighouse in the home folder.

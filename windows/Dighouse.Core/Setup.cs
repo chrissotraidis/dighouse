@@ -173,9 +173,11 @@ public sealed class Setup : Observable
             var fresh = EngineFolder + ".new";
             await Unpack($"https://github.com/openai/codex/releases/latest/download/{asset}", fresh, asset, p => EngineProgress = p);
             if (!File.Exists(System.IO.Path.Combine(fresh, System.IO.Path.GetFileName(InstalledEngine)))) throw new EngineError($"{asset} did not hold the engine.");
-            // Never deleted: the copy that was there is moved aside, and the next install writes over that.
-            if (Directory.Exists(EngineFolder)) MoveAside(EngineFolder);
+            // The copy that was there is moved aside first, so a failed swap leaves an engine. Once the new one is in
+            // place the old one goes: it is Dighouse's own download, 600 MB of it, and can be fetched again.
+            var old = Directory.Exists(EngineFolder) ? MoveAside(EngineFolder) : null;
             Directory.Move(fresh, EngineFolder);
+            if (old is not null) Directory.Delete(old, recursive: true);
             await Detect();
         }
         catch (Exception e) when (e is EngineError or HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or TaskCanceledException)
@@ -204,7 +206,7 @@ public sealed class Setup : Observable
             Directory.CreateDirectory(bin);
             foreach (var file in Directory.GetFiles(fresh, "*.exe", SearchOption.AllDirectories))
                 File.Move(file, System.IO.Path.Combine(bin, System.IO.Path.GetFileName(file)), overwrite: true);
-            MoveAside(fresh);
+            Directory.Delete(fresh, recursive: true);   // the folder this download was unpacked into, now empty of programs
             if (!File.Exists(InstalledUv)) throw new EngineError($"{asset} did not hold uv.");
             await Detect();
         }
@@ -243,12 +245,13 @@ public sealed class Setup : Observable
         File.Delete(zip);
     }
 
-    /// Move a folder out of the way under a dated name beside it. Nothing is deleted.
-    public static void MoveAside(string folder)
+    /// Move a folder out of the way under a dated name beside it, and say where it went. Nothing is deleted.
+    public static string MoveAside(string folder)
     {
         var aside = $"{folder}.aside-{DateTime.Now:yyyyMMdd-HHmmss}";
         for (var n = 2; Directory.Exists(aside); n++) aside = $"{folder}.aside-{DateTime.Now:yyyyMMdd-HHmmss}-{n}";
         Directory.Move(folder, aside);
+        return aside;
     }
 
     /// Build the tools' private Python environment. Needs uv; takes about a minute the first time.
