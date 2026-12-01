@@ -4,6 +4,7 @@ Each loop is a plan agreed with Chris, then a log of what was built and what was
 
 | Started | Log | What it was for |
 |---|---|---|
+| 2026-12-01 | [STUDY_LOOP.md](STUDY_LOOP.md) | **Planned.** A place you already know: heights above a named datum on slices, your own points, a height to follow, a known site opened without a search, coverage from a pin, and export for GIS |
 | 2026-11-30 | [WINDOWS_LOOP.md](WINDOWS_LOOP.md) | **Planned.** One app on Mac and Windows, with the same features at every release |
 | 2026-11-26 | [PLAIN_LOOP.md](PLAIN_LOOP.md) | Say what it is and what happens next: Claude beside ChatGPT, space you can see and clear, keys that are checked, a look that changes in place, Tools and How it runs in plain words, a start that waits for you, Decide that answers back |
 | 2026-11-26 | [CLEAR_LOOP.md](CLEAR_LOOP.md) | What a person is looking at and where: Decide, a project's place, a usage dial, Settings again, map dots that answer, colour on the ways to start |

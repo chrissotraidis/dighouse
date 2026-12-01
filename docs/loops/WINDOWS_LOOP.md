@@ -92,7 +92,7 @@ Each goal is done when its check passes on both systems. Record the date and wha
 | W4 | **Everything else in PARITY.md.** | Every row checked on both systems. |
 | W5 | **Installers and one release.** The disk image and the NSIS installer from one tag, in one GitHub release. The update check offers each system its own file. | Installed and opened on a new account on each system. A faked newer version shows the right file. |
 | W6 | **The Mac moves to the shared app.** The projects list, look, text size, model and keys are read from the 0.2.1 settings once. The Swift app is moved aside. | A Mac holding 0.2.1 data opens with every project, key and setting in place. |
-| W7 | **What the archaeologist asked for.** Heights above sea level on slices and under the pointer, and the ground shaded at a chosen height, to follow an old lake level. A place studied without a search for finds. The ground exported as heights alone for QGIS or ArcGIS. A picture to share, with no coordinates in it. A question after a first search on how it went. | Each one used on both systems. |
+| W7 | **What the archaeologist asked for.** Studying a place you already know, planned in [STUDY_LOOP.md](STUDY_LOOP.md) (S1 to S6), and a question after a first search on how it went. | Each one used on both systems. |
 
 W7's parts in the tools can land before W4, because they reach the Swift app through the tools too. None of W0 to W7 changes how finds are made. If one does, the blind tests run again and must be no worse.
 

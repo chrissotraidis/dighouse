@@ -50,6 +50,10 @@ Denmark is an option for anyone with a free Dataforsyningen token (Chris chose n
 
 The search works; deciding does not. Across the 66 projects in Chris's list there are 744 finds outside blind tests, and a person has decided 18, all in early test projects. Eight are leads, 72 are "look again" (71 of them measured rises), and none has been marked "no match in the sources read" or reported, so nothing has gone past a lead. Every ground search since 2026-11-20 was in Ohio, Illinois or Alabama, where the site files are closed. Measured rises are 62% of all finds. The Review screen shows one find at a time, its counts disagree with the header, and it shows a disagreeing second opinion with a green tick. [DECIDE_LOOP.md](loops/DECIDE_LOOP.md) has the full count, what a person sees, and the plan (D0 to D8), with six decisions for Chris before it starts.
 
+## The study loop (STUDY_LOOP, planned 2026-12-01)
+
+Many archaeologists come with a place they already know, to measure it and see it beside their own samples. [STUDY_LOOP.md](loops/STUDY_LOOP.md) plans S1 to S6: heights above a named datum on slices, your own points on the map and on slices, a height to follow an old lake level, a known site opened without a search, coverage from a pin, and export for GIS. It takes the place of W7 in the Windows loop. Nothing is built yet, and its decisions wait for Chris.
+
 ## The Windows loop (WINDOWS_LOOP, planned 2026-11-30)
 
 Most archaeologists work on Windows, and Dighouse runs only on Apple silicon Macs. [WINDOWS_LOOP.md](loops/WINDOWS_LOOP.md) plans one app for both systems. The app's logic moves from Swift into a Python app server beside the tools, the screens become one web interface, and Tauri provides the window and installers. Goals W0 to W7 run from the tools on Windows to the Mac moving onto the shared app. From the first Windows release, both systems ship together, and every row of [PARITY.md](PARITY.md) is checked on both first ([AGENTS.md](../AGENTS.md)). Nothing is built yet, and the loop's decisions wait for Chris.
