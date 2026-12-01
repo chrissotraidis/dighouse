@@ -23,13 +23,13 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | Install, open, and the update check | In 0.2.1 | Not built | |
 | Welcome guide: the engine and tools set themselves up | In 0.2.1 | Works (2026-12-01) | |
 | Sign in with ChatGPT, an OpenAI API key, or Claude through Claude Code | In 0.2.1 | Built. Seen: an existing ChatGPT sign-in is used, and the three choices show. Not seen: a sign-in finished in the browser, a real key, Claude Code | |
-| The engine's sandbox and approvals | In 0.2.1 | Not built | |
+| The engine's sandbox and approvals | In 0.2.1 | Built (2026-12-01). The app starts the engine with the Mac's settings and `windows.sandbox="unelevated"`. Seen from a script against the real engine: a write inside the chat's folder worked, and a write to the home folder was refused. Not seen from the running app | |
 | Home: Find something, Start your first project, Places to start, Test it blind, Waiting for you | In 0.2.1 | Built in part (2026-12-02). Seen: Home for a first visit and for someone coming back, Find something's sheet with How long, Places to start (known sites, and open surveys from the live catalog) making a project, Start your first project up to its second step, Where you left off, and Waiting for you as leads and by project. Left: Test it blind and Decide are not built; the map of where open data reaches is not on Home yet | |
 | What is this? | In 0.2.1 | Works (2026-12-01): a place typed on Home, a quick look with the real engine, the two views in the chat. Search this properly was not pressed | |
 | New project: the map of open lidar, surveys and searched areas | In 0.2.1 | Built in part (2026-12-02). Seen: the form (name, question, a place by name, size, edges, the open data that covers the area, the folder) and Create, from Places to start. Left: the map itself, so an area cannot be clicked | |
 | A search shown live on the map, with the strongest leads | In 0.2.1 | Works (2026-12-02): tiles lit by verdict, finds arriving, and the strongest so far, during two real searches. A tile's glow and a new pin's pulse are not drawn | |
 | Find and report back, and timed sessions | In 0.2.1 | Built (2026-12-02). Seen: Find and report back running as a goal with its bar and Stop, in a blind test with the real engine. Not seen: a timed session started and ended, and the report opening by itself at the end of a search outside a test | |
-| Calibration and blind tests with a scorecard | In 0.2.1 | Not built | |
+| Calibration and blind tests with a scorecard | In 0.2.1 | Built in part (2026-12-02). Seen: the ten known sites with the last score on each, and a test at Mound City Group run by the real engine to its scorecard, 19 of 19. Not seen: calibration | |
 | Slices, second opinions, map checks and old maps | In 0.2.1 | Built in part (2026-12-02). Seen: a slice cut from a line on the map; a second opinion asked from a record with the real engine, answered by another model and written to the record; a record's checks listed with their buttons. Not seen: a map check run from its button, old maps | |
 | Slices give heights above a named datum, how much they are stretched, and a table to save (STUDY_LOOP S1) | Works (2026-12-01, not released) | Works (2026-12-02) | |
 | Your own points from a CSV, on the map and on slices (STUDY_LOOP S2) | Works (2026-12-01, not released) | Works (2026-12-02) | |
@@ -49,7 +49,7 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | Export finds as GeoJSON, under `private/` | In 0.2.1 | Works (2026-12-02) | |
 | Chat: `/` commands, `@` mentions, ⌘K, the usage dial, Stop | In 0.2.1 | Works (2026-12-01). The dial opens Settings, whose account page is not built yet | |
 | The Toolbox | In 0.2.1 | Not built | |
-| Settings: accounts, models, How it runs, keys, Space used with Clear | In 0.2.1 | Built in part (2026-12-02). Seen: the six parts, and Account and models with who is signed in, the dial, your name, the model, thinking effort and the second-opinion model. Left: Claude's account, checking a second model, Data and keys, Tools, How it runs, About, and Space used with Clear | |
+| Settings: accounts, models, How it runs, keys, Space used with Clear | In 0.2.1 | Built in part (2026-12-02). Seen: the six parts, and Account and models with who is signed in, the dial, your name, the model, thinking effort and the second-opinion model. Built and walked by the interface test: Data and keys with the folders and what leaves the PC, and About with the versions and the welcome guide. Left: Claude's account, checking a second model, the free keys, Space used with Clear, Tools, How it runs, and the check for new versions | |
 | Three looks and five text sizes | In 0.2.1 | Works (2026-12-01) | |
 | Notifications when a search is done | In 0.2.1 | Not built | |
 | Staying awake while a search runs | In 0.2.1 | Not built | |
