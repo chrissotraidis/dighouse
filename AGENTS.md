@@ -21,12 +21,14 @@ Instructions for AI coding agents working in this repository, and a short guide 
 
 ## Mac and Windows
 
-Dighouse for Mac and Dighouse for Windows are one app with the same features. The plan is [docs/loops/WINDOWS_LOOP.md](docs/loops/WINDOWS_LOOP.md).
+Dighouse for Mac and Dighouse for Windows are one app with the same features, words and look. The Mac app is SwiftUI (`app/`), the Windows app is WinUI 3 (`windows/`), and both run the same Python tools. The plan is [docs/loops/WINDOWS_LOOP.md](docs/loops/WINDOWS_LOOP.md).
 
 - **They ship together.** From the first Windows release, every release is built for both systems from the same commit, with the same version number, and published on the same day in one GitHub release.
 - **Every feature works on both.** Before a release, every row of [docs/PARITY.md](docs/PARITY.md) is checked on both systems in the running app. A feature that does not work on one system does not ship on either, unless Chris says otherwise in writing.
 - **A new feature adds its row** to PARITY.md in the same pull request.
-- **One copy of the logic.** Logic belongs in the Python tools or the app server, where it runs the same on both systems. Screens show state and send a person's actions. Code for one system stays in the shell and stays small.
+- **One copy of the archaeology.** It belongs in the Python tools, where it runs the same on both systems. Each app shows state and sends a person's actions through the tools.
+- **Twins keep the same names.** A Windows file mirrors its Swift twin and has the same name (the table is in WINDOWS_LOOP.md). A change to one twin changes the other in the same pull request. Anything both apps parse has a shared fixture in `tests/fixtures/shared/`, read by the Swift and the C# tests.
+- **The Mac app stays in Swift.** A pull request that touches `app/` merges only when `swift build` and `swift test` pass.
 - **The engine is as tight on both.** The same memories, sandbox and approval settings on Mac and Windows. If Windows cannot match the Mac, the release waits.
 - **Until the first Windows release,** Mac releases go out as before, and each new feature still adds its row to PARITY.md.
 

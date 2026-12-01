@@ -6,7 +6,7 @@ Each loop is a plan agreed with Chris, then a log of what was built and what was
 |---|---|---|
 | 2026-12-01 | [DEMO_LOOP.md](DEMO_LOOP.md) | **Under way.** A demo that follows what the archaeologist asked for: the window reopens where it was left, slices open large with a stretch to choose, a height typed exactly, and a project for each place she asked about |
 | 2026-12-01 | [STUDY_LOOP.md](STUDY_LOOP.md) | **Planned.** A place you already know: heights above a named datum on slices, your own points, a height to follow, a known site opened without a search, coverage from a pin, and export for GIS |
-| 2026-11-30 | [WINDOWS_LOOP.md](WINDOWS_LOOP.md) | **Planned.** One app on Mac and Windows, with the same features at every release |
+| 2026-11-30 | [WINDOWS_LOOP.md](WINDOWS_LOOP.md) | **Ready to start (rewritten 2026-12-01).** A native Windows app beside the Swift Mac app, the same features at every release, built by an agent on the Windows PC |
 | 2026-11-26 | [PLAIN_LOOP.md](PLAIN_LOOP.md) | Say what it is and what happens next: Claude beside ChatGPT, space you can see and clear, keys that are checked, a look that changes in place, Tools and How it runs in plain words, a start that waits for you, Decide that answers back |
 | 2026-11-26 | [CLEAR_LOOP.md](CLEAR_LOOP.md) | What a person is looking at and where: Decide, a project's place, a usage dial, Settings again, map dots that answer, colour on the ways to start |
 | 2026-11-26 | [LAUNCH_LOOP.md](LAUNCH_LOOP.md) | A first run that sets itself up, and Settings, Home, the Toolbox and the New project map reorganized before a public release |

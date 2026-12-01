@@ -10,12 +10,13 @@ The same feature, done in each system's own way:
 
 - ⌘ on the Mac and Ctrl on Windows, with the same letters.
 - Folder names (`~/Library/Application Support` and `%LOCALAPPDATA%`).
-- The installer (a disk image and an NSIS `.exe`).
+- The installer (a disk image on the Mac, a Velopack `Setup.exe` on Windows). The Windows file is unsigned until a signing service is set up, so Windows asks the person to confirm the first time.
+- Maps and 3D drawn with each system's means (MapKit and SceneKit on the Mac, MapLibre and three.js in WebView2 on Windows).
 - The screen reader (VoiceOver and Narrator) and the system's setting for less motion.
 
 ## The list
 
-The Mac column says what 0.2.1 has. Each row is checked again on the shared app before the Mac moves to it.
+The Mac column says what 0.2.1 has, or the date a newer feature was seen working. The Windows column is filled in as the Windows app is built ([WINDOWS_LOOP.md](loops/WINDOWS_LOOP.md)).
 
 | Feature | Mac | Windows | Last checked |
 |---|---|---|---|
