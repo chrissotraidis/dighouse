@@ -12,3 +12,5 @@ The plan is in [WINDOWS_LOOP.md](../../../docs/loops/WINDOWS_LOOP.md).
 | Folder | What it holds |
 |---|---|
 | `engine/` | Saved chats: the messages the Codex engine sends during a turn. `scripts/fake_engine.py` replays them, so tests spend no model usage. |
+| `cases.json` | Small questions with one right answer: a chat's title without its places, which engine is newer, a tool call in a sentence. |
+| `project/` | A small project written by the tools (`make_project.py`), with finds of every kind. `project.tools.json` is what the tools say of it, and `project.expected.json` what each app must make of it. Its `.gitignore` is kept as `gitignore`, so the private state is part of the fixture. Every place in it is made up. |
