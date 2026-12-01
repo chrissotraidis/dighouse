@@ -27,6 +27,7 @@ public abstract class Pressable : Button
     protected Pressable()
     {
         Template = Plain;
+        Background = Theme.Clear;   // a button draws only what its own kind says
         Padding = new Thickness(0);
         BorderThickness = new Thickness(0);
         MinWidth = 0;

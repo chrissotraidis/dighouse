@@ -185,7 +185,11 @@ public partial class App : Application
         bool Ready() => State.Onboarded && !State.ShowWelcome;
         Add((VirtualKey)188, () => { if (Ready()) State.ToggleSettings(); });                       // Ctrl+,
         Add(VirtualKey.N, () => { if (Ready()) State.NewChat(); });
-        Add(VirtualKey.N, () => { if (Ready()) State.Route = Route.NewProject; }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        Add(VirtualKey.N, () => { if (Ready()) State.StartProject(); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        Add(VirtualKey.O, () => { if (Ready()) _ = ChooseProjectFolder(); });
+        // Ctrl+. stops the run: a goal is paused, and the turn running now ends.
+        Add((VirtualKey)190, () => { if (State.Chat.Active is { } id && State.Chat.Goals.Contains(id)) _ = State.Chat.StopGoal(); else if (State.Chat.Running) _ = State.Chat.Stop(); });
+        Add((VirtualKey)191, () => { if (Ready() && SlashCommands.All.FirstOrDefault(c => c.Id == "help") is { } help) State.Perform(help, ""); });   // Ctrl+/
         Add(VirtualKey.K, () => { if (Ready()) State.Jumping = true; });
         Add(VirtualKey.F, () => { if (Ready()) State.FindingChat = true; }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
         Add(VirtualKey.Number0, () => { if (Ready()) State.GoHome(); });
@@ -206,6 +210,15 @@ public partial class App : Application
     public static void Reveal(string folder)
     {
         try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    /// Choose a Dighouse project folder (one that contains PROJECT.md) and open it.
+    public static async Task ChooseProjectFolder()
+    {
+        var picker = new Windows.Storage.Pickers.FolderPicker();
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Window));
+        picker.FileTypeFilter.Add("*");
+        if (await picker.PickSingleFolderAsync() is { } folder) State.OpenFolder(folder.Path);
     }
 
     /// Open a web page in the person's browser.

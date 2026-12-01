@@ -37,7 +37,7 @@ public sealed class MainView : View
             var left = Ui.Z(side, handle);
             grid.Children.Add(left);
         }
-        var content = Ui.V(0, new TopBar(narrow), new PageHost().Fill());
+        var content = Ui.V(0, new TopBar(narrow), new CoachBar(), new PageHost().Fill());
         Grid.SetColumn(content, 1);
         grid.Children.Add(content);
         if (narrow && App.SidebarPeek)
@@ -49,6 +49,10 @@ public sealed class MainView : View
             Grid.SetColumnSpan(over, 2);
             grid.Children.Add(over);
         }
+        // On the window, not the sidebar, so the sheets open when the sidebar is hidden too.
+        var sheets = new SheetLayer();
+        Grid.SetColumnSpan(sheets, 2);
+        grid.Children.Add(sheets);
         return grid;
     }
 }
@@ -69,9 +73,10 @@ public sealed class PageHost : View
         {
             Route.Home => new HomeView(),
             Route.NewProject => new ComingPage("New project", "dig.grid", "The map of open lidar comes in a later step of the Windows loop (W5)."),
+            Route.Chat => new ChatView(),
             Route.Toolbox => new ComingPage("Toolbox", "dig.trowel", "The Toolbox comes in a later step of the Windows loop (W5)."),
             Route.Settings => new SettingsPage(),
-            _ => new ComingPage(App.Store.Current?.Name ?? "Chat", "dig.brush", "Chats and projects come in the next steps of the Windows loop (W3 and W4)."),
+            _ => new HomeView(),
         };
     }
 
@@ -222,7 +227,7 @@ public sealed class Sidebar : View
         var list = new StackPanel { Spacing = 2 };
         // Projects first: a project is where work lives, with its chats folded under it.
         list.Children.Add(Ui.H(0, Header("Projects"), Ui.Spacer(),
-            new IconButton("plus", "New project", 24, App.Route == Route.NewProject, () => App.Route = Route.NewProject)));
+            new IconButton("plus", "New project", 24, App.Route == Route.NewProject, () => App.StartProject())));
         foreach (var project in store.Projects.Where(p => !store.BlindTests.Contains(p.Path))) ProjectRows(list, project);
         if (store.Projects.Count == 0) list.Children.Add(Pieces.EmptyLine("dig.grid", "No projects yet. Start one from Home.").Margin(10, 0));
         if (chat.GeneralThreads.Count > 0)
@@ -299,7 +304,7 @@ public sealed class Sidebar : View
     }
 
     /// The rename box for a chat, asked for by a chat's menu in the sidebar.
-    static async Task Rename(FrameworkElement at, ChatThread thread)
+    public static async Task Rename(FrameworkElement at, ChatThread thread)
     {
         var name = Pieces.Field("Name");
         name.Text = thread.Title;

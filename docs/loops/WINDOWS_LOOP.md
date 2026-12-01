@@ -1,8 +1,8 @@
 # Dighouse for Windows: the goal loop
 
-Written 2026-12-01 for an agent working alone on Chris's Windows PC, overnight and for as long as the work lasts. It replaces the plan of 2026-11-30, which moved the Mac onto a shared web app. That plan is dropped. **The Mac app stays in Swift**, and Windows gets its own native app beside it.
+Written 2026-12-01 for an agent working alone on Chris's Windows PC. **The loop runs until 03:00 JST on 2 December 2026** (18:00 UTC on 1 December), and then it stops. Chris set that time on 2 December at 00:30 JST; before then the loop had no end. It replaces the plan of 2026-11-30, which moved the Mac onto a shared web app. That plan is dropped. **The Mac app stays in Swift**, and Windows gets its own native app beside it.
 
-Read this page, then [AGENTS.md](../../AGENTS.md), [HANDOFF.md](../HANDOFF.md), [PARITY.md](../PARITY.md) and [DESIGN.md](../DESIGN.md). Then start at W0 and keep going.
+Read this page, then [AGENTS.md](../../AGENTS.md), [HANDOFF.md](../HANDOFF.md), [PARITY.md](../PARITY.md) and [DESIGN.md](../DESIGN.md). Then start at W0 and keep going until the stopping time.
 
 ## What you are building
 
@@ -18,11 +18,20 @@ Most of Dighouse is already shared. The archaeology lives in 68 Python tools (`s
 
 ## How you work
 
-You work alone. Chris is away and will not answer. Never stop to ask, and never end your turn while a goal is left.
+You work alone. Chris is away and will not answer. Never stop to ask, and do not end your turn before the stopping time while a goal is left.
+
+### When to stop
+
+The loop ends at **03:00 JST on 2 December 2026** (18:00 UTC on 1 December). Read the clock at the start of each step.
+
+- **Until 02:30 JST,** work as the rest of this page says: finish the goal in hand, merge it when its checks are green, and start the next.
+- **From 02:30 JST,** start nothing new. Bring what is in hand to a state that builds and passes its tests, commit it and push it.
+- **By 03:00 JST,** the Log has an entry that says where things stand: what was built and seen, what is half done and on which branch, and the next step for whoever picks it up. HANDOFF.md says the same in a line or two. An open pull request is left open with its checks running; it is merged only if every check was green before the time.
+- **Then stop.** Leave the PC as the Log says it is. Nothing is left running: no app, no engine, no test.
 
 - **Missing something?** Write it under "Waiting on Chris" in the Log, work around it or move to the next PARITY row, and come back later. Nothing in this loop needs Chris to go on.
 - **Stuck for 45 minutes on one thing?** Log what you tried, move on, and return to it after the next goal.
-- **At the end of a goal,** start the next one. When W7 is done, go to "After W7".
+- **At the end of a goal,** start the next one, if the stopping time allows. When W7 is done, go to "After W7".
 - **Save often.** Commit each working step and push at least once an hour, so nothing is lost if the PC restarts.
 - **You may change the Swift app** when that is the cleanest way to keep one copy of something, for example a shared test fixture, or a shared Python tool that replaces Swift code. You cannot build Swift on Windows, so the macOS job in GitHub Actions builds and tests it. A pull request that touches `app/` merges only when that job is green. Keep such changes small, change no Mac behaviour you were not fixing, and list them under "For the Mac" in the Log so a Mac agent can check them in the running Mac app.
 
@@ -176,7 +185,7 @@ Pin each new action to a full commit SHA, as `checks.yml` does.
 
 ## Goals
 
-Each goal is done when its check passes and you have logged what you saw. Then start the next.
+Each goal is done when its check passes and you have logged what you saw. Then start the next, until the stopping time ("When to stop"). A goal the time cuts short is left on its branch, with the Log saying how far it got.
 
 ### W0: the tools run on Windows
 
@@ -278,12 +287,26 @@ Newest first. Each entry gives the date and time, the goal, what was built, what
 
 Swift changes made from Windows, to be checked in the running Mac app:
 
+- W3 added two tests to `app/Tests/DighouseTests/SharedFixtureTests.swift` (29 in all): how a `/` command is read from a draft, and how a model's title for a chat is tidied, both from `tests/fixtures/shared/cases.json`. No app code changed. `scripts/port_swift_data.py` now also reads `StartingPoints` in `HomeView.swift`, `SlashCommands.all` in `Commands.swift` and `Tutorial.point`: change those in the Swift file and run the script.
 - W2 changed nothing in `app/`. One thing for a Mac agent to look at: `Setup.prepareTools` fails for good when `tools-env` exists without a Python in it (uv says "not a valid Python environment"); the Windows twin now clears such a folder first.
 - W1 added `app/Tests/DighouseTests/SharedFixtureTests.swift`: 13 tests that read `tests/fixtures/shared`. No app code changed. The macOS job runs them (27 tests in all).
 - W0 changed the Python tools, which the Mac runs too: the lock, the fonts and the words are the same there, and the macOS runner passes the offline tests. Worth one look in the running Mac app: a slice's labels, and a search that writes records.
 
 ### Entries
 
+- **2026-12-02, 00:45 JST (2026-12-01, 15:45 UTC). W3: Home and chat.** Pull request #9.
+  - **The loop now has an end.** Chris wrote in at 00:30 JST: keep going until 03:00 JST on 2 December, then stop. "When to stop" near the top of this page says how.
+  - **Built in the core.** `AppState` grew from 350 lines to the Mac's whole set of actions: making a project (from a place, a survey, a chat's offer), the workflows and where each stands, Find something and its timed session, Find and report back, What is this?, a person's decisions, titles for chats, and second opinions (the queue, the direct path, the chat path, the usage floor). New twins: `Commands` (the 25 `/` commands), `Tutorial`, `BlindTest` (so far only What is this?), `Basics` (the notification hook), `Controls` (reading Markdown) and `ChatView` (folding steps, plain words for a failure, a typed place). The places to start, the commands and the tutorial's place are copied from the Swift by `scripts/port_swift_data.py`, so there is one copy.
+  - **Built in the app.** `HomeView` (the pitch with the forest slider, Find something, the first project's card with the tutorial's ring, How it works, three ways to start, Places to start, and for someone coming back the greeting, Where you left off and Waiting for you). `ChatView` (messages, steps that open, folded runs, the plan, notes, a project made or offered, the quick look card, copy, edit, ask again, copy the chat up to here, the goal bar, the bar for a failure, approvals). The message box (`/` commands, `@` mentions, a typed place on Home, attachments by button and by drop, Workflows, where a new chat goes, the usage dial, the model and how hard it thinks, Stop and Send). `CommandPalette` (Ctrl+K), `FindChat`, the sheet that says what a way to start will do, and the tutorial's bar. Markdown is drawn with its bold, code, links, lists and tables.
+  - **Seen in the running app, real engine** (cheapest model, 6.1 Terra): a question from Home ran `find_place` and `survey_area` and the answer came back in the chat, which then got its own short title from the model. "Poverty Point" typed on Home offered What is this?; pressing it ran three quick looks and showed the two views of the ground with Search this properly. Pictures: `chat-real-engine-1440.png`, `what-is-this-real-engine-1440.png`.
+  - **Seen in the running app, stand-in engine**: Home in both forms; open surveys read from the live catalog; Find something's sheet; `/` listing and running commands, and saying why one cannot run; `@` listing a project's nine finds; Ctrl+K finding a page by a few letters; the model list with the thinking slider; Stop ending a run; Return sending.
+  - **Tests.** 64 for the logic (25 new) and 14 for the interface (11 new: Home at both sizes, a typed place, coming back, Ctrl+K, a chat at both sizes, commands, mentions and workflows, Stop, Return and the model). Three new rows in `cases.json` are read by both apps. The pictures are in `docs/windows/pictures`.
+  - **Words.** `scripts/words_parity.py` now lists 1,087 of the Mac's texts as missing, from 1,508. Of Home's and the chat's, what is left is the map of where open data reaches.
+  - **Not built, and what a press does now.** New project (W5): Start your first project, Pick a place and Choose the area open a page that says so, so the tutorial cannot go past its first step yet. Test it blind opens a sheet that says it comes in W5. A project shows its chat alone, with the parts of the search that can run; the project page is W4. `/publish` says it is not built. Decide (from Waiting for you) sets the state and nothing shows yet.
+  - **Not seen.** Dropping a file on the message box and the file picker with a real pointer. A goal running through its bar with the real engine. Approvals (the engine never asks, as on the Mac). A chat with several hundred items: rows are kept between changes, but its speed was not measured. Narrator.
+  - **Found on the way.**
+    - Stop does nothing in the moment between Send and the engine naming the turn. The Mac has the same gap. The stand-in engine, slowed down, shows it; with the real engine the moment is a few milliseconds.
+    - The D: drive here does not record who owns a folder, so git refuses the projects the tests make there ("dubious ownership"), and it has no hard links, so one offline test of the points cache fails there. Both pass on C: and on the runners. For W6: a person's projects folder on such a drive would get no history. Check it then.
 - **2026-12-01, 08:45. W2: the window and the first run.** Pull request #8.
   - **Built.** `windows/Dighouse.App`: WinUI 3 on .NET 10, unpackaged and self-contained (Windows App SDK 2.7.0). The views are built in C# code, with a few helpers that read like SwiftUI's stacks (`Ui.cs`), so `MainView`, `WelcomeView` and the controls sit line for line beside their Swift twins. `Themes/Theme.xaml` holds the colours under the Mac's names; a new look changes the brushes in place. `AppState` in the core holds the page, the look, the text size and the first-run steps. `Dighouse.UITests` drives the running app with FlaUI.
   - **Icons.** The Mac's SF Symbols have Fluent System Icons as twins (MIT licence). `windows/scripts/make_icons.py` cuts the two fonts down to the 149 icons used (29 KB) and writes `Icons.Data.cs`. Dighouse's own six drawings, the trowel that shows work and the mound mark are drawn from the Mac's numbers.

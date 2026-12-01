@@ -41,13 +41,14 @@ public sealed class Running : IDisposable
         Path.Combine(Root, "windows", "Dighouse.App", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "Dighouse.exe"),
         Path.Combine(Root, "windows", "Dighouse.App", "bin", "Release", "net10.0-windows10.0.19041.0", "win-x64", "Dighouse.exe"));
 
-    /// settings: what the app remembers from "before", as -key value pairs. A first run has none.
+    /// settings: what the app remembers from "before", as -key value pairs. A first run has none. "env:NAME=value"
+    /// sets a variable for the app instead, such as a slower stand-in engine.
     public Running(string? home = null, params string[] arguments)
     {
         Home = home ?? Directory.CreateTempSubdirectory("dighouse-ui-").FullName;
         var python = Existing(Path.Combine(Root, ".venv", "Scripts", "python.exe"));
         var start = new ProcessStartInfo(Exe) { UseShellExecute = false };
-        foreach (var a in arguments) start.ArgumentList.Add(a);
+        foreach (var a in arguments.Where(a => !a.StartsWith("env:"))) start.ArgumentList.Add(a);
         // A shell inside another app can carry that app's own settings; the app under test starts without them.
         foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)).ToList()) start.Environment.Remove(key);
         start.Environment["DIGHOUSE_HOME"] = Home;
@@ -55,6 +56,7 @@ public sealed class Running : IDisposable
         start.Environment["DIGHOUSE_TOOLS_DIR"] = Root;
         start.Environment["DIGHOUSE_TOOLS"] = Existing(Path.Combine(Root, ".venv", "Scripts", "dighouse-tools.exe"));
         start.Environment["DIGHOUSE_FAKE_PAUSE"] = "0.02";
+        foreach (var pair in arguments.Where(a => a.StartsWith("env:")).Select(a => a[4..].Split('=', 2))) start.Environment[pair[0]] = pair[1];
         process = Process.Start(start)!;
         Window = Retry.WhileNull(() =>
         {
@@ -70,6 +72,10 @@ public sealed class Running : IDisposable
 
     public bool Shows(string name, double seconds = 5) =>
         Retry.WhileNull(() => Window.FindFirstDescendant(cf => cf.ByName(name)), TimeSpan.FromSeconds(seconds)).Result is not null;
+
+    /// Whether something named this has left the screen, waited for.
+    public bool Gone(string name, double seconds = 10) =>
+        Retry.WhileTrue(() => Window.FindFirstDescendant(cf => cf.ByName(name)) is not null, TimeSpan.FromSeconds(seconds)).Success;
 
     /// Whether some text on screen holds these words.
     public bool Says(string words, double seconds = 10) =>
@@ -96,6 +102,34 @@ public sealed class Running : IDisposable
     }
 
     public bool Enabled(string name) => Find(name).IsEnabled;
+
+    /// Put words in a text box, as Narrator's dictation does.
+    public void Type(string box, string words)
+    {
+        Find(box).Patterns.Value.Pattern.SetValue(words);
+        Thread.Sleep(300);
+    }
+
+    /// Press keys together, with the window in front and, when a box is named, the keyboard in that box.
+    public void Keys(string? box, params FlaUI.Core.WindowsAPI.VirtualKeyShort[] keys)
+    {
+        Window.SetForeground();
+        if (box is not null) Find(box).Focus();
+        Thread.Sleep(200);
+        FlaUI.Core.Input.Keyboard.TypeSimultaneously(keys);
+        Thread.Sleep(400);
+    }
+
+    /// A copy of the project both apps' tests read (tests/fixtures/shared/project), in a folder of this run's own.
+    public static string FixtureProject(string name)
+    {
+        var from = Path.Combine(Root, "tests", "fixtures", "shared", "project");
+        var to = Path.Combine(Directory.CreateTempSubdirectory("dighouse-ui-project-").FullName, name);
+        Directory.CreateDirectory(to);
+        foreach (var dir in Directory.GetDirectories(from, "*", SearchOption.AllDirectories)) Directory.CreateDirectory(dir.Replace(from, to));
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) File.Copy(file, file.Replace(from, to));
+        return to;
+    }
 
     /// What the app has saved in its settings file.
     public string Settings => File.ReadAllText(Path.Combine(Home, "AppData", "Local", "Dighouse", "settings.json"));

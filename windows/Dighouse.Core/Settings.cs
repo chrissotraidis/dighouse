@@ -46,6 +46,12 @@ public sealed class Settings
         }
     }
 
+    /// What this launch was told for a key, and nothing that was saved.
+    public string? Launch(string key)
+    {
+        lock (gate) return forNow.GetValueOrDefault(key);
+    }
+
     public string? String(string key) => Node(key) is JsonValue v ? (v.TryGetValue<string>(out var s) ? s : v.ToJsonString()) : null;
 
     public bool Bool(string key, bool otherwise = false)

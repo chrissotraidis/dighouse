@@ -27,6 +27,8 @@ public static class SettingsSections
         SettingsSection.Account => "Account and models", SettingsSection.Data => "Data and keys", SettingsSection.Look => "How it looks",
         SettingsSection.Tools => "Tools", SettingsSection.Runs => "How it runs", _ => "About",
     };
+
+    public static readonly SettingsSection[] All = Enum.GetValues<SettingsSection>();
 }
 
 /// What the whole app is doing: which page shows, what the person chose, and the actions the pages share.
@@ -100,7 +102,14 @@ public sealed partial class AppState : Observable
     public string? ModelID
     {
         get => modelID;
-        set { if (Set(ref modelID, value)) { Settings.Shared.Set("model", value); Changed(nameof(ModelName)); } }
+        set
+        {
+            if (!Set(ref modelID, value)) return;
+            Settings.Shared.Set("model", value);
+            // The last models picked, newest first, so switching back to a cheaper one is one click.
+            if (value is not null) RecentModels = [.. new[] { value }.Concat(RecentModels.Where(m => m != value)).Take(5)];
+            Changed(nameof(ModelName));
+        }
     }
     public string? Effort
     {
@@ -139,7 +148,27 @@ public sealed partial class AppState : Observable
         Chat.Engine = Engine;
         Chat.Model = () => Model;
         Chat.ModelID = () => ModelID;
+        Chat.OnUntitled = NameLater;
+        // A run that ends, however it ends, leaves the research record up to date. No model is used.
+        // When the person stopped it, the record also says which stage it was on.
+        Chat.OnRunEnded = (thread, folder, stopped) =>
+        {
+            var stage = stopped ? Stage(thread).title : null;
+            _ = Ended();
+
+            async Task Ended()
+            {
+                await UpdateRecord(folder, stage);
+                if (!stopped) SuggestWhereMissing(folder);
+            }
+        };
+        Chat.OnGoalEnded = (thread, status) => _ = SearchEnded(thread, status);
         Chat.OnProjectMade = Store.Register;
+        Chat.OnAreaSummarized = (thread, path) =>
+        {
+            // During a timed session each finished area gets its second opinions now, not when the session ends.
+            if (thread == Settings.Shared.String("timedThread") && !File.Exists(Path.Combine(path, "private", "state", "test.json"))) AskSecondOpinions([path]);
+        };
         Chat.Effort = () => Effort is { } chosen && Model?.Efforts.Contains(chosen) == true ? chosen : null;
         Chat.Instructions = Instructions;
         Chat.OnToolFinished = (tool, args) =>
@@ -147,15 +176,25 @@ public sealed partial class AppState : Observable
             Store.ReloadIfChanged();
             if (tool is "view_tile" or "cut_section" or "flag_candidate" or "record_verdict" && args.Str("tile") is { } tile) Store.SelectedTile = tile;
             if (args.Str("candidate") is { } candidate && !candidate.Contains(',') && candidate != "all") Store.SelectedCandidate = candidate;
+            // Follow the agent to web pages it reads. A page the person saved is a file name, so it stays put.
+            if (tool == "read_source" && args.Str("url") is { } url && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                BrowserUrl = url;
         };
-        Engine.OnNotification = Chat.Handle;
-        Engine.OnServerRequest = Chat.HandleRequest;
+        Engine.OnNotification = Notified;
+        Engine.OnServerRequest = (id, method, message) =>
+        {
+            // A second opinion's own short chat asks nothing of the person.
+            if (message.Str("threadId") is { } thread && secondLooks.ContainsKey(thread))
+                Engine.Respond(id, new JsonObject { ["action"] = "accept", ["content"] = new JsonObject() });
+            else Chat.HandleRequest(id, method, message);
+        };
         Store.FetchStatus = async root =>
         {
             if (!Engine.Ready) return null;
             try { return ProjectStore.StatusFrom(await Engine.CallTool("run_status", new JsonObject { ["project"] = root })); }
             catch (EngineError) { return null; }
         };
+        if (watch) _ = WatchRuns();
     }
 
     /// What every chat is told before the person's first message: the search guide, and where it is running.
@@ -196,6 +235,7 @@ public sealed partial class AppState : Observable
             await Engine.Start(codex, Setup.ToolsBinary, Setup.Path, ToolServers, Setup.Claude);
             if (Engine.Ready)
             {
+                ReconcileModels();
                 if ((await Engine.Try("account/rateLimits/read")).Obj("rateLimits") is { } limits) Chat.UsageLeft = ChatModel.Left(limits);
                 // After a restart, come back to the chat that was open.
                 var open = Chat.Threads.Concat(Chat.GeneralThreads).FirstOrDefault(t => t.Id == Chat.Active);
@@ -220,6 +260,7 @@ public sealed partial class AppState : Observable
     {
         var given = Settings.Shared;
         if (given.Bool("hideSidebar")) SidebarVisible = false;
+        if (SettingsSections.All.Where(s => s.Title() == given.String("settingsPart")).Cast<SettingsSection?>().FirstOrDefault() is { } part) SettingsSection = part;
         if (given.String("openProject") is { Length: > 0 } folder)
         {
             Store.Register(folder);
@@ -233,10 +274,13 @@ public sealed partial class AppState : Observable
         {
             case "settings": Show(Route.Settings); break;
             case "toolbox": Show(Route.Toolbox); break;
-            case "new": Route = Route.NewProject; break;
+            case "new": StartProject(); break;
             case "chat": NewChat(); break;
             case "welcome": ShowWelcome = true; break;
         }
+        // A scripted run (Dighouse.exe -startTimedResearch 120) starts a timed session on its own.
+        // The argument lives only for this launch, so nothing is saved.
+        if (given.Launch("startTimedResearch") is { } asked && int.TryParse(asked, out var minutes) && minutes > 0) StartTimedResearch(minutes);
     }
 
     // MARK: moving around
@@ -366,12 +410,6 @@ public sealed partial class AppState : Observable
         ShowWelcome = false;
         Settings.Shared.Set("onboarded", true);
     }
-
-    /// Start one of the workflows by its id. The workflows themselves come with the chat (W3 of the Windows loop).
-    public void RunWorkflow(string id) => GoHome();
-
-    /// The first-project tutorial comes with Home (W3 of the Windows loop). Until then the guide ends on Home.
-    public void StartTutorial() => GoHome();
 
     /// The text size one step larger or smaller, from the keyboard, with a short note saying which.
     public void StepTextSize(int by)
