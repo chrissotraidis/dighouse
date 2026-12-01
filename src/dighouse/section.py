@@ -65,9 +65,10 @@ def _work_out_heights(p: Project, meta: dict) -> dict:
 
 
 def cut(p: Project, terrain_id: str, a: tuple[float, float], b: tuple[float, float],
-        width_m: float = 4.0) -> tuple[Image.Image, dict, list[tuple]]:
+        width_m: float = 4.0, stretch: float = 0) -> tuple[Image.Image, dict, list[tuple]]:
     """Slice along the line a to b (projected metres). Returns the picture, the measurements, and the ground profile as
-    rows of (distance along the line, ground height, ground returns), with no coordinates in them."""
+    rows of (distance along the line, ground height, ground returns), with no coordinates in them. A stretch above 0
+    draws heights that many times taller than lengths; 0 fits the picture to the strip."""
     meta = p.load("terrains", {})[terrain_id]
     heights = heights_from(p, terrain_id)
     (ax, ay), (bx, by) = a, b
@@ -76,7 +77,7 @@ def cut(p: Project, terrain_id: str, a: tuple[float, float], b: tuple[float, flo
         raise ValueError("The section line is shorter than 5 m.")
     ux, uy = (bx - ax) / length, (by - ay) / length
     if not meta.get("points") or not p.path(meta["points"]).exists():
-        return _model_only(p, meta, ax, ay, ux, uy, length, heights)
+        return _model_only(p, meta, ax, ay, ux, uy, length, heights, stretch)
     pts = Points.load(p.path(meta["points"]))
     dx, dy = pts.x - ax, pts.y - ay
     along, across = dx * ux + dy * uy, -dx * uy + dy * ux
@@ -111,7 +112,8 @@ def cut(p: Project, terrain_id: str, a: tuple[float, float], b: tuple[float, flo
         **_heights(profile, 5, heights),
         "points_near": _points_near(p, meta, (ax, ay), (ux, uy), length, steps, profile),
     }
-    img, stats["heights_stretched"] = _draw(s, z, ground, length, heights_line=_heights_line(stats), marks=stats["points_near"])
+    img, stats["heights_stretched"] = _draw(s, z, ground, length, heights_line=_heights_line(stats), marks=stats["points_near"],
+                                            stretch=stretch)
     rows = [(round(float(d), 1), round(float(h), 2), int(n)) for d, h, n in zip(steps, profile, hits)]
     return img, stats, rows
 
@@ -125,9 +127,10 @@ def _heights(profile: np.ndarray, end_cells: int, heights: dict) -> dict:
 
 
 def _heights_line(stats: dict) -> str:
+    # Short enough to sit beside the distance scale under the slice.
     above = f"m above {stats['heights_above']}" if stats["heights_above"] else "m, datum not stated"
-    return (f"ground {stats['ground_at_start_m']:.2f} {above} at the start, {stats['ground_at_end_m']:.2f} at the end, "
-            f"{stats['highest_ground_m']:.2f} at the highest")
+    return (f"start {stats['ground_at_start_m']:.2f} · end {stats['ground_at_end_m']:.2f} · "
+            f"highest {stats['highest_ground_m']:.2f} {above}")
 
 
 def _points_near(p: Project, meta: dict, a: tuple[float, float], u: tuple[float, float], length: float,
@@ -148,7 +151,7 @@ def _points_near(p: Project, meta: dict, a: tuple[float, float], u: tuple[float,
 
 
 def _model_only(p: Project, meta: dict, ax: float, ay: float, ux: float, uy: float, length: float,
-                heights: dict) -> tuple[Image.Image, dict, list[tuple]]:
+                heights: dict, stretch: float = 0) -> tuple[Image.Image, dict, list[tuple]]:
     """A section through a ready-made ground model: the profile, with no points to show the canopy."""
     steps = np.arange(0.25, length, 0.5)
     profile, missing = _sample_model(p, meta, ax + ux * steps, ay + uy * steps)
@@ -164,7 +167,7 @@ def _model_only(p: Project, meta: dict, ax: float, ay: float, ux: float, uy: flo
              "points_near": _points_near(p, meta, (ax, ay), (ux, uy), length, steps, profile)}
     legend = "seafloor, from a sonar survey" if meta.get("seafloor") else "ground model, no raw points"
     img, stats["heights_stretched"] = _draw(steps, profile, np.ones(len(steps), bool), length, legend, _heights_line(stats),
-                                            stats["points_near"])
+                                            stats["points_near"], stretch)
     return img, stats, [(round(float(d), 2), round(float(h), 2), None) for d, h in zip(steps, profile)]
 
 
@@ -178,17 +181,26 @@ def _sample_model(p: Project, meta: dict, xs: np.ndarray, ys: np.ndarray) -> tup
 
 
 def _draw(s: np.ndarray, z: np.ndarray, ground: np.ndarray, length: float, legend: str = "",
-          heights_line: str = "", marks: list[dict] = ()) -> tuple[Image.Image, float | None]:
-    """The slice as a picture, and how many times taller than lengths its heights are drawn (None with no points)."""
+          heights_line: str = "", marks: list[dict] = (), stretch: float = 0) -> tuple[Image.Image, float | None]:
+    """The slice as a picture, and how many times taller than lengths its heights are drawn (None with no points).
+    With a stretch above 0 the picture is centred on the ground and points beyond its top or bottom are left out."""
     img = np.zeros((H, W, 3), np.uint8)
     img[:] = BG_RGB
-    stretch = None
+    drawn = None
     if len(z):
-        z0, z1 = float(z.min()) - 1, float(z.max()) + 1
-        stretch = round(((H - 2 * MARGIN) / (z1 - z0)) / ((W - 2 * MARGIN) / length), 1)
+        if stretch > 0:
+            on_ground = z[ground] if ground.any() else z
+            middle = (float(on_ground.min()) + float(on_ground.max())) / 2
+            span = (H - 2 * MARGIN) * length / ((W - 2 * MARGIN) * stretch)
+            z0, z1 = middle - span / 2, middle + span / 2
+        else:
+            z0, z1 = float(z.min()) - 1, float(z.max()) + 1
+        drawn = round(((H - 2 * MARGIN) / (z1 - z0)) / ((W - 2 * MARGIN) / length), 1)
+        inside = (z >= z0) & (z <= z1)
         px = (MARGIN + s / length * (W - 2 * MARGIN)).astype(int)
         py = (H - MARGIN - (z - z0) / (z1 - z0) * (H - 2 * MARGIN)).astype(int)
         for mask, rgb in ((~ground, VEG_RGB), (ground, GROUND_RGB)):  # ground drawn last, on top
+            mask = mask & inside
             for ox in (0, 1):
                 for oy in (0, 1):
                     img[np.clip(py[mask] + oy, 0, H - 1), np.clip(px[mask] + ox, 0, W - 1)] = rgb
@@ -222,11 +234,11 @@ def _draw(s: np.ndarray, z: np.ndarray, ground: np.ndarray, length: float, legen
         d.text((W - MARGIN, 16), "ground returns", fill=GROUND_RGB, font=small, anchor="ra")
         d.text((W - MARGIN - d.textlength("ground returns", font=small) - 24, 16), "trees and other returns", fill=VEG_RGB, font=small, anchor="ra")
     if heights_line:
-        d.text((W - MARGIN, H - 18), heights_line + (f" · heights drawn ×{stretch:g}" if stretch else ""), fill=faint, font=small, anchor="rm")
+        d.text((W - MARGIN, H - 18), heights_line + (f" · heights drawn ×{drawn:g}" if drawn else ""), fill=faint, font=small, anchor="rm")
     if len(z):
         for m in marks:  # the person's own points: a diamond at its height, its name above
             mx = MARGIN + m["at_m"] / length * (W - 2 * MARGIN)
             my = H - MARGIN - (min(max(m["height_m"], z0), z1) - z0) / (z1 - z0) * (H - 2 * MARGIN)
             d.polygon([(mx, my - 7), (mx + 7, my), (mx, my + 7), (mx - 7, my)], outline=ink, fill=BG_RGB)
             d.text((mx, my - 11), m["name"], fill=ink, font=small, anchor="md")
-    return out, stretch
+    return out, drawn

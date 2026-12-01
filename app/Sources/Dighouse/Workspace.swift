@@ -108,12 +108,17 @@ struct MapView: View {
     @State private var line: (CGPoint, CGPoint)?
     @State private var cut: Cut?
     @State private var cutting = false
+    /// The last slice asked for, to cut again at another stretch; 0 is Auto (STUDY_LOOP, DEMO_LOOP D2 and D3).
+    @State private var lastCut: JSON?
+    @State private var stretch = 0.0
+    @State private var showLargeCut = false
     /// Following a height: the ground below it is shaded on every tile (STUDY_LOOP S3).
     @State private var following = false
     @State private var level: Level?
     @State private var levelDraft = 0.0
     @State private var levelBusy = false
     @State private var levelError: String?
+    @State private var typedHeight = ""
     /// Marking a spot by hand: the mode, the place clicked (a tile and where on it), the note, and what is happening.
     @State private var marking = false
     @State private var markAt: (tile: String, x: Double, y: Double)?
@@ -442,6 +447,7 @@ struct MapView: View {
             .sheet(isPresented: Binding(get: { relief3D != nil }, set: { if !$0 { relief3D = nil } })) {
                 if let relief3D { Relief3D(title: "\(relief3D.id) in 3D", path: relief3D.path) }
             }
+            .sheet(isPresented: $showLargeCut) { largeCut }
             .overlay(alignment: .top) {
                 if drawing && line == nil && !cutting {
                     Text(store.selectedCandidate.map { "Drag a line across the ground. The slice goes on \($0)'s record." }
@@ -510,6 +516,7 @@ struct MapView: View {
                 marking = false
                 line = nil
                 cut = nil
+                lastCut = nil
             } label: { Image(systemName: "line.diagonal") }
                 .buttonStyle(IconButton(size: 28, active: drawing)).help("Draw a line to cut a slice through the ground")
             Button {
@@ -619,6 +626,16 @@ struct MapView: View {
         let candidate = store.selectedCandidate ?? near?.id
         var args: JSON = ["project": root, "tile": spot.tile.id, "x1": x1, "y1": y1, "x2": x2, "y2": y2]
         if let candidate { args["candidate"] = candidate }
+        runCut(args)
+    }
+
+    /// Cut the slice the tools are asked for, at the stretch chosen on the card, and say what it shows.
+    private func runCut(_ asked: JSON) {
+        guard let root = asked["project"] as? String, let tile = asked["tile"] as? String else { return }
+        let candidate = asked["candidate"] as? String
+        var args = asked
+        args["stretch"] = stretch
+        lastCut = asked
         cutting = true
         cut = nil
         Task { @MainActor in
@@ -641,7 +658,8 @@ struct MapView: View {
                         + "\(String(format: "%.2f", top)) at the highest. "
                 }
                 if let stretch = info["heights_stretched"] as? Double {
-                    heights += "Heights are drawn \(stretch.formatted()) times taller than lengths. "
+                    heights += stretch == 1 ? "Heights are drawn to the same scale as lengths. "
+                        : "Heights are drawn \(stretch.formatted()) times taller than lengths. "
                 }
                 let near = (info["points_near"] as? [JSON] ?? []).compactMap { m -> String? in
                     guard let name = m["name"] as? String, let at = m["at_m"] as? Double, let h = m["height_m"] as? Double else { return nil }
@@ -650,7 +668,7 @@ struct MapView: View {
                 }
                 if !near.isEmpty { heights += "Your points by the line: \(near.joined(separator: "; ")). " }
                 let filed = candidate.map { "Filed on \($0)'s record." } ?? "Not filed on a record; select a find first to file it."
-                let image = candidate.map { "\(root)/candidates/img/\($0)-section.png" } ?? "\(root)/data/tiles/\(spot.tile.id)-section.png"
+                let image = candidate.map { "\(root)/candidates/img/\($0)-section.png" } ?? "\(root)/data/tiles/\(tile)-section.png"
                 cut = Cut(image: image, text: (words.isEmpty ? "" : words.joined(separator: ", ").prefix(1).uppercased() + words.joined(separator: ", ").dropFirst() + ". ") + heights + filed)
                 store.reloadIfChanged()
             } catch {
@@ -714,6 +732,18 @@ struct MapView: View {
                     Text(String(format: "%.2f m", levelDraft)).font(.system(size: 12.5 * Theme.scale, weight: .medium).monospacedDigit())
                     Button { levelDraft = min(level.high, levelDraft + 0.1); followHeight(levelDraft) } label: { Image(systemName: "plus").accessibilityLabel("10 cm higher") }
                         .buttonStyle(IconButton(size: 22)).disabled(levelBusy)
+                    Spacer(minLength: 8)
+                    // A height typed exactly, such as a shoreline read from a survey.
+                    TextField("Type a height", text: $typedHeight)
+                        .textFieldStyle(.plain).font(.system(size: 12.5 * Theme.scale).monospacedDigit())
+                        .padding(.horizontal, 8).frame(width: 110, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.side))
+                        .onSubmit {
+                            guard let typed = Double(typedHeight.replacingOccurrences(of: ",", with: ".")) else { return }
+                            levelDraft = typed
+                            followHeight(typed)
+                        }
+                        .accessibilityLabel("Type a height in metres")
                 }
             } else {
                 Text(levelError.map { "Could not shade the ground: \($0)" } ?? "Shading the ground…")
@@ -727,17 +757,47 @@ struct MapView: View {
         .padding(12)
     }
 
+    /// The slice across most of the window, with what it says under it.
+    @ViewBuilder private var largeCut: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Slice").font(.system(size: 15 * Theme.scale, weight: .semibold))
+                Spacer()
+                Button("Done") { showLargeCut = false }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction)
+            }
+            if let cut, let img = Images.load(cut.image) {
+                Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 8))
+                Text(cut.text).font(.system(size: 13.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(20).frame(minWidth: 900, idealWidth: 1300, minHeight: 420)
+    }
+
     @ViewBuilder private var cutCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(cutting ? "Cutting the slice…" : "Slice").font(.system(size: 13.5 * Theme.scale, weight: .semibold))
                 if cutting { DigIndicator() }
                 Spacer()
-                Button { cut = nil; line = nil } label: { Image(systemName: "xmark").accessibilityLabel("Close") }.buttonStyle(IconButton(size: 22))
+                Button { cut = nil; line = nil; lastCut = nil } label: { Image(systemName: "xmark").accessibilityLabel("Close") }.buttonStyle(IconButton(size: 22))
             }
             if let cut {
                 if !cut.image.isEmpty, let img = Images.load(cut.image) {
-                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
+                    // Pressed, the slice opens across the window, so it reads on a shared screen.
+                    Button { showLargeCut = true } label: {
+                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain).help("Open the slice large").accessibilityLabel("Open the slice large")
+                }
+                if lastCut != nil {
+                    // Auto fits the strip; a fixed stretch draws every slice alike, so they can be set side by side.
+                    Picker("Heights", selection: $stretch) {
+                        Text("Auto").tag(0.0)
+                        ForEach([1.0, 2.0, 5.0, 10.0], id: \.self) { Text("×\(Int($0))").tag($0) }
+                    }
+                    .pickerStyle(.segmented).font(.system(size: 12 * Theme.scale))
+                    .onChange(of: stretch) { _, _ in if let lastCut { runCut(lastCut) } }
+                    .disabled(cutting)
                 }
                 Text(cut.text).font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 if !cut.image.isEmpty {

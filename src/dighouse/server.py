@@ -980,7 +980,7 @@ def flag_candidate(project: str, tile: str, x: float, y: float, name: str, note:
 
 @tool
 def cut_section(project: str, tile: str, x1: float, y1: float, x2: float, y2: float, candidate: str = "",
-                width_m: float = 4.0) -> list:
+                width_m: float = 4.0, stretch: float = 0) -> list:
     """Cut a vertical slice through the raw points along a line on a tile.
 
     The line runs from x1,y1 to x2,y2, as fractions of the tile image. Tan dots are ground
@@ -988,19 +988,21 @@ def cut_section(project: str, tile: str, x1: float, y1: float, x2: float, y2: fl
     feature_height_m is the highest the ground rises above a straight line joining the two ends,
     so start and end the line on the surrounding ground. The feature counts as being in the
     ground when the ground returns around its peak are dense.
+    stretch draws heights that many times taller than lengths (0 fits the picture to the strip).
     """
     p = Project(project).check()
     ax, ay, _ = tiles.tile_xy(p, tile, x1, y1)
     bx, by, _ = tiles.tile_xy(p, tile, x2, y2)
     terrain = p.load("tiles", {})[tile]["terrain"]
-    stats, f = _file_section(p, terrain, tile, (ax, ay), (bx, by), width_m, candidate)
+    stats, f = _file_section(p, terrain, tile, (ax, ay), (bx, by), width_m, candidate, stretch=stretch)
     return _reply(stats, f)
 
 
-def _file_section(p: Project, terrain: str, tile: str, a, b, width_m: float, candidate: str = "", key: str = "section") -> tuple[dict, object]:
+def _file_section(p: Project, terrain: str, tile: str, a, b, width_m: float, candidate: str = "", key: str = "section",
+                  stretch: float = 0) -> tuple[dict, object]:
     """Cut a slice between two points in the terrain's coordinates, judge whether the feature is in the ground, and file
     it on the candidate's record (or beside the tile when there is no candidate)."""
-    img, stats, rows = section.cut(p, terrain, a, b, width_m)
+    img, stats, rows = section.cut(p, terrain, a, b, width_m, stretch)
     if stats.get("from_ground_model_only") and p.load("terrains", {}).get(terrain, {}).get("seafloor"):
         stats["in_ground"] = None
         stats["seafloor"] = True

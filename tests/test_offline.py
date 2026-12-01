@@ -107,6 +107,9 @@ def test_full_chain(tmp_path, survey, monkeypatch):
     table = p.path(stats["table"]).read_text().splitlines()
     assert table[0] == "distance_m,ground_height_m_above_NAVD88,ground_returns" and len(table) > 50
     assert p.load("terrains")[next(iter(p.load("terrains")))]["heights"]["datum"] == "NAVD88"
+    # a fixed stretch changes the picture, never the measurements
+    fixed = json.loads(server.cut_section(root, tile, fx - 0.3, fy, fx + 0.3, fy, stretch=5)[0])
+    assert fixed["heights_stretched"] == 5 and fixed["feature_height_m"] == stats["feature_height_m"]
     assert server.set_status(root, "C-001", "ground_confirmed")["status"] == "ground_confirmed"
 
     with pytest.raises(ValueError, match="different model"):
