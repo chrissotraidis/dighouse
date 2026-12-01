@@ -55,6 +55,8 @@ uv run pytest -m live                  # against the real data services
 uv run python scripts/smoke_test.py    # one tile end to end, about a minute
 cd app && swift build && swift test    # the app
 app/scripts/bundle.sh                  # a release build in app/build/Dighouse.app
+dotnet test windows/Dighouse.Tests     # the Windows app's logic (on Windows, after uv sync)
+uv run python scripts/port_swift_data.py   # after changing a list in ToolGuide.swift: writes its C# copy
 ~~~
 
 Tests that send a message to a model use a low-cost model (primary / 6.1 Terra), never the largest.

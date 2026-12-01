@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Dighouse.Core/Dighouse.Core.csproj" />
+  <Project Path="Dighouse.Tests/Dighouse.Tests.csproj" />
+</Solution>
