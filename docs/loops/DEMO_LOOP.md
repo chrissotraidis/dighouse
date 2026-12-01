@@ -42,3 +42,9 @@ The app runs only on the external screen while this loop runs, as in STUDY_LOOP.
 - **D4.** Follow a height takes a typed height: 1205 shaded the ground below 1205.00 m above NAVD88, 53% of it, and the shaded edge ran along the shoreline strands.
 - **D5, Lake Lahontan.** A project at the Grimes Point slope near Fallon, Nevada (a public archaeological area), made with the tools directly and no model: USGS NV_WestCentralEarthMRI_2_2020, flown 2020, 2.7 ground returns per m², 25 tiles, fetched in 9 s. USGS's 1 m model agrees within 0.08 m, so heights are named as NAVD88. Hillshade shows parallel curved strands south of the highway and around the hill. A 305 m slice across them climbs from 1199.95 to 1217.88 m in steps. Whether each step is a shoreline is for an archaeologist or geomorphologist to say. Added to the app with Open Project Folder.
 - **The picture's heights line** was shortened ("start … · end … · highest … m above NAVD88") so it no longer runs into the distance scale.
+### D6, 2026-12-01: in part
+
+- **The newest build is the one for the call**, `app/build/Dighouse.app`. The 0.2.1 copy is no fallback any more: with OpenCodex's change to `~/.codex/config.toml` its engine stops. The fallback is the pictures in the call folder.
+- **Each step of the run of show was checked** in this build or the one before it, on the external screen: Poverty Point slices with heights, Lake Lahontan slice at Auto and ×1, the large view, Follow a height typed at 1205, coverage from coordinates in New project.
+- **The timed pass from start to end was not finished.** Halfway through, the external screen moved to another desktop that Chris was using, and the window could be read but not clicked. It waits for a moment when that desktop is free.
+- **The run of show** is a Notion page, "Dighouse call with Linda Scott Cummings — run of show (Dec 2)".
