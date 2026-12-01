@@ -33,6 +33,7 @@ The Mac column says what 0.2.1 has. Each row is checked again on the shared app 
 | Slices give heights above a named datum, how much they are stretched, and a table to save (STUDY_LOOP S1) | Works (2026-12-01, not released) | Not built | |
 | Your own points from a CSV, on the map and on slices (STUDY_LOOP S2) | Works (2026-12-01, not released) | Not built | |
 | Follow a height: the ground below it shaded on the map (STUDY_LOOP S3) | Works (2026-12-01, not released) | Not built | |
+| New project takes typed coordinates and lists the open lidar there, saving nothing (STUDY_LOOP S5) | Works (2026-12-01, not released) | Not built | |
 | The literature search and the Sources tab | In 0.2.1 | Not built | |
 | Decide: close views, ranks, For and Against, keys, Agree in bulk, Done with Undo | In 0.2.1 | Not built | |
 | Compare two flights | In 0.2.1 | Not built | |

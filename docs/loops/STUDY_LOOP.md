@@ -121,3 +121,12 @@ Built as a new tool, `follow_height` (`server.py`, drawing in `tiles.shade_below
 - **The range.** The slider runs from the 1st to the 99th percentile of the ground's heights (26.3 to 40.0 m here), so a stray point does not stretch it.
 - **Checks.** `uv run pytest -q`: 69 passed, with a new test that the median shades half the ground, every tile gets its picture, and a height above the ground shades all of it.
 - **Not done yet.** A height typed in exactly. The shading is drawn from the ground model, so it does not show water that is really there.
+
+### S5, 2026-12-01: passed in part
+
+New project already listed the open lidar for any spot on its map and saved nothing until **Create project**. Its place field now takes coordinates as well as names ("Find a place, or paste lat, lon"), so a pin someone sends can be checked in seconds (`NewProjectView.swift`).
+
+- **Covered.** A public point in Las Cruces, New Mexico, pasted as coordinates: the map moved there, named it "Las Cruces area", and listed NM_SouthCentral_B6_2018 (USGS 3DEP) and the USGS 1 m ground model.
+- **Not covered.** A point in the Atlantic: "No open data Dighouse reads covers this spot."
+- **Nothing saved.** Cancel left no project.
+- **Not done.** A pin on the edge of a survey was not tried. Opening your own file from Home was not built: it still needs a project first, in the Data tab.

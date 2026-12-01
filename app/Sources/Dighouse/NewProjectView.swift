@@ -502,7 +502,7 @@ struct NewProjectView: View {
 
             labeled("Area") {
                 HStack(spacing: 8) {
-                    TextField("Find a place by name", text: $query).field().onSubmit(search)
+                    TextField("Find a place, or paste lat, lon", text: $query).field().onSubmit(search)
                     Button("Find", action: search).buttonStyle(SecondaryButton())
                         .disabled(searching || query.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -667,6 +667,18 @@ struct NewProjectView: View {
     private func search(pickFirst: Bool) {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty, !searching else { return }
+        // Coordinates go straight to the map: the open lidar there is listed, and nothing is saved until Create.
+        let numbers = text.split(whereSeparator: { $0 == "," || $0 == " " }).compactMap { Double($0) }
+        if numbers.count == 2, abs(numbers[0]) <= 90, abs(numbers[1]) <= 180 {
+            let (lat, lon) = (numbers[0], numbers[1])
+            camera = Self.region(lat: lat, lon: lon, span: 0.05)
+            span = 0.05
+            setCentre(lat: lat, lon: lon)
+            picked = nil
+            places = []
+            searchProblem = nil
+            return
+        }
         searching = true
         searchProblem = nil
         Task { @MainActor in
