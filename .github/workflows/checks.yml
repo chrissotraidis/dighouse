@@ -50,6 +50,24 @@ jobs:
       # pyproject allows Python 3.11, and the app's tools run on whatever Python a computer has, so the code must parse there.
       - run: uv run --python 3.11 --no-project python -m compileall -q src scripts
 
+  tools-arm:
+    # A Windows PC on ARM. lazrs, which reads LAZ points, has no ARM build, so the tools run on an x64 Python under
+    # Windows' emulation, as the app itself does (WINDOWS_LOOP.md, Log, After W7).
+    name: Offline tests (windows-11-arm, x64 Python)
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: cpython-3.12-windows-x86_64-none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv python install
+      - run: uv sync --locked
+      - run: uv run python -c "import platform, lazrs, dighouse.server; print(platform.machine(), platform.python_version())"
+      - run: uv run pytest -q
+
   mac-app:
     # The Windows app is built on a PC, where Swift cannot be built. This job is the guard for any change to app/
     # or to a fixture both apps read (docs/loops/WINDOWS_LOOP.md).

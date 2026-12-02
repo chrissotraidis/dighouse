@@ -71,6 +71,7 @@ Most archaeologists work on Windows, and Dighouse runs only on Apple silicon Mac
   - `uv run pytest -q`: 82 offline tests. One needs hard links and fails only on D:.
   - `uv run python scripts/port_swift_data.py --check` and `uv run python scripts/words_parity.py --check`, both also run by `tests/test_windows_parity.py`.
   - `windows\scripts\start.ps1 -Fake` starts the app with the stand-in engine; `press.ps1`, `keys.ps1`, `drag.ps1` and `screenshot.ps1` drive it.
+- **ARM.** The tools run on Windows on ARM on an x64 Python, which the app asks uv for there; a CI job runs the offline tests on GitHub's Windows ARM runner. The app on an ARM PC has not been tried.
 - **Package.** `windows\scripts\package.ps1` writes `DighouseApp-win-Setup.exe` and `SHA256SUMS` (to `D:\DighouseDev\release` on Chris's PC). It installs for one person in `%LOCALAPPDATA%\DighouseApp`; uninstalling leaves `%LOCALAPPDATA%\Dighouse` and the projects. It is unsigned. CI keeps the same files as an artifact for a week. Never publish from there.
 - **Left.** Signing in from a fresh install, which needs Chris. A find under two dated flights. Publish privately, never pressed. Dighouse's own hold on sleep. One crash inside WinUI that did not come back. The interface tests that sometimes miss a key on a busy PC. "After W7" in the loop page lists the order of what comes next.
 
