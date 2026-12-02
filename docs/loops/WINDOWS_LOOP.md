@@ -418,6 +418,10 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-03, 01:30 JST (2026-12-02, 16:30 UTC). After W7, pass 9: Clear and the free keys, seen.** Branch `codex/windows-after-w7-9`. No code changed.
+  - **Clear.** In a scratch home with 6 MB of made-up downloads, Space used listed each part; Clear on Lidar files as downloaded, then on Raw points no project holds, emptied only those, kept their folders and said "Freed 2.1 MB".
+  - **A key.** A made-up OpenAlex key was pasted and saved: OpenAlex refused it, the row said so, the box stayed open, and no key file was written.
+  - **Not seen:** a real key accepted, which needs Chris's own.
 - **2026-12-03, 00:20 JST (2026-12-02, 15:20 UTC). After W7, pass 8: "Second opinions are in", seen.** Branch `codex/windows-after-w7-8`.
   - **Seen.** In a copy of the Chillicothe project with its ground (`D:\DighouseDev\projects\chillicothe-opinions`), Decide's "Ask for second opinions · 9 to ask" was pressed with the stand-in engine as the second model, and the window was minimised. When the last answer came back, `perf.log` noted "notice: Second opinions are in", and Windows' own record of notifications holds it with its words.
   - **perf.log notes each notice**, and why one was not shown (Dighouse in front, or a copy Windows does not let notify). A copy that cannot register for notifications now still notes them.
