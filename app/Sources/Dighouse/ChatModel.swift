@@ -232,8 +232,10 @@ final class ChatModel: ObservableObject {
     /// The chats stored for a folder, or nil when there is no folder or the engine did not answer.
     private func list(_ cwd: String?) async -> [ChatThread]? {
         guard let cwd, let listed = try? await engine?.request("thread/list", ["cwd": cwd, "limit": 40]) else { return nil }
+        // A chat taken back to an earlier message can be listed twice; it is one chat.
+        var seen = Set<String>()
         return (listed["data"] as? [JSON] ?? []).compactMap { t in
-            guard let id = t["id"] as? String else { return nil }
+            guard let id = t["id"] as? String, seen.insert(id).inserted else { return nil }
             let name = (t["name"] as? String) ?? ""
             let title = name.isEmpty ? (t["preview"] as? String) ?? "" : name
             let thread = ChatThread(id: id, title: title.isEmpty ? "New chat" : String(title.prefix(80)), named: !name.isEmpty)
@@ -467,7 +469,14 @@ final class ChatModel: ObservableObject {
             let before = try await readTurns(active, engine)
             let mine = before.lastIndex { turn in (turn["items"] as? [JSON] ?? []).contains { $0["type"] as? String == "userMessage" } }
             let count = mine.map { before.count - $0 } ?? 1
-            _ = try await engine.request("thread/rollback", ["threadId": active, "numTurns": max(1, count)])
+            // Engines from late 2026 take the turn to go back to (thread/revert); older ones a count of turns.
+            let turnID = before.isEmpty ? nil : before[mine ?? before.count - 1]["id"] as? String
+            do {
+                guard let turnID else { throw EngineError(message: "no turn to go back to") }
+                _ = try await engine.request("thread/revert", ["threadId": active, "beforeTurnId": turnID])
+            } catch {
+                _ = try await engine.request("thread/rollback", ["threadId": active, "numTurns": max(1, count)])
+            }
             let turns = try await readTurns(active, engine)
             items = Self.items(of: turns) { self.item(from: $0, finished: true) }
             return last

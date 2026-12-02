@@ -8,9 +8,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import system
 from . import terrain as T
 from .project import Project
-from .sources import to_lonlat
+from .sources import project_bbox, to_lonlat
 
 VERDICTS = ("nothing", "natural", "modern", "possible", "built")
 MIN_PIXELS = 1000
@@ -128,9 +129,9 @@ def find_views(p: Project, cid: str, metres: float = 60.0, size: int = 480, styl
             ImageDraw.Draw(img).ellipse([size / 2 - ring, size / 2 - ring, size / 2 + ring, size / 2 + ring],
                                         outline=(80, 160, 255), width=3)
             img.save(files[s])
-    out = {"metres": metres, "views": {s: str(f.relative_to(p.root)) for s, f in files.items()}}
+    out = {"metres": metres, "views": {s: p.rel(f) for s, f in files.items()}}
     if not suffix:
-        out["surface"] = str(find_surface(p, cid).relative_to(p.root))
+        out["surface"] = p.rel(find_surface(p, cid))
     return out
 
 
@@ -161,7 +162,7 @@ def find_surface(p: Project, cid: str, metres: float = 120.0, cells: int = 120) 
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"width_m": round(across[0], 1), "height_m": round(across[1], 1), "cells": [int(z.shape[1]), int(z.shape[0])],
                              "find": [round((cx - c0) / max(c1 - c0, 1), 3), round((cy - r0) / max(r1 - r0, 1), 3)],
-                             "z": [round(float(v), 2) for v in z.ravel()]}))
+                             "z": [round(float(v), 2) for v in z.ravel()]}), encoding="utf-8", newline="\n")
     return f
 
 
@@ -178,6 +179,57 @@ def tile_lonlat(p: Project, tile_id: str, fx: float, fy: float) -> tuple[float, 
     x, y, epsg = tile_xy(p, tile_id, fx, fy)
     lon, lat = to_lonlat(epsg, x, y)
     return float(lon), float(lat)
+
+
+def place(p: Project, lon: float, lat: float) -> tuple[str, float, float] | None:
+    """The tile a lon/lat point falls on, and the point as fractions of it, or None when it is off the project's ground."""
+    terrains = p.load("terrains", {}) or {}
+    for tile_id, tile in (p.load("tiles", {}) or {}).items():
+        meta = terrains.get(tile["terrain"])
+        if not meta:
+            continue
+        x, y = project_bbox([lon, lat, lon, lat], meta["epsg"])[:2]
+        x0, _, _, y1 = meta["box"]
+        col, row = (x - x0) / meta["res"], (y1 - y) / meta["res"]
+        r, c, h, w = tile["window"]
+        if r <= row < r + h and c <= col < c + w:
+            return tile_id, (col - c) / w, (row - r) / h
+    return None
+
+
+SHADE_RGBA, SHORE_RGBA = (70, 150, 255, 110), (140, 200, 255, 235)
+
+
+def shade_below(p: Project, height_m: float | None = None) -> dict:
+    """Shade the ground below a height on every tile, to follow an old lake level or a flood line. Each tile gets a
+    see-through picture beside its others ({tile}-below.png): blue below the height, a brighter edge where the ground
+    crosses it, clear above. Returns the height, the range of the ground's heights (1st to 99th percentile) to choose
+    from, and the share of the ground below. With no height, the ground's median is used, so half of it is shaded."""
+    terrains = p.load("terrains", {}) or {}
+    grids = {}
+    for tid, meta in terrains.items():
+        dtm, _, outside = T.load_terrain(p.path(meta["file"]))
+        grids[tid] = (dtm, np.isfinite(dtm) & ~outside)
+    if not grids:
+        raise ValueError("The project has no ground yet.")
+    ground = np.concatenate([dtm[ok] for dtm, ok in grids.values()])
+    low, high = (float(v) for v in np.percentile(ground, [1, 99]))
+    if height_m is None:
+        height_m = float(np.median(ground))
+    for tile_id, tile in (p.load("tiles", {}) or {}).items():
+        dtm, ok = grids[tile["terrain"]]
+        r, c, h, w = tile["window"]
+        below = ok[r:r + h, c:c + w] & (dtm[r:r + h, c:c + w] < height_m)
+        # The shore: cells below the height with a neighbour above it
+        inner = below.copy()
+        inner[1:, :] &= below[:-1, :]; inner[:-1, :] &= below[1:, :]
+        inner[:, 1:] &= below[:, :-1]; inner[:, :-1] &= below[:, 1:]
+        rgba = np.zeros((h, w, 4), np.uint8)
+        rgba[below] = SHADE_RGBA
+        rgba[below & ~inner] = SHORE_RGBA
+        Image.fromarray(rgba, "RGBA").save(p.path("data", "tiles", f"{tile_id}-below.png"))
+    return {"height_m": round(height_m, 2), "low_m": round(low, 2), "high_m": round(high, 2),
+            "share_below": round(float((ground < height_m).mean()), 3)}
 
 
 def next_unscreened(p: Project, n: int = 8) -> list[str]:
@@ -223,12 +275,7 @@ def mound_spots(p: Project, tile_id: str, min_height_m: float = 0.3) -> tuple[li
         if 0 <= y < h and 0 <= x < w:
             spots.append({"n": len(spots) + 1, "x": round((x + 0.5) / w, 3), "y": round((y + 0.5) / h, 3),
                           "diameter_m": b["diameter_m"], "height_m": b["height_m"], "roundness": b["roundness"]})
-    from PIL import ImageFont
-    try:
-        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 26)
-        small = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 20)
-    except OSError:
-        font = small = ImageFont.load_default()
+    font, small = system.font(26, system.HELVETICA), system.font(20, system.HELVETICA)
     img = tile_image(p, tile_id, "sky_view").convert("RGB")
     d = ImageDraw.Draw(img)
     for s in spots:

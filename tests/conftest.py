@@ -1,9 +1,30 @@
 """A synthetic survey: forest over rolling ground, with a plaza, a 10 m mound and a blind strip."""
 
+import os
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from dighouse import sources
+from dighouse import national, sources, system
+
+TEMP_DIRS = system.temp_dirs
+
+
+@pytest.fixture(autouse=True)
+def folders_of_the_tests_are_not_temp(monkeypatch):
+    """Dighouse keeps projects out of the system's temp folders, and on Windows pytest's own folders are inside one.
+    So there the tests count only the Windows folder's Temp as temporary; one test puts the real rule back."""
+    if system.WINDOWS:
+        monkeypatch.setattr(system, "temp_dirs", lambda: [(Path(os.environ["SystemRoot"]) / "Temp").resolve()])
+
+
+@pytest.fixture(autouse=True)
+def downloads_stay_out_of_the_persons_cache(monkeypatch, tmp_path_factory):
+    """Downloads and the lists of blind tests go to a cache of the test run's own, never the person's (on 2 December 2026
+    the tests left a catalog in a Windows user's own folder). A test that needs an empty cache sets its own."""
+    if not os.environ.get("DIGHOUSE_CACHE"):
+        monkeypatch.setenv("DIGHOUSE_CACHE", str(tmp_path_factory.getbasetemp() / "cache"))
 
 BBOX = [-89.5020, 18.4990, -89.4990, 18.5020]  # about 320 m square
 MOUND_HEIGHT = 10.0
@@ -35,6 +56,9 @@ def survey(monkeypatch):
         np.concatenate([ground_height(gx, gy, cx, cy) + rng.normal(0, 0.05, len(gx)), vz]).astype(np.float32),
         np.concatenate([np.full(len(gx), 2), np.full(len(vx), 5)]).astype(np.uint8), epsg)
     monkeypatch.setattr(sources, "fetch_points", lambda dataset, bbox, spacing=0.35: (pts, {"files": ["synthetic"]}))
+    # USGS's spot height, standing in for the national ground model the heights are checked against
+    monkeypatch.setattr(national, "usgs_spot_height", lambda lon, lat: float(ground_height(
+        *sources.project_bbox([lon, lat, lon, lat], epsg)[:2], cx, cy)))
     mound_lon, mound_lat = sources.to_lonlat(epsg, cx + 50, cy)
     return {"bbox": BBOX, "mound_xy": (cx + 50, cy), "mound_lonlat": (float(mound_lon), float(mound_lat)),
             "height_at": lambda x, y: float(ground_height(np.float64(x), np.float64(y), cx, cy))}

@@ -62,7 +62,7 @@ def _catalog() -> list[dict]:
             "detail": "true", "outputFormat": "json", "include_federated": "false"})
         r.raise_for_status()
         cache.write_bytes(r.content)
-    return [item["Dataset"] for item in json.loads(cache.read_text())["Datasets"]]
+    return [item["Dataset"] for item in json.loads(cache.read_text(encoding="utf-8"))["Datasets"]]
 
 
 def _bounds(geojson) -> list[float] | None:
@@ -220,7 +220,7 @@ def _osm_sites(bbox: list[float]) -> list[dict]:
     folder.mkdir(parents=True, exist_ok=True)
     cache = folder / ("_".join(f"{v:.4f}" for v in bbox) + ".json")
     if cache.exists() and time.time() - cache.stat().st_mtime < 7 * 86400:
-        return json.loads(cache.read_text())
+        return json.loads(cache.read_text(encoding="utf-8"))
     failures = []
     for reader in (_osm_qlever, _osm_overpass):
         try:
@@ -228,10 +228,10 @@ def _osm_sites(bbox: list[float]) -> list[dict]:
         except Exception as exc:  # each service is tried in turn
             failures.append(f"{reader.__name__[5:]}: {str(exc)[:80]}")
             continue
-        cache.write_text(json.dumps(found))
+        cache.write_text(json.dumps(found), encoding="utf-8", newline="\n")
         return found
     if cache.exists():
-        return json.loads(cache.read_text())
+        return json.loads(cache.read_text(encoding="utf-8"))
     raise RuntimeError("the open map services did not answer (" + "; ".join(failures) + ")")
 
 

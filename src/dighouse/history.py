@@ -12,9 +12,11 @@ from pathlib import Path
 
 import httpx
 
+from . import system
+
 TNM = "https://tnmaccess.nationalmap.gov/api/v1/products"
 MRDS = "https://mrdata.usgs.gov/services/wfs/mrds"
-CACHE = Path.home() / "Library" / "Application Support" / "Dighouse" / "maps"
+CACHE = system.support_dir() / "maps"
 _client = httpx.Client(timeout=120, follow_redirects=True, headers={"User-Agent": "dighouse (https://github.com/chrissotraidis/dighouse)"})
 
 

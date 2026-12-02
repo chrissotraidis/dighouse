@@ -108,6 +108,17 @@ struct MapView: View {
     @State private var line: (CGPoint, CGPoint)?
     @State private var cut: Cut?
     @State private var cutting = false
+    /// The last slice asked for, to cut again at another stretch; 0 is Auto (STUDY_LOOP, DEMO_LOOP D2 and D3).
+    @State private var lastCut: JSON?
+    @State private var stretch = 0.0
+    @State private var showLargeCut = false
+    /// Following a height: the ground below it is shaded on every tile (STUDY_LOOP S3).
+    @State private var following = false
+    @State private var level: Level?
+    @State private var levelDraft = 0.0
+    @State private var levelBusy = false
+    @State private var levelError: String?
+    @State private var typedHeight = ""
     /// Marking a spot by hand: the mode, the place clicked (a tile and where on it), the note, and what is happening.
     @State private var marking = false
     @State private var markAt: (tile: String, x: Double, y: Double)?
@@ -257,7 +268,8 @@ struct MapView: View {
                     ZStack(alignment: .topLeading) {
                         ForEach(spots, id: \.tile.id) { spot in
                             TileView(tile: spot.tile, base: "\(store.current?.path ?? "")/data/tiles/\(spot.tile.id)-",
-                                     selected: store.selectedTile == spot.tile.id, style: style, outlined: showTiles)
+                                     selected: store.selectedTile == spot.tile.id, style: style, outlined: showTiles,
+                                     shade: following ? level?.stamp : nil)
                                 .frame(width: spot.w * scale, height: spot.h * scale)
                                 .offset(x: spot.x * scale, y: spot.y * scale)
                                 .onTapGesture {
@@ -317,6 +329,23 @@ struct MapView: View {
                                         .help("Click to see it, double-click to open its record")
                                 }
                             }
+                        }
+                        // The person's own points, a diamond and a name each, on the tiles shown.
+                        let ownPoints: [(point: OwnPoint, at: CGPoint)] = store.points.compactMap { pt in
+                            spots.first { $0.tile.id == pt.tile }.map { (pt, CGPoint(x: ($0.x + pt.x * $0.w) * scale, y: ($0.y + pt.y * $0.h) * scale)) }
+                        }
+                        ForEach(ownPoints, id: \.point.id) { item in
+                            HStack(spacing: 4) {
+                                Image(systemName: "diamond.fill").font(.system(size: 11)).foregroundStyle(Theme.text)
+                                    .shadow(color: .black.opacity(0.6), radius: 1.5)
+                                Text(item.point.name).font(.system(size: 11 * Theme.scale, weight: .medium)).foregroundStyle(Theme.text)
+                                    .padding(.horizontal, 4).padding(.vertical, 1)
+                                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.bg.opacity(0.85)))
+                            }
+                            .fixedSize()
+                            .offset(x: item.at.x - 6, y: item.at.y - 8)
+                            .allowsHitTesting(false)
+                            .accessibilityElement().accessibilityLabel("Your point \(item.point.name)")
                         }
                         if let line {
                             Path { p in p.move(to: line.0); p.addLine(to: line.1) }
@@ -408,7 +437,8 @@ struct MapView: View {
                 .padding(12)
             }
             .overlay(alignment: .bottomLeading) {
-                markAt != nil || !markTiles.isEmpty ? AnyView(markPanel) : cut == nil && !cutting ? AnyView(selection) : AnyView(cutCard)
+                markAt != nil || !markTiles.isEmpty ? AnyView(markPanel) : cut != nil || cutting ? AnyView(cutCard)
+                    : following ? AnyView(levelCard) : AnyView(selection)
             }
             .overlay(alignment: .bottomTrailing) {
                 if store.watching, !store.tiles.isEmpty { LiveSearch().padding(12).transition(.move(edge: .trailing).combined(with: .opacity)) }
@@ -417,6 +447,7 @@ struct MapView: View {
             .sheet(isPresented: Binding(get: { relief3D != nil }, set: { if !$0 { relief3D = nil } })) {
                 if let relief3D { Relief3D(title: "\(relief3D.id) in 3D", path: relief3D.path) }
             }
+            .sheet(isPresented: $showLargeCut) { largeCut }
             .overlay(alignment: .top) {
                 if drawing && line == nil && !cutting {
                     Text(store.selectedCandidate.map { "Drag a line across the ground. The slice goes on \($0)'s record." }
@@ -485,8 +516,15 @@ struct MapView: View {
                 marking = false
                 line = nil
                 cut = nil
+                lastCut = nil
             } label: { Image(systemName: "line.diagonal") }
                 .buttonStyle(IconButton(size: 28, active: drawing)).help("Draw a line to cut a slice through the ground")
+            Button {
+                following.toggle()
+                if following { followHeight(nil) } else { level = nil }
+            } label: { Image(systemName: "water.waves") }
+                .buttonStyle(IconButton(size: 28, active: following))
+                .help("Follow a height: shade the ground below it, as an old lake level or a flood would reach")
             Button {
                 marking.toggle()
                 drawing = false
@@ -588,6 +626,16 @@ struct MapView: View {
         let candidate = store.selectedCandidate ?? near?.id
         var args: JSON = ["project": root, "tile": spot.tile.id, "x1": x1, "y1": y1, "x2": x2, "y2": y2]
         if let candidate { args["candidate"] = candidate }
+        runCut(args)
+    }
+
+    /// Cut the slice the tools are asked for, at the stretch chosen on the card, and say what it shows.
+    private func runCut(_ asked: JSON) {
+        guard let root = asked["project"] as? String, let tile = asked["tile"] as? String else { return }
+        let candidate = asked["candidate"] as? String
+        var args = asked
+        args["stretch"] = stretch
+        lastCut = asked
         cutting = true
         cut = nil
         Task { @MainActor in
@@ -602,14 +650,127 @@ struct MapView: View {
                 if let length { words.append("\(Int(length.rounded())) m long") }
                 if let height { words.append("rises \(String(format: "%.2f", height)) m above the line between its ends") }
                 if let inGround = info["in_ground"] as? Bool { words.append(inGround ? "in the ground returns" : "not dense in the ground returns") }
+                var heights = ""
+                if let start = info["ground_at_start_m"] as? Double, let end = info["ground_at_end_m"] as? Double,
+                   let top = info["highest_ground_m"] as? Double {
+                    let above = (info["heights_above"] as? String).map { "m above \($0)" } ?? "m, measured from a datum the data does not state"
+                    heights = "Ground \(String(format: "%.2f", start)) \(above) at the start, \(String(format: "%.2f", end)) at the end, "
+                        + "\(String(format: "%.2f", top)) at the highest. "
+                }
+                if let stretch = info["heights_stretched"] as? Double {
+                    heights += stretch == 1 ? "Heights are drawn to the same scale as lengths. "
+                        : "Heights are drawn \(stretch.formatted()) times taller than lengths. "
+                }
+                let near = (info["points_near"] as? [JSON] ?? []).compactMap { m -> String? in
+                    guard let name = m["name"] as? String, let at = m["at_m"] as? Double, let h = m["height_m"] as? Double else { return nil }
+                    let from = (m["height_from"] as? String) == "your elevation" ? "your elevation" : "the ground there"
+                    return "\(name) at \(Int(at.rounded())) m, \(String(format: "%.2f", h)) m from \(from)"
+                }
+                if !near.isEmpty { heights += "Your points by the line: \(near.joined(separator: "; ")). " }
                 let filed = candidate.map { "Filed on \($0)'s record." } ?? "Not filed on a record; select a find first to file it."
-                let image = candidate.map { "\(root)/candidates/img/\($0)-section.png" } ?? "\(root)/data/tiles/\(spot.tile.id)-section.png"
-                cut = Cut(image: image, text: (words.isEmpty ? "" : words.joined(separator: ", ").prefix(1).uppercased() + words.joined(separator: ", ").dropFirst() + ". ") + filed)
+                let image = candidate.map { "\(root)/candidates/img/\($0)-section.png" } ?? "\(root)/data/tiles/\(tile)-section.png"
+                cut = Cut(image: image, text: (words.isEmpty ? "" : words.joined(separator: ", ").prefix(1).uppercased() + words.joined(separator: ", ").dropFirst() + ". ") + heights + filed)
                 store.reloadIfChanged()
             } catch {
                 cut = Cut(image: "", text: "Could not cut the slice: \(error.localizedDescription)")
             }
         }
+    }
+
+    private struct Level {
+        var height, low, high, share: Double
+        var datum: String?
+        /// Changes with every shading, so the tiles draw their new pictures.
+        var stamp: Int
+    }
+
+    /// Shade the ground below a height through the tools; with none, they choose the ground's median.
+    private func followHeight(_ height: Double?) {
+        guard let root = store.current?.path else { return }
+        levelBusy = true
+        levelError = nil
+        var args: JSON = ["project": root]
+        if let height { args["height_m"] = height }
+        Task { @MainActor in
+            defer { levelBusy = false }
+            do {
+                let reply = try await app.engine.callTool("follow_height", args)
+                let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON ?? [:]
+                guard let h = info["height_m"] as? Double, let low = info["low_m"] as? Double, let high = info["high_m"] as? Double else { return }
+                level = Level(height: h, low: low, high: high, share: info["share_below"] as? Double ?? 0,
+                              datum: info["heights_above"] as? String, stamp: (level?.stamp ?? 0) + 1)
+                levelDraft = h
+            } catch {
+                levelError = error.localizedDescription
+            }
+        }
+    }
+
+    @ViewBuilder private var levelCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Follow a height").font(.system(size: 13.5 * Theme.scale, weight: .semibold))
+                if levelBusy { DigIndicator() }
+                Spacer()
+                Button { following = false; level = nil } label: { Image(systemName: "xmark").accessibilityLabel("Close") }.buttonStyle(IconButton(size: 22))
+            }
+            if let level {
+                let above = level.datum.map { "m above \($0)" } ?? "m (the data does not state its datum)"
+                Text("Ground below \(String(format: "%.2f", level.height)) \(above) is shaded, \(Int((level.share * 100).rounded()))% of this ground. Drag to follow another height.")
+                    .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Text(String(format: "%.1f", level.low)).foregroundStyle(Theme.faint)
+                    Slider(value: $levelDraft, in: level.low...level.high) { editing in if !editing { followHeight(levelDraft) } }
+                        .accessibilityLabel("Height to shade below")
+                    Text(String(format: "%.1f", level.high)).foregroundStyle(Theme.faint)
+                }
+                .font(.system(size: 11.5 * Theme.scale).monospacedDigit())
+                // Fine steps for a shoreline: a slider across the whole range moves tens of centimetres a pixel.
+                HStack(spacing: 6) {
+                    Button { levelDraft = max(level.low, levelDraft - 0.1); followHeight(levelDraft) } label: { Image(systemName: "minus").accessibilityLabel("10 cm lower") }
+                        .buttonStyle(IconButton(size: 22)).disabled(levelBusy)
+                    Text(String(format: "%.2f m", levelDraft)).font(.system(size: 12.5 * Theme.scale, weight: .medium).monospacedDigit())
+                    Button { levelDraft = min(level.high, levelDraft + 0.1); followHeight(levelDraft) } label: { Image(systemName: "plus").accessibilityLabel("10 cm higher") }
+                        .buttonStyle(IconButton(size: 22)).disabled(levelBusy)
+                    Spacer(minLength: 8)
+                    // A height typed exactly, such as a shoreline read from a survey.
+                    TextField("Type a height", text: $typedHeight)
+                        .textFieldStyle(.plain).font(.system(size: 12.5 * Theme.scale).monospacedDigit())
+                        .padding(.horizontal, 8).frame(width: 110, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.side))
+                        .onSubmit {
+                            guard let typed = Double(typedHeight.replacingOccurrences(of: ",", with: ".")) else { return }
+                            levelDraft = typed
+                            followHeight(typed)
+                        }
+                        .accessibilityLabel("Type a height in metres")
+                }
+            } else {
+                Text(levelError.map { "Could not shade the ground: \($0)" } ?? "Shading the ground…")
+                    .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12).frame(maxWidth: 360, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
+        .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+        .padding(12)
+    }
+
+    /// The slice across most of the window, with what it says under it.
+    @ViewBuilder private var largeCut: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Slice").font(.system(size: 15 * Theme.scale, weight: .semibold))
+                Spacer()
+                Button("Done") { showLargeCut = false }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction)
+            }
+            if let cut, let img = Images.load(cut.image) {
+                Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 8))
+                Text(cut.text).font(.system(size: 13.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(20).frame(minWidth: 900, idealWidth: 1300, minHeight: 420)
     }
 
     @ViewBuilder private var cutCard: some View {
@@ -618,16 +779,38 @@ struct MapView: View {
                 Text(cutting ? "Cutting the slice…" : "Slice").font(.system(size: 13.5 * Theme.scale, weight: .semibold))
                 if cutting { DigIndicator() }
                 Spacer()
-                Button { cut = nil; line = nil } label: { Image(systemName: "xmark").accessibilityLabel("Close") }.buttonStyle(IconButton(size: 22))
+                Button { cut = nil; line = nil; lastCut = nil } label: { Image(systemName: "xmark").accessibilityLabel("Close") }.buttonStyle(IconButton(size: 22))
             }
             if let cut {
                 if !cut.image.isEmpty, let img = Images.load(cut.image) {
-                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
+                    // Pressed, the slice opens across the window, so it reads on a shared screen.
+                    Button { showLargeCut = true } label: {
+                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain).help("Open the slice large").accessibilityLabel("Open the slice large")
+                }
+                if lastCut != nil {
+                    // Auto fits the strip; a fixed stretch draws every slice alike, so they can be set side by side.
+                    Picker("Heights", selection: $stretch) {
+                        Text("Auto").tag(0.0)
+                        ForEach([1.0, 2.0, 5.0, 10.0], id: \.self) { Text("×\(Int($0))").tag($0) }
+                    }
+                    .pickerStyle(.segmented).font(.system(size: 12 * Theme.scale))
+                    .onChange(of: stretch) { _, _ in if let lastCut { runCut(lastCut) } }
+                    .disabled(cutting)
                 }
                 Text(cut.text).font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                if !cut.image.isEmpty {
+                    // The picture and its table of distances and heights, to open in a spreadsheet or share. Neither holds a coordinate.
+                    Button("Show the picture and table") {
+                        let picture = URL(fileURLWithPath: cut.image)
+                        NSWorkspace.shared.activateFileViewerSelecting([picture, picture.deletingPathExtension().appendingPathExtension("csv")])
+                    }
+                    .buttonStyle(SecondaryButton())
+                }
             }
         }
-        .padding(12).frame(width: 360, alignment: .leading)
+        .padding(12).frame(maxWidth: 360, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
@@ -680,7 +863,7 @@ struct MapView: View {
                 }
             }
         }
-        .padding(12).frame(width: 340, alignment: .leading)
+        .padding(12).frame(maxWidth: 340, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
@@ -791,7 +974,7 @@ struct MapView: View {
                     }
                 }
             }
-            .padding(12).frame(width: 340, alignment: .leading)
+            .padding(12).frame(maxWidth: 340, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
             .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
@@ -860,6 +1043,8 @@ private struct TileView: View {
     let selected: Bool
     var style = "composite"
     var outlined = true
+    /// Set while a height is followed: the tile draws its shading of the ground below it, new each time this changes.
+    var shade: Int?
     /// A light that fades when the tile has just been looked at, in the colour of its verdict.
     @State private var glow = 0.0
 
@@ -869,6 +1054,9 @@ private struct TileView: View {
                 Image(nsImage: image).resizable().interpolation(.medium)
             } else {
                 Rectangle().fill(Theme.side)
+            }
+            if shade != nil, let below = Images.load(base + "below.png") {
+                Image(nsImage: below).resizable().interpolation(.none).allowsHitTesting(false)
             }
             if tile.status == "unreadable" {
                 Rectangle().fill(.black.opacity(0.5))

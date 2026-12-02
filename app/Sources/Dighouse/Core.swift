@@ -298,12 +298,24 @@ enum Paths {
             if let table {
                 if keep.contains(where: { table == $0 || table.hasPrefix($0 + ".") }) { out.append(line) }
             } else if !(t.hasPrefix("notify") || t.hasPrefix("model ") || t.hasPrefix("model=")) {
-                out.append(line)   // the top of the file: the base URL and the model list; Dighouse chooses the model itself
+                // The top of the file: the base URL and the model list; Dighouse chooses the model itself.
+                out.append(anchored(line, in: codex))
             }
         }
         let written = out.joined(separator: "\n") + "\n"
         let target = home.appendingPathComponent("config.toml")
         if (try? String(contentsOf: target, encoding: .utf8)) != written { try? written.write(to: target, atomically: true, encoding: .utf8) }
+    }
+
+    /// A file named relative to ~/.codex (OpenCodex writes `model_catalog_json = "opencodex-catalog.json"`) would be
+    /// looked for in Dighouse's own Codex folder, where it is missing, and the engine stops. Such a path is written in full.
+    static func anchored(_ line: String, in codex: URL) -> String {
+        let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 2, parts[0].hasSuffix("_json") || parts[0].hasSuffix("_file"),
+              parts[1].hasPrefix("\""), parts[1].hasSuffix("\""), parts[1].count > 2 else { return line }
+        let path = String(parts[1].dropFirst().dropLast())
+        guard !path.hasPrefix("/"), !path.hasPrefix("~") else { return line }
+        return "\(parts[0]) = \"\(codex.appendingPathComponent(path).path)\""
     }
 
     /// Folders that macOS keeps in iCloud when Desktop and Documents sync is on. Files there go offline, and every read
@@ -478,6 +490,14 @@ struct Source: Identifiable {
         }
         return link
     }
+}
+
+/// One of the person's own points, from a CSV: its name and where it sits on its tile. Off the ground, it has no tile.
+struct OwnPoint: Identifiable, Sendable {
+    let id: Int
+    let name: String
+    let tile: String?
+    let x: Double, y: Double
 }
 
 struct Candidate: Identifiable {

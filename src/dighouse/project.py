@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
-import fcntl
 import json
 import os
 import shutil
 import subprocess
 import threading
 from pathlib import Path
+
+from . import system
 
 DIRS = (
     "candidates/img",
@@ -48,7 +49,7 @@ PROJECT_MD = """# {name}
 
 {kept}"""
 
-KEPT_SECTION = """## How this project is kept
+KEPT_SECTION = f"""## How this project is kept
 
 This folder is the whole project, with its own git history, so any person or agent can carry it on from here,
 with or without Dighouse.
@@ -62,7 +63,7 @@ with or without Dighouse.
 | notes/ | Run summaries (listed in notes/INDEX.md), the dated log of every step, and how the project started. Write new notes here. |
 | sources/ | read-log.md: every source, as read, could not open, or not relevant, with what it says. |
 | reports/ | Drafts for the heritage authority. Only a person sends them. |
-| private/, data/ | Locations and downloads. They stay on the Mac that made them and out of the history. |
+| private/, data/ | Locations and downloads. They stay on the {system.COMPUTER} that made them and out of the history. |
 
 To carry on: read RESEARCH.md, then METHODOLOGY.md and the newest run summary in notes/, and do not redo what they
 list without saying why. Write what you do in notes/. Never write coordinates in these files.
@@ -131,11 +132,18 @@ The project's history, newest first. Each run summary is its own file; the dated
 """
 
 
+def git_args(root: Path, *args: str) -> list[str]:
+    """git in a project folder. The folder is named safe for this one command: on a drive that does not record who owns
+    a folder (many external disks on Windows), git refuses it as "dubious ownership". The person's git settings stay as
+    they are."""
+    return ["git", "-c", f"safe.directory={Path(root).resolve().as_posix()}", "-C", str(root), *args]
+
+
 def _git(root: Path, *args: str) -> bool:
     """Run git in the project folder. A project works without git; this only keeps a history when git is there."""
     if not shutil.which("git"):
         return False
-    r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    r = subprocess.run(git_args(root, *args), capture_output=True, text=True, encoding="utf-8", **system.QUIET)
     return r.returncode == 0
 
 
@@ -163,23 +171,26 @@ def slug(name: str) -> str:
     return "-".join(part for part in "".join(c if c.isalnum() else "-" for c in name.lower()).split("-") if part) or "project"
 
 
-def in_icloud(path: Path) -> bool:
-    """Whether macOS keeps this folder in iCloud (Desktop and Documents sync, or iCloud Drive). Files there go offline."""
+def synced_by(path: Path) -> str:
+    """The service that keeps this folder in the cloud, where files go offline: iCloud on a Mac (Desktop and Documents
+    sync, or iCloud Drive) or OneDrive on Windows. Empty when the folder stays on this computer."""
     home = Path.home()
-    cloud = [home / "Library" / "Mobile Documents"]
+    cloud = {home / "Library" / "Mobile Documents": "iCloud"}
     if (home / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "Documents").exists():
-        cloud += [home / "Documents", home / "Desktop"]
+        cloud |= {home / "Documents": "iCloud", home / "Desktop": "iCloud"}
+    # Windows names the person's OneDrive folders in these variables. Documents and Desktop move inside them when synced.
+    cloud |= {Path(os.environ[name]).resolve(): "OneDrive" for name in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial")
+              if os.environ.get(name)}
     path = path.resolve()
-    return any(path == c or c in path.parents for c in cloud)
+    return next((service for folder, service in cloud.items() if path == folder or folder in path.parents), "")
 
 
 def lasting_folder(folder: str | Path) -> Path:
-    """Where to make projects asked for in a folder: the folder itself, unless it is /tmp, which macOS empties, or
-    Dighouse's own Application Support folder, which nothing looks in for projects. Those become the projects folder.
-    (A blind test made by a timed session went to /tmp on 2026-11-23.)"""
+    """Where to make projects asked for in a folder: the folder itself, unless it is a temporary folder the system
+    empties (/tmp on a Mac, the Temp folders on Windows), or Dighouse's own folder, which nothing looks in for projects.
+    Those become the projects folder. (A blind test made by a timed session went to /tmp on 2026-11-23.)"""
     folder = Path(folder).expanduser().resolve()
-    support = (Path.home() / "Library" / "Application Support" / "Dighouse").resolve()
-    for gone in (Path("/tmp").resolve(), support):
+    for gone in (*system.temp_dirs(), system.support_dir().resolve()):
         if folder == gone or gone in folder.parents:
             return projects_home()
     return folder
@@ -187,17 +198,18 @@ def lasting_folder(folder: str | Path) -> Path:
 
 def new_folder(project: str | Path) -> Path:
     """A folder for a new project: a bare name goes in the projects folder, and a folder that already holds anything
-    gets a number added rather than being reused. A folder in iCloud, or inside an existing repository, is refused."""
+    gets a number added rather than being reused. A folder in iCloud or OneDrive, or inside an existing repository,
+    is refused."""
     root = Path(project).expanduser()
     if not root.is_absolute():
         root = projects_home() / root
-    # A project never goes into Dighouse's own Application Support folder (where the general chat runs), however the
-    # path was written: it would be missed by everything that looks for projects. It goes in the projects folder.
-    support = Path.home() / "Library" / "Application Support" / "Dighouse"
-    if support in root.resolve().parents:
+    # A project never goes into Dighouse's own folder (where the general chat runs), however the path was written:
+    # it would be missed by everything that looks for projects. It goes in the projects folder.
+    if system.support_dir() in root.resolve().parents:
         root = projects_home() / root.name
-    if in_icloud(root):
-        raise ValueError(f"{root} is kept in iCloud, where files go offline and every read waits for a download. "
+    service = synced_by(root)
+    if service:
+        raise ValueError(f"{root} is kept in {service}, where files go offline and every read waits for a download. "
                          f"Put the project in {projects_home()} or in the GitHub folder instead.")
     inside = next((d for d in root.resolve().parents if (d / ".git").exists()), None)
     if inside:
@@ -220,13 +232,13 @@ class Project:
         for d in DIRS:
             (p.root / d).mkdir(parents=True, exist_ok=True)
         if not p.path("PROJECT.md").exists():
-            p.path("PROJECT.md").write_text(PROJECT_MD.format(name=name, question=question))
+            p.path("PROJECT.md").write_text(PROJECT_MD.format(name=name, question=question), encoding="utf-8", newline="\n")
         if not p.path(".gitignore").exists():
-            p.path(".gitignore").write_text("data/\nprivate/\n")
+            p.path(".gitignore").write_text("data/\nprivate/\n", encoding="utf-8", newline="\n")
         if not p.path("METHODOLOGY.md").exists():
-            p.path("METHODOLOGY.md").write_text(METHODOLOGY_MD)
+            p.path("METHODOLOGY.md").write_text(METHODOLOGY_MD, encoding="utf-8", newline="\n")
         if not p.path("notes", "INDEX.md").exists():
-            p.path("notes", "INDEX.md").write_text(INDEX_MD)
+            p.path("notes", "INDEX.md").write_text(INDEX_MD, encoding="utf-8", newline="\n")
         p.save("project", {"name": name, "question": question, "bbox": bbox, "created": today()})
         commit(p.root, f"Start the project: {name}")
         return p
@@ -253,13 +265,13 @@ class Project:
         info["name"], info["question"] = name, question
         self.save("project", info)
         f = self.path("PROJECT.md")
-        text = f.read_text()
+        text = f.read_text(encoding="utf-8")
         nl = chr(10)
         if old_name and text.startswith("# " + old_name + nl):
             text = "# " + name + nl + text[len("# " + old_name + nl):]
         if old_question:
             text = text.replace("## Question" + nl * 2 + old_question + nl, "## Question" + nl * 2 + question + nl, 1)
-        f.write_text(text)
+        f.write_text(text, encoding="utf-8", newline="\n")
 
     def check(self) -> Project:
         if not self.path("PROJECT.md").exists():
@@ -270,31 +282,32 @@ class Project:
         return self.root.joinpath(*parts)
 
     def rel(self, path: Path) -> str:
-        return str(Path(path).resolve().relative_to(self.root))
+        """A path inside the project as it is written in records: with /, so a project reads the same on any system."""
+        return Path(path).resolve().relative_to(self.root).as_posix()
 
     def load(self, name: str, default=None):
         f = self.path("private", "state", f"{name}.json")
-        return json.loads(f.read_text()) if f.exists() else default
+        return json.loads(system.read_text(f)) if f.exists() else default
 
     def save(self, name: str, obj) -> None:
         f = self.path("private", "state", f"{name}.json")
         f.parent.mkdir(parents=True, exist_ok=True)
         # Written beside the file and swapped in whole, so a reader never sees half a file.
         tmp = f.with_name(f".{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.write_text(json.dumps(obj, indent=1))
-        os.replace(tmp, f)
+        tmp.write_text(json.dumps(obj, indent=1), encoding="utf-8", newline="\n")
+        system.swap(tmp, f)
 
     @contextlib.contextmanager
     def locked(self, name: str):
         """Hold a lock on a piece of state while it is read and changed. Agents look at tiles in parallel."""
         f = self.path("private", "state", f".{name}.lock")
         f.parent.mkdir(parents=True, exist_ok=True)
-        with f.open("a") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
+        with f.open("a", encoding="utf-8", newline="\n") as fh:
+            system.lock(fh)
             try:
                 yield
             finally:
-                fcntl.flock(fh, fcntl.LOCK_UN)
+                system.unlock(fh)
 
     @contextlib.contextmanager
     def change(self, name: str, default=None):
@@ -307,21 +320,21 @@ class Project:
     def note(self, text: str) -> None:
         f = self.path("notes", f"{today()}.md")
         if not f.exists():
-            f.write_text(f"# Notes for {today()}\n\n")
-        with f.open("a") as fh:
+            f.write_text(f"# Notes for {today()}\n\n", encoding="utf-8", newline="\n")
+        with f.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(f"- {dt.datetime.now():%H:%M} {text}\n")
 
 
     def add_lesson(self, lesson: str):
         with self.locked("methodology"):
             path = self.path("METHODOLOGY.md")
-            text = path.read_text() if path.exists() else METHODOLOGY_MD
+            text = path.read_text(encoding="utf-8") if path.exists() else METHODOLOGY_MD
             line = f"- {today()} · " + " ".join(lesson.split())
             if line in text.splitlines():
                 return
             before, heading, after = text.partition("\n## Lessons\n")
             section, next_heading, rest = after.partition("\n## ")
-            path.write_text(before.rstrip() + "\n\n## Lessons\n" + section.rstrip() + "\n\n" + line + "\n" + next_heading + rest)
+            path.write_text(before.rstrip() + "\n\n## Lessons\n" + section.rstrip() + "\n\n" + line + "\n" + next_heading + rest, encoding="utf-8", newline="\n")
 
     def summary(self, text: str) -> str:
         """Write the end-of-run summary as its own file in notes/, beside the dated log."""
@@ -329,15 +342,15 @@ class Project:
         body = text.strip()
         if body.startswith("# "):  # the agent often adds its own title; keep one
             body = body.split("\n", 1)[1].strip() if "\n" in body else ""
-        f.write_text(f"# Run summary, {today()} {dt.datetime.now():%H:%M}\n\n{body}\n")
+        f.write_text(f"# Run summary, {today()} {dt.datetime.now():%H:%M}\n\n{body}\n", encoding="utf-8", newline="\n")
         self.note(f"Wrote the run summary {f.name}")
         # One line in the index, newest first: the first sentence of the summary.
         index = self.path("notes", "INDEX.md")
-        head = index.read_text() if index.exists() else INDEX_MD
+        head = index.read_text(encoding="utf-8") if index.exists() else INDEX_MD
         first = next((l.strip("-* ").strip() for l in body.splitlines() if l.strip() and not l.startswith("#")), "")
         line = f"- [{today()} {dt.datetime.now():%H:%M}]({f.name}) {first[:200]}\n"
         parts = head.split("\n\n", 2)
-        index.write_text(head.rstrip("\n") + "\n\n" + line if len(parts) < 3 else "\n\n".join(parts[:2]) + "\n\n" + line + parts[2])
+        index.write_text(head.rstrip("\n") + "\n\n" + line if len(parts) < 3 else "\n\n".join(parts[:2]) + "\n\n" + line + parts[2], encoding="utf-8", newline="\n")
         from .record import document  # imported here: record reads the ledger, which imports this module
         document(self, commit_it=False)
         commit(self.root, f"Run summary {today()} {dt.datetime.now():%H:%M}: {first[:60]}")
@@ -369,21 +382,21 @@ def publish_problems(root: Path) -> list[str]:
     looks like it holds a coordinate. Links are ignored, so a DOI such as 10.2307/503404 is not taken for one."""
     import re
     problems = []
-    ignored = (root / ".gitignore").read_text().split() if (root / ".gitignore").exists() else []
+    ignored = (root / ".gitignore").read_text(encoding="utf-8").split() if (root / ".gitignore").exists() else []
     problems += [f"{part} is not listed in .gitignore." for part in ("private/", "data/") if part not in ignored]
-    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True)
+    listed = subprocess.run(git_args(root, "ls-files", "-z"), capture_output=True, text=True, encoding="utf-8", **system.QUIET)
     if listed.returncode != 0:
         return problems + ["The folder is not a git repository yet."]
     loose = re.compile(LOOSE_COORDINATE)
     for name in filter(None, listed.stdout.split("\0")):
         if name.startswith(("private/", "data/")):
-            problems.append(f"{name} is in the history, but private/ and data/ must stay on this Mac.")
+            problems.append(f"{name} is in the history, but private/ and data/ must stay on this {system.COMPUTER}.")
             continue
         f = root / name
         if not f.is_file() or f.stat().st_size > 2_000_000:
             continue
         try:
-            text = f.read_text()
+            text = f.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue   # pictures and other binary files
         for i, line in enumerate(text.splitlines(), 1):
@@ -403,20 +416,20 @@ def start_from_chat(p: Project, title: str, why_here: str = "", sources: list[st
     question = (p.load("project", {}) or {}).get("question", "")
     name = f"{today()}-started-from-chat.md"
 
-    project_md = p.path("PROJECT.md").read_text()
+    project_md = p.path("PROJECT.md").read_text(encoding="utf-8")
     if "## Why this area" not in project_md:
         section = (f"## Why this area\n\n{why_here or 'Not written yet.'}\n\n"
                    f"The project started from the chat “{title}” on {today()}. What that chat read and ruled out is in "
                    f"notes/{name}.\n\n")
         at = project_md.find("## Rules for agents")
         project_md = project_md[:at] + section + project_md[at:] if at >= 0 else project_md.rstrip() + "\n\n" + section
-        p.path("PROJECT.md").write_text(project_md)
+        p.path("PROJECT.md").write_text(project_md, encoding="utf-8", newline="\n")
 
     if sources:
         log = p.path("sources", "read-log.md")
         if not log.exists():
-            log.write_text("# Sources read\n\n")
-        with log.open("a") as fh:
+            log.write_text("# Sources read\n\n", encoding="utf-8", newline="\n")
+        with log.open("a", encoding="utf-8", newline="\n") as fh:
             fh.writelines(f"- {today()} · before the project, in the chat · read · {s}\n" for s in sources)
 
     lines = [f"# Started from a chat, {today()}", "",
@@ -428,12 +441,12 @@ def start_from_chat(p: Project, title: str, why_here: str = "", sources: list[st
     lines += [f"- {s}" for s in sources] or ["- Nothing was read in the chat."]
     if conversation.strip():
         lines += ["", "## The chat", "", clean(conversation.strip())]
-    p.path("notes", name).write_text("\n".join(lines) + "\n")
+    p.path("notes", name).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
     index = p.path("notes", "INDEX.md")
-    head = index.read_text() if index.exists() else INDEX_MD
+    head = index.read_text(encoding="utf-8") if index.exists() else INDEX_MD
     line = f"- [{today()}]({name}) Started from the chat “{title}”: the question, why this area, what was read and ruled out.\n"
     parts = head.split("\n\n", 2)
-    index.write_text(head.rstrip("\n") + "\n\n" + line if len(parts) < 3 else "\n\n".join(parts[:2]) + "\n\n" + line + parts[2])
+    index.write_text(head.rstrip("\n") + "\n\n" + line if len(parts) < 3 else "\n\n".join(parts[:2]) + "\n\n" + line + parts[2], encoding="utf-8", newline="\n")
     commit(p.root, f"Started from chat: {title}")
     return name

@@ -139,6 +139,8 @@ struct MainView: View {
                 ChatView()
                     .frame(width: mode == .split ? min(max(app.chatWidth, 320), most) : nil)
                     .frame(maxWidth: mode == .chat ? .infinity : nil)
+                    // Anything wider than the column is cut at its edge, never drawn over the sidebar or the map.
+                    .clipped()
             }
             if mode == .split { SplitHandle(width: $app.chatWidth, range: 320...most, help: "Drag to resize the chat") }
             if mode != .chat { WorkspaceView() }

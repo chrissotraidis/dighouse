@@ -166,7 +166,7 @@ def main():
             print("    errors:", list(errs)[:2])
     from dighouse import sources
     name = "reviewer-ratings-ring.json" if RING else "reviewer-ratings-tile.json" if TILE else "reviewer-ratings.json"
-    (sources.cache_dir() / name).write_text(json.dumps(results, indent=1))
+    (sources.cache_dir() / name).write_text(json.dumps(results, indent=1), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

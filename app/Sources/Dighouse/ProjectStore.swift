@@ -12,6 +12,8 @@ final class ProjectStore: ObservableObject {
     @Published var terrains: [Terrain] = []
     @Published var tiles: [Tile] = []
     @Published var candidates: [Candidate] = []
+    /// The person's own points from a CSV (add_points): samples, cores or GPS readings, kept in private/.
+    @Published var points: [OwnPoint] = []
     /// Sources logged for the project as a whole, such as a survey's metadata or a search that found nothing of use.
     @Published var projectSources: [Source] = []
 
@@ -402,7 +404,7 @@ final class ProjectStore: ObservableObject {
 
     func reloadIfChanged() {
         guard let root = current?.path else {
-            terrains = []; tiles = []; candidates = []; projectSources = []; status = RunStatus(); download = nil
+            terrains = []; tiles = []; candidates = []; points = []; projectSources = []; status = RunStatus(); download = nil
             tally = Tally(); allSources = []; groups = Groups(); isBlindTest = false; place = [:]
             return
         }
@@ -431,7 +433,7 @@ final class ProjectStore: ObservableObject {
     nonisolated static func look(_ root: String) -> (signature: String, records: [String]) {
         let fm = FileManager.default
         let records = ((try? fm.contentsOfDirectory(atPath: root + "/candidates")) ?? []).filter { $0.hasSuffix(".md") }.sorted()
-        let watched = ["terrains", "tiles", "locations", "controls", "project", "test"].map { root + "/private/state/\($0).json" }
+        let watched = ["terrains", "tiles", "locations", "controls", "project", "test", "points"].map { root + "/private/state/\($0).json" }
             + records.map { root + "/candidates/" + $0 } + [root + "/sources/read-log.md"]
         let now = watched.map { path -> String in
             let date = FileInfo.modified(path)
@@ -480,6 +482,7 @@ final class ProjectStore: ObservableObject {
     /// What a project's folder holds, read without touching the window, so a large project can be read in the background.
     struct Snapshot: Sendable {
         var terrains: [Terrain] = [], tiles: [Tile] = [], candidates: [Candidate] = [], sources: [Source] = []
+        var points: [OwnPoint] = []
         var tally = Tally(), allSources: [Source] = [], groups = Groups(), blindTest = false
         var place: [String: Int] = [:]
     }
@@ -505,6 +508,10 @@ final class ProjectStore: ObservableObject {
                         note: t["note"] as? String, model: t["model"] as? String)
         }.sorted { $0.id < $1.id }
         out.candidates = readCandidates(root, records)
+        out.points = (json(root + "/private/state/points.json") as? [JSON] ?? []).enumerated().map { i, p in
+            OwnPoint(id: i, name: p["name"] as? String ?? "", tile: p["tile"] as? String,
+                     x: p["x"] as? Double ?? 0.5, y: p["y"] as? Double ?? 0.5)
+        }
         out.sources = readProjectSources(root)
         (out.tally, out.allSources, out.groups) = count(out.candidates, out.sources)
         out.blindTest = FileManager.default.fileExists(atPath: root + "/private/state/test.json")
@@ -518,7 +525,7 @@ final class ProjectStore: ObservableObject {
         followName(root)
         reading?.cancel()
         guard records.count > 400 else { apply(root, Self.read(root, records)); return }
-        if knownRoot != root { terrains = []; tiles = []; candidates = []; projectSources = []; tally = Tally(); allSources = []; groups = Groups() }
+        if knownRoot != root { terrains = []; tiles = []; candidates = []; points = []; projectSources = []; tally = Tally(); allSources = []; groups = Groups() }
         reading = Task.detached(priority: .userInitiated) { [weak self] in
             let snapshot = Self.read(root, records)
             guard !Task.isCancelled else { return }
@@ -540,6 +547,7 @@ final class ProjectStore: ObservableObject {
         terrains = snapshot.terrains
         tiles = snapshot.tiles
         candidates = snapshot.candidates
+        points = snapshot.points
         // Finds that were not there at the last reading of the same project arrive on the map with a pulse.
         let ids = Set(candidates.map(\.id))
         if knownRoot == root {

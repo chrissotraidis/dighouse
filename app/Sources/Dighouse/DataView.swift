@@ -31,6 +31,12 @@ struct DataView: View {
                     }
                 }
 
+                section("Your points", pointsSummary) {
+                    row("Add your points", "A CSV of samples, cores or GPS readings, with columns name, lat and lon, and elevation_m and note if you have them. They show on the map and on slices, and replace any added before.",
+                        "Choose a CSV…", id: "points", keeps: true, action: choosePoints)
+                        .panel(radius: 12)
+                }
+
                 section("Get more ground", "Each of these asks the agent, in a chat in this project.") {
                     VStack(spacing: 0) {
                         if store.terrains.isEmpty {
@@ -77,6 +83,9 @@ struct DataView: View {
                     VStack(spacing: 0) {
                         row("The finds, for mapping software", "A GeoJSON file for QGIS, ArcGIS or Google Earth.", "Export finds", id: "finds", keeps: true, action: exportFinds)
                         Hairline()
+                        row("The ground and your points, for mapping software", "Each area's heights as a GeoTIFF, saying what they are measured from, and your points as GeoJSON.",
+                            "Export ground", id: "ground", keeps: true, action: exportGround)
+                        Hairline()
                         row("The project, to share", "A zip of the records, notes, sources and reports, without the downloaded data.", "Export project…",
                             id: "zip", keeps: false, action: exportProject)
                     }
@@ -100,6 +109,12 @@ struct DataView: View {
         guard !store.terrains.isEmpty else { return "" }
         let km2 = store.terrains.reduce(0) { $0 + $1.areaKm2 }
         return "\(store.terrains.count) area\(store.terrains.count == 1 ? "" : "s") · \(String(format: "%.1f", km2)) sq km · \(store.tiles.count) tiles"
+    }
+
+    private var pointsSummary: String {
+        guard !store.points.isEmpty else { return "" }
+        let on = store.points.filter { $0.tile != nil }.count
+        return "\(store.points.count) point\(store.points.count == 1 ? "" : "s") · \(on) on the ground"
     }
 
     private func section<Content: View>(_ title: String, _ about: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -227,6 +242,29 @@ struct DataView: View {
         }
     }
 
+    private func choosePoints() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType.commaSeparatedText]
+        panel.message = "A CSV with columns name, lat and lon, and elevation_m and note if you have them."
+        guard panel.runModal() == .OK, let url = panel.url, let root = store.current?.path else { return }
+        busy = "points"
+        message = nil
+        Task {
+            defer { busy = nil }
+            do {
+                let reply = try await engine.callTool("add_points", ["project": root, "file": url.path])
+                let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON ?? [:]
+                var said = "Added \(info["points"] as? Int ?? 0) points from \(url.lastPathComponent), \(info["on_the_ground"] as? Int ?? 0) of them on this project's ground. They stay on this Mac."
+                if let off = info["off_the_ground"] as? [String], !off.isEmpty { said += " Off the ground: \(off.joined(separator: ", "))." }
+                if let skipped = info["skipped"] as? [String], !skipped.isEmpty { said += " Skipped \(skipped.joined(separator: "; "))." }
+                message = said
+                store.reloadIfChanged()
+            } catch {
+                message = "Could not add the points: \(error.localizedDescription)"
+            }
+        }
+    }
+
     private func exportFinds() {
         guard let root = store.current?.path else { return }
         busy = "finds"
@@ -240,6 +278,23 @@ struct DataView: View {
                 if !file.isEmpty { NSWorkspace.shared.selectFile(file, inFileViewerRootedAtPath: "") }
             } catch {
                 message = "Could not export the finds: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func exportGround() {
+        guard let root = store.current?.path else { return }
+        busy = "ground"
+        Task {
+            defer { busy = nil }
+            do {
+                let reply = try await engine.callTool("export_ground", ["project": root])
+                let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON ?? [:]
+                let files = info["files"] as? [String] ?? []
+                message = "Saved \(files.count) file\(files.count == 1 ? "" : "s") to private/exports. They hold locations, so keep them on this Mac."
+                if !files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(files.map { URL(fileURLWithPath: $0) }) }
+            } catch {
+                message = "Could not export the ground: \(error.localizedDescription)"
             }
         }
     }

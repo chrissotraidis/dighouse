@@ -18,7 +18,7 @@ import httpx
 import numpy as np
 import rasterio
 
-from . import sources
+from . import sources, system
 
 def _km_grid(step_km: int, url: str):
     """Files named by the lower-left corner of a square grid in km, such as 698_5331: the sheets covering a box."""
@@ -327,6 +327,17 @@ _client = httpx.Client(timeout=120, follow_redirects=True,
 OTHER_PUBLISHERS = {"usgs": "USGS 3DEP", "ot": "OpenTopography", "own": "a file added by a person"}
 
 
+def usgs_spot_height(lon: float, lat: float) -> float | None:
+    """The ground's height at one spot in USGS's 1 m ground model, in metres above NAVD88, or None if it cannot be had."""
+    try:
+        r = _client.get("https://epqs.nationalmap.gov/v1/json", timeout=20,
+                        params={"x": lon, "y": lat, "wkid": 4326, "units": "Meters", "includeDate": "false"})
+        height = float(r.json()["value"])
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return None
+    return height if height > -1000 else None  # the service answers -1000000 where it has no ground
+
+
 def publisher(dataset: str) -> str:
     """Who publishes a dataset, from its id or its prefix ("es:mdt-5m" or "es")."""
     prefix = dataset.split(":")[0]
@@ -351,9 +362,9 @@ def access_key(name: str) -> str:
     from pathlib import Path
     if os.environ.get(f"DIGHOUSE_{name.upper()}_TOKEN"):
         return os.environ[f"DIGHOUSE_{name.upper()}_TOKEN"].strip()
-    f = Path(os.environ.get("DIGHOUSE_KEYS", Path.home() / "Library" / "Application Support" / "Dighouse" / "keys.json"))
+    f = Path(os.environ.get("DIGHOUSE_KEYS", system.support_dir() / "keys.json"))
     try:
-        return str(json.loads(f.read_text()).get(name) or "").strip()
+        return str(json.loads(f.read_text(encoding="utf-8")).get(name) or "").strip()
     except (OSError, ValueError):
         return ""
 
@@ -523,9 +534,9 @@ def _sheet(url: str) -> str | None:
         local.parent.mkdir(parents=True, exist_ok=True)
         part = local.with_suffix(".part")
         part.write_bytes(r.content)
-        part.rename(local)
+        part.replace(local)
     inner = next((n for n in zipfile.ZipFile(local).namelist() if n.lower().endswith((".tif", ".tiff"))), None)
-    return f"/vsizip/{local}/{inner}" if inner else None
+    return f"/vsizip/{local.as_posix()}/{inner}" if inner else None
 
 
 def _from_tiles(d: dict, x0: float, y0: float, x1: float, y1: float) -> tuple[np.ndarray, float, float, float, float | None]:
@@ -592,7 +603,7 @@ def _from_xyz_sheets(d: dict, x0: float, y0: float, x1: float, y1: float) -> tup
                 r.raise_for_status()
                 local.parent.mkdir(parents=True, exist_ok=True)
                 local.with_suffix(".part").write_bytes(r.content)
-                local.with_suffix(".part").rename(local)
+                local.with_suffix(".part").replace(local)
             with zipfile.ZipFile(local) as z:
                 inner = next((n for n in z.namelist() if n.lower().endswith(".txt")), None)
                 if not inner:
@@ -622,7 +633,7 @@ def _slovenia_sheets(x0: float, y0: float, x1: float, y1: float) -> list[str]:
     b_39, which follow the survey rather than a grid, so the block is found once by asking for the sheet in each, and kept."""
     import json
     store = sources.cache_dir() / "national" / "slovenia-blocks.json"
-    known = json.loads(store.read_text()) if store.exists() else {}
+    known = json.loads(store.read_text(encoding="utf-8")) if store.exists() else {}
     base = "https://gis.arso.gov.si/lidar/dmr1"
 
     def block(name: str) -> int | None:
@@ -640,7 +651,7 @@ def _slovenia_sheets(x0: float, y0: float, x1: float, y1: float) -> list[str]:
             if known[name]:
                 out.append(f"{base}/b_{known[name]}/D96TM/{name}.asc")
     store.parent.mkdir(parents=True, exist_ok=True)
-    store.write_text(json.dumps(known))
+    store.write_text(json.dumps(known), encoding="utf-8", newline="\n")
     return out
 
 
@@ -658,7 +669,7 @@ def _from_xyz_text(d: dict, x0: float, y0: float, x1: float, y1: float) -> tuple
             r.raise_for_status()
             local.parent.mkdir(parents=True, exist_ok=True)
             local.with_suffix(".part").write_bytes(r.content)
-            local.with_suffix(".part").rename(local)
+            local.with_suffix(".part").replace(local)
         xyz = np.loadtxt(local, delimiter=d.get("delimiter", ";"), dtype=np.float64, ndmin=2)
         if xyz.size:
             col = np.floor((xyz[:, 0] - x0) / res).astype(int)

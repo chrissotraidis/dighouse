@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/chrissotraidis/dighouse/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chrissotraidis/dighouse?label=release&color=8B5E3C"></a>
   <img alt="macOS 14 or later on Apple silicon" src="https://img.shields.io/badge/macOS%2014%2B-Apple%20silicon-0A84FF?logo=apple">
-  <img alt="65 tools over the Model Context Protocol" src="https://img.shields.io/badge/MCP-65%20tools-8B5E3C">
+  <img alt="68 tools over the Model Context Protocol" src="https://img.shields.io/badge/MCP-68%20tools-8B5E3C">
   <img alt="Free to use" src="https://img.shields.io/badge/price-free-30D158">
   <img alt="Site locations stay on your Mac" src="https://img.shields.io/badge/site%20locations-stay%20on%20your%20Mac-30D158">
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-30D158">
@@ -133,6 +133,10 @@ These live in the tools, so they hold whichever model is running.
 - **Old maps beside the ground** lays the oldest USGS sheets over the bare ground, or in France the État-major map and the 1950s photographs, with a divider to slide and a fade.
 - **Turn it in 3D** turns the ground 120 m around a find, with heights ×1, ×2 or ×4, a light you can move, a person 1.70 m tall for scale and a ruler.
 - **Mark a spot** on the Map makes anything you see into a find in your name, with its slice and checks. Drag a box instead and the agent looks closely at the tiles under it, up to 24.
+- **Slices with heights.** Draw a line on the Map and its slice gives the ground's height at each end and at its highest. Where USGS's 1 m ground model agrees with the lidar, the heights are named as metres above NAVD88. Otherwise it says the datum is not stated. It also says how many times taller than lengths the heights are drawn, lets you choose Auto, ×1, ×2, ×5 or ×10, opens large when pressed, and saves a table of distances and heights, with no coordinates, for a spreadsheet.
+- **Your own points.** In a project's Data tab, **Add your points** reads a CSV of samples, cores or GPS readings (name, lat, lon, and elevation_m and note if you have them). They are kept under `private/`, show on the Map by name, and a slice marks those within 10 m of its line at their height.
+- **Follow a height.** The waves button on the Map shades the ground below a height, to follow an old lake level, a terrace or a flood line. Drag to choose the height, step it 10 cm at a time, or type it. It says what share of the ground lies below, and what the height is measured from.
+- **For mapping software.** In a project's Data tab, **Export ground** saves each area's heights as a GeoTIFF that says what they are measured from, and your points as GeoJSON, under `private/exports`. New project's place field also takes coordinates, to see the open lidar at a pin before making anything.
 - **Not sure what it is?** **Ask the agent about it** puts a question about the find in a new chat for you to send.
 - **Agree in bulk** shows the routine finds as a grid. Untick any that look wrong and agree with the rest in one press. **Done** lists what you decided, with Undo.
 
@@ -148,7 +152,7 @@ These live in the tools, so they hold whichever model is running.
 - **It cannot read everything published.** Many papers are behind paywalls, and official site registers in most countries are closed, so "no match in the sources read" often means little was readable. Dighouse reads the open registers of Denmark, Norway, Navarre and England's scheduled monuments. Every record names what it was checked against, and when, and each project says at the top whether its area has a register to check against.
 - **It sees shapes in the ground.** Lidar cannot show buried deposits, pottery scatters, or a feature's date or culture.
 - **Open services go down and rate-limit.** The tools then say "could not check" and never guess.
-- **It needs an Apple silicon Mac and a ChatGPT plan with Codex, or an OpenAI API key.** With a Claude plan alone, the search runs from Claude Code and the app is where you decide the finds. There is no Windows, Linux or iPad version. The tools also run on their own in any harness that speaks the Model Context Protocol.
+- **It needs an Apple silicon Mac and a ChatGPT plan with Codex, or an OpenAI API key.** With a Claude plan alone, the search runs from Claude Code and the app is where you decide the finds. A Windows version is coming (below); there is no Linux or iPad version. The tools also run on their own in any harness that speaks the Model Context Protocol.
 
 ## Responsible use
 
@@ -241,7 +245,7 @@ No. Download the app from the release page and open it. A GitHub account is only
 <details>
 <summary><b>Will it run on Windows, Linux, an Intel Mac or an iPad?</b></summary>
 
-Not yet. The app is for Macs with Apple silicon. The archaeology tools are plain Python and also run without the app, in Codex ([for developers](#for-developers)). Other systems have not been tested.
+**Windows (coming).** A Windows app is built and being checked against the Mac's, feature by feature, in [docs/PARITY.md](docs/PARITY.md). It is not released yet. There is no Linux, Intel Mac or iPad version. The archaeology tools are plain Python and also run without the app, in Codex ([for developers](#for-developers)).
 </details>
 
 <details>

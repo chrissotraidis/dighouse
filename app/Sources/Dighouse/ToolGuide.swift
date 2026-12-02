@@ -69,6 +69,9 @@ enum ToolGuide {
              image: "reveal", flow: "terrain",
              tools: [Tool(name: "fetch_terrain", title: "Fetch the ground", does: "Downloads the points for an area and builds the ground model, or takes a national ground model ready-made, and reports how good the ground data is."),
                      Tool(name: "import_terrain", title: "Use your own data", does: "Reads a ground model (GeoTIFF) or point cloud (LAS, LAZ) from this Mac into the project."),
+                     Tool(name: "add_points", title: "Add your points", does: "Reads your samples, cores or GPS readings from a CSV, keeps them on this Mac, and shows them on the map and on slices."),
+                     Tool(name: "follow_height", title: "Follow a height", does: "Shades the ground below a height on the map, to follow an old lake level, a terrace or a flood line."),
+                     Tool(name: "export_ground", title: "Export the ground", does: "Saves each area's heights as a GeoTIFF and your points as GeoJSON, for QGIS or ArcGIS, under private/."),
                      Tool(name: "view_terrain", title: "View the ground", does: "Shows all of the ground at reduced size."),
                      Tool(name: "render_tiles", title: "Render the tiles", does: "Draws every tile in one view (sky view, hillshade, local relief) so the map can show them that way."),
                      Tool(name: "make_tiles", title: "Cut into tiles", does: "Cuts the ground into overlapping tiles to look at.")]),
@@ -529,6 +532,9 @@ enum ToolGuide {
         case "suggest_project": return ("folder.badge.plus", "Offered a project: \(s("name"))")
         case "find_data": return ("magnifyingglass", "Looked for open lidar over the area")
         case "import_terrain": return ("tray.and.arrow.down", "Added your own file")
+        case "add_points": return ("mappin.and.ellipse", "Added your own points")
+        case "follow_height": return ("water.waves", "Shaded the ground below a height")
+        case "export_ground": return ("square.and.arrow.up", "Saved the ground for mapping software")
         case "suggest_decision": return ("dig.brush", "Suggested a decision for \(s("candidate"))")
         case "fetch_terrain": return ("arrow.down.circle", "Fetched the ground from \(s("dataset").split(separator: ":").last.map(String.init) ?? "")")
         case "view_terrain": return ("dig.mound", "Looked at all of the ground")
