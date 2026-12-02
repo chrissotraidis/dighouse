@@ -425,6 +425,10 @@ Swift changes made from Windows, to be checked in the running Mac app:
     - Found: the Toolbox's What it can read drew itself again for each of the 33 services as its status check answered. It now draws again at most twice a second.
     - Still over: 270 to 320 ms once a session, the first time What it can read is drawn (the world map and 33 tiles), and about 300 ms at start. One run showed 804 ms on going back to Home and did not repeat in four more.
     - A ReadyToRun build did not change these clearly, so it is not used.
+  - **Narrator and the keyboard.** On 18 screens, every control has a name a screen reader can say: buttons, links, boxes and sliders. Checked through UI Automation, the same channel Narrator reads; Narrator itself was not run. The screens were a project's overview and five tabs, Home, the Toolbox's three parts, Settings' six parts and New project.
+    - On Home, Tab walked 40 controls in reading order, the page first and then the sidebar.
+    - Space and Enter each pressed the control that had the keyboard.
+    - Decide's keys are in its interface test.
   - **Not done in this pass:** the crash inside WinUI, which has not come back.
 - **2026-12-02, 18:15 JST (2026-12-02, 09:15 UTC). Where things stand: the handoff.** Branch `codex/windows-handoff`. W7 was merged as #15 when its six checks went green.
   - **Goals.** W0 to W7 are done and merged into `codex/windows` (#6 to #15). The draft pull request from `codex/windows` into `main` is open for Chris and is not merged.
