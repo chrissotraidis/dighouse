@@ -418,6 +418,14 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 19:05 JST (2026-12-02, 10:05 UTC). After W7, pass 1: what was left open, and speed.** Branch `codex/windows-after-w7-1`.
+  - **A calibration test lands where projects are listed.** The agent once passed `start_calibration` a folder of its own (`~\Dighouse\chillicothe-calibration`), and the test was made inside it, where the sidebar does not look. `answers.start` now puts a test beside a folder that does not exist yet, or beside a project, in the folder that holds projects. The tool's words to the model are unchanged, so the benchmark is untouched. New offline test: `test_a_blind_test_is_made_where_projects_are_listed` (82 offline tests).
+  - **Stalls are measured.** `-measure YES` starts `Perf.cs`, the Windows twin of the Mac's stall watcher: a thread notes in `perf.log` every time the window's thread does not answer within 250 ms, with the page it was on, and names any screen that took 60 ms or more to build.
+    - Walk measured, with the stand-in engine and a fresh home: Toolbox and its tabs, Settings' parts, New project and Home; separately, a project on real ground, its five tabs and Decide.
+    - Found: the Toolbox's What it can read drew itself again for each of the 33 services as its status check answered. It now draws again at most twice a second.
+    - Still over: 270 to 320 ms once a session, the first time What it can read is drawn (the world map and 33 tiles), and about 300 ms at start. One run showed 804 ms on going back to Home and did not repeat in four more.
+    - A ReadyToRun build did not change these clearly, so it is not used.
+  - **Not done in this pass:** the crash inside WinUI, which has not come back.
 - **2026-12-02, 18:15 JST (2026-12-02, 09:15 UTC). Where things stand: the handoff.** Branch `codex/windows-handoff`. W7 was merged as #15 when its six checks went green.
   - **Goals.** W0 to W7 are done and merged into `codex/windows` (#6 to #15). The draft pull request from `codex/windows` into `main` is open for Chris and is not merged.
   - **Seen with the real engine** (6.1 Terra), on this PC:

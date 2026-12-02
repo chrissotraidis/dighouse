@@ -629,6 +629,9 @@ public sealed class DataTab : View
         online.Clear();
         partly.Clear();
         Probed?.Invoke();
+        // Each answer is shown as it comes, but the tab is drawn again at most twice a second: drawn for each of the
+        // services, it held the window up.
+        var told = DateTime.Now;
         // Each service is asked at once, and says how it stands as soon as it answers.
         await Task.WhenAll(ToolGuide.AllSources.Select(async s =>
         {
@@ -639,7 +642,7 @@ public sealed class DataTab : View
             var ok = await main;
             online[s.Name] = ok;
             if (ok && !second) partly.Add(s.Name);
-            Probed?.Invoke();
+            if ((DateTime.Now - told).TotalMilliseconds >= 500) { told = DateTime.Now; Probed?.Invoke(); }
         }));
         checkedAt = DateTime.Now;
         checking = false;
