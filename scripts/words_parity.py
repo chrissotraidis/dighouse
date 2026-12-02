@@ -27,7 +27,7 @@ WORDS = [
     ("Move to Trash", "Move to the Recycle Bin"),
 ]
 MENU = "The Mac's menu bar. Windows has no menu bar: these are buttons on the page, Ctrl keys and Ctrl+K."
-PERF = "A line of perf.log, the Mac's timing log for checks by agents. Windows has none yet."
+PERF = "A line of perf.log, the Mac's timing log for checks by agents. Windows has the stall watcher (Perf.cs) without the scripted tour."
 MAPS = "The Mac's maps are Apple's. Windows uses OpenStreetMap and says so in its own words (PARITY.md, allowed differences)."
 # Text that belongs to the Mac alone: the start of the text, and why Windows has no twin for it.
 ALLOWED: dict[str, str] = {

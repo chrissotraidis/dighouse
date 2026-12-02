@@ -72,6 +72,8 @@ public partial class App : Application
         };
         Window.Activate();
         Notifications.Start();
+        Perf.StartWatching(Window.DispatcherQueue);
+        State.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(AppState.Route) or nameof(AppState.Tab) or nameof(AppState.Reviewing)) Perf.Label = State.Reviewing ? "Decide" : State.Route == Route.Chat && State.Store.Current is not null ? $"project {State.Tab}" : State.Route.ToString(); };
         // The PC stays awake while work runs, and a person who is elsewhere hears when second opinions are in, as on the
         // Mac: looked at every few seconds on the window's own thread.
         var awake = Window.DispatcherQueue.CreateTimer();

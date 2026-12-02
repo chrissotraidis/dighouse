@@ -201,6 +201,12 @@ def start(folder: str | Path, site: str) -> dict:
     from .project import lasting_folder
     k = key(site)
     folder = lasting_folder(folder)
+    # The folder is where projects are kept, so the test is listed beside them. An agent sometimes names a folder of its
+    # own ("…-calibration") or passes a project; the test then goes beside it, where the app looks, not one level down.
+    while not folder.is_dir() or (folder / "PROJECT.md").exists():
+        if folder.parent == folder:
+            break
+        folder = folder.parent
     n = 1
     while (folder / f"blind-test-{today()}-{n}").exists():
         n += 1

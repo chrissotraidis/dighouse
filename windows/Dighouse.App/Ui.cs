@@ -308,5 +308,12 @@ public abstract class View : UserControl
         DispatcherQueue.TryEnqueue(() => { pending = false; if (IsLoaded) Redraw(); });
     }
 
-    public void Redraw() => Content = Build();
+    public void Redraw()
+    {
+        if (!Perf.On) { Content = Build(); return; }
+        // Measured: a screen that takes long to build is named in perf.log, so a stall can be traced to it.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Content = Build();
+        if (clock.ElapsedMilliseconds >= 60) Perf.Log($"built {GetType().Name} in {clock.ElapsedMilliseconds} ms");
+    }
 }

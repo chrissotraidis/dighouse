@@ -686,6 +686,18 @@ def test_a_poor_calibration_stops_the_search(tmp_path, monkeypatch, survey):
     answers.guard_calibration(p)  # no longer raises
 
 
+def test_a_blind_test_is_made_where_projects_are_listed(tmp_path, monkeypatch):
+    """A test goes in the folder that holds projects. Given a folder that does not exist yet, or a project, the agent's
+    calibration once went one level down, where the app does not look; it goes beside it now."""
+    monkeypatch.setenv("DIGHOUSE_CACHE", str(tmp_path / "cache"))
+    # The test's own folder is under the system's temporary folder, which the tools rightly avoid; here it holds projects.
+    monkeypatch.setattr(system, "temp_dirs", lambda: [])
+    named = server.start_test(str(tmp_path / "chillicothe-calibration"), "cahokia")["project"]
+    assert Path(named).parent == tmp_path and not (tmp_path / "chillicothe-calibration").exists()
+    search = Project.create(tmp_path / "search", "Search", "What is here?", [-90.07, 38.65, -90.05, 38.67])
+    beside = server.start_test(str(search.root), "cahokia")["project"]
+    assert Path(beside).parent == tmp_path
+
 def test_blind_map_check_names_nothing():
     """In a blind test the map check gives kinds of things, never their names."""
     from dighouse import checks
