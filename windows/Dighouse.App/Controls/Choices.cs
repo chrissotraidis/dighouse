@@ -58,18 +58,25 @@ public static class StepSlider
             TickFrequency = 1, TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.Inline, Value = Math.Max(0, steps.ToList().IndexOf(value)),
             IsThumbToolTipEnabled = false, RequestedTheme = ElementTheme.Dark, Foreground = Theme.AccentDeep,
         };
-        slider.Resources["SliderTrackValueFill"] = Theme.AccentDeep;
-        slider.Resources["SliderTrackValueFillPointerOver"] = Theme.AccentDeep;
-        slider.Resources["SliderTrackValueFillPressed"] = Theme.AccentDeep;
-        slider.Resources["SliderThumbBackground"] = Theme.Primary;
-        slider.Resources["SliderThumbBackgroundPointerOver"] = Theme.Primary;
-        slider.Resources["SliderThumbBackgroundPressed"] = Theme.Primary;
+        Themed(slider);
         slider.Named("Thinking effort");
         slider.ValueChanged += (_, e) =>
         {
             var at = (int)Math.Round(e.NewValue);
             if (at >= 0 && at < steps.Count && steps[at] != value) { value = steps[at]; set(value); }
         };
+        return slider;
+    }
+
+    /// A slider in the look's colours, where Windows would draw its own accent colour.
+    public static Slider Themed(Slider slider)
+    {
+        slider.RequestedTheme = ElementTheme.Dark;
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            slider.Resources["SliderTrackValueFill" + state] = Theme.AccentDeep;
+            slider.Resources["SliderThumbBackground" + state] = Theme.Primary;
+        }
         return slider;
     }
 }

@@ -42,6 +42,8 @@ public sealed class DecideView : View
     string reason = "", progress = "";
     bool busy, started;
     string? problem, said;
+    /// The card of the find shown now, kept while it is the same find, so a redraw keeps its pictures and its state.
+    FindCard? card;
 
     static Candidate? Find(string id) => Store.Candidate(id);
     Candidate? Current => index >= 0 && index < needs.Count ? Find(needs[index]) : null;
@@ -51,7 +53,13 @@ public sealed class DecideView : View
 
     static void Close() => App.Reviewing = false;
 
-    public DecideView() => PreviewKeyDown += Keys;
+    /// The keys work wherever the keyboard is while Decide is open, as the Mac's shortcuts do: they are heard at the
+    /// window's root. A reason being typed keeps its letters (Keys returns while a reason is asked for).
+    public DecideView()
+    {
+        Loaded += (_, _) => { if (XamlRoot?.Content is UIElement root) root.PreviewKeyDown += Keys; };
+        Unloaded += (_, _) => { if (XamlRoot?.Content is UIElement root) root.PreviewKeyDown -= Keys; };
+    }
 
     /// What still stands between a find and "no match in the sources read", in a person's words.
     static List<string> ReportBlockers(Candidate c)
@@ -151,7 +159,7 @@ public sealed class DecideView : View
             }
         }
         return Ui.H(14, Ui.Text("Decide", 17, Ui.Semibold), shortSession is { } n ? Ui.Text($"The strongest {n}", 12.5, color: Theme.Dim) : null, steps, Ui.Spacer(), second,
-            new SecondaryButton("Close", action: Close)).Margin(24, 12);
+            new SecondaryButton("Close", action: Close).Named("Close Decide").Tip("Escape")).Margin(24, 12);
     }
 
     static FrameworkElement Message(string text, (string title, Action action)? button = null)
@@ -166,7 +174,12 @@ public sealed class DecideView : View
     FrameworkElement NeedsStep()
     {
         if (Current is { } c)
-            return Ui.V(0, Ui.Scroll(FindCard(c, $"{index + 1} of {needs.Count}").Margin(24).MaxWidth(900)).Fill(), Pieces.Hairline(), DecisionBar(c).Margin(24, 12));
+        {
+            var position = $"{index + 1} of {needs.Count}";
+            if (card?.Tag as string != c.Id + position) card = new FindCard(c, position) { Tag = c.Id + position };
+            if (card.Parent is ScrollViewer before) before.Content = null;
+            return Ui.V(0, Ui.Scroll(card.Margin(24).MaxWidth(900)).Fill(), Pieces.Hairline(), DecisionBar(c).Margin(24, 12));
+        }
         if (shortSession is { } size)
         {
             // A short session ends with what is left, not "nothing waits": the rest of the project still does.
@@ -176,50 +189,25 @@ public sealed class DecideView : View
         }
         if (BulkLeft.Count > 0)
             return Message($"Nothing more needs you one at a time. {BulkLeft.Count} routine find{(BulkLeft.Count == 1 ? "" : "s")} to agree with.", ("Agree in bulk", () => { step = Steps.Bulk; Later(); }));
-        return Message(made.Count == 0 ? "Nothing waits for a decision." : "Every find here is decided.", ("Close", Close));
+        return Ui.V(16, HorizontalAlignment.Center, Message(made.Count == 0 ? "Nothing waits for a decision." : "Every find here is decided.", ("Close", Close)), LayerOffer()).Middle();
     }
 
-    /// One find, laid out to be read at a glance: what the agent and the second model say, the pictures, and the checks.
-    static FrameworkElement FindCard(Candidate c, string position)
+    /// Finds kept on the map that the second model calls built, one press away.
+    UIElement? LayerOffer()
     {
-        var rank = Ui.Box(Ui.Text(c.Rank, 12, Ui.Bold, Theme.Black()).Centre().Middle(), c.Rank == "A" ? Theme.Green : c.Rank == "B" ? Theme.Tan : Theme.Ink(0.5), 12).Size(24, 24)
-            .Tip(c.Rank == "A" ? "The shape, the agent's eye and the second opinion all say built." : c.Rank == "B" ? "Two of the three checks say built." : "One check or none says built.");
-        var parts = new List<UIElement?>
+        var built = Store.Candidates.Where(c => c.Group == Group.Layer && c.SecondSaysBuilt == true && !needs.Contains(c.Id)).ToList();
+        var kept = Store.Candidates.Count(c => c.Group == Group.Layer);
+        if (kept == 0) return null;
+        var words = Ui.Text($"{kept} find{(kept == 1 ? " is" : "s are")} kept on the map: measured rises and shapes the bulk look pointed at that the second model did not call built, and rises whose shape ranks in the lower half here.",
+            12.5, color: Theme.Dim, wrap: true).MaxWidth(460);
+        words.TextAlignment = TextAlignment.Center;
+        return Ui.V(8, HorizontalAlignment.Center, words, built.Count == 0 ? null : new SecondaryButton($"Look at the {built.Count} the second model calls built", action: () =>
         {
-            Ui.H(10, rank, Ui.Text($"{c.Id} {c.Name}", 20, Ui.Bold, wrap: true).Fill(), Ui.Text(position, 12.5, color: Theme.Faint)),
-        };
-        var says = new List<UIElement?>();
-        if (c.Likely is { } likely && Candidate.Labels.GetValueOrDefault(likely.Status) is { } label)
-        {
-            says.Add(Ui.Text($"Probably {label.ToLowerInvariant()}", 15, Ui.Semibold, wrap: true));
-            says.Add(Ui.Text(likely.Reason, 13, color: Theme.Dim, wrap: true));
-            says.Add(Ui.Text($"Suggested by {likely.By}.", 12, color: Theme.Faint, wrap: true));
-        }
-        else
-        {
-            says.Add(Ui.Text("No suggestion yet", 15, Ui.Semibold));
-            says.Add(Ui.Text("Nobody has said what this find probably is. Look at the pictures and the checks, and decide yourself.", 13, color: Theme.Dim, wrap: true));
-        }
-        if (c.Checks.Obj("second_look") is { } look)
-            says.Add(Ui.Text($"{look.Str("model") ?? "The second model"}: {look.Str("note") ?? ""} " + RecordsView.SecondMeaning(look.Bool("agrees") == true), 12.5, color: Theme.Dim, wrap: true));
-        parts.Add(Ui.Box(Ui.V(6, says.ToArray()), Theme.Brush("tan", 0.08), 12, new Thickness(14), Theme.Brush("tan", 0.25)));
-
-        FrameworkElement? Pictured(FrameworkElement? picture, string caption) => picture is null ? null : Ui.V(4, picture, Ui.Text(caption, 11.5, color: Theme.Faint, wrap: true));
-        var relief = Images.Load(c.Relief);
-        var pictures = new[]
-        {
-            Pictured(relief is null ? null : Images.Around(relief, c.X, c.Y, Store.CloseSide(c), 8).Shaped(1), $"The ground {(int)ProjectStore.CloseMetres} m across, the find in the middle"),
-            Pictured(relief is null ? null : Images.Whole(relief, 420), "Its whole tile"),
-            Pictured(Images.Load(c.Section) is { } slice ? Images.Whole(slice, 420) : null, "A slice through it: " + Candidate.HeightWords(c.Checks)),
-        }.OfType<FrameworkElement>().ToArray();
-        if (pictures.Length > 0) parts.Add(new CardGrid(pictures) { Least = 240, Gap = 12 });
-        if (c.Evidence.Count > 0) parts.Add(Ui.V(4, Ui.Text("Evidence", 14, Ui.Semibold), Ui.Text(c.Evidence[0], 13, color: Theme.Dim, wrap: true)));
-        if (c.Checks.Obj("modern") is { } modern) parts.Add(Ui.V(4, Ui.Text("Open maps", 14, Ui.Semibold), Ui.Text(RecordsView.MapMeaning(modern), 13, color: Theme.Dim, wrap: true)));
-        var read = c.Sources.Where(s => s.Status == "read").ToList();
-        if (read.Count > 0)
-            parts.Add(Ui.V(4, [Ui.Text("What is published", 14, Ui.Semibold), .. read.Take(4).Select(s => (UIElement)Ui.Text($"{s.Title}: {s.Finding}", 13, color: Theme.Dim, wrap: true))]));
-        parts.Add(new SecondaryButton("Its whole record", action: () => { Close(); App.ShowRecords(c.Id); }).Left());
-        return Ui.V(16, parts.ToArray());
+            needs.AddRange(built.Select(c => c.Id));
+            index = needs.IndexOf(built[0].Id);
+            step = Steps.Needs;
+            Later();
+        }));
     }
 
     static UIElement KeyCap(string key)
@@ -285,13 +273,15 @@ public sealed class DecideView : View
         return Ui.V(8, Ui.H(8, buttons.ToArray()), suggestion is not null && OpenItems(c, suggestion.Status) is { } still ? Ui.Text(still, 11.5, color: Theme.Amber, wrap: true) : null, Footnote());
     }
 
-    /// The keys of the review: N, M, P and R choose, Return agrees, S skips, the left arrow goes back, Ctrl+Z undoes.
+    /// The keys of the review: N, M, P and R choose, Return agrees, S skips, the left arrow goes back, Ctrl+Z undoes;
+    /// 1 to 9 draw the close view another way, and D turns the slice.
     void Keys(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (step != Steps.Needs || changing is not null || busy || Current is not { } c) return;
         var control = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (control && e.Key == VirtualKey.Z) { e.Handled = true; _ = UndoLast(); return; }
         if (control) return;
+        if (card?.Key(e.Key) == true) { e.Handled = true; return; }
         if (Choices.FirstOrDefault(d => d.key == e.Key) is { status: not null } d && d.status != c.Likely?.Status) { e.Handled = true; (reason, changing) = ("", d.status); Later(); }
         else if (e.Key == VirtualKey.S) { e.Handled = true; Move(1); }
         else if (e.Key == VirtualKey.Left && index > 0) { e.Handled = true; Move(-1); }

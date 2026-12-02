@@ -100,6 +100,17 @@ PORTS = [
              "public static readonly (string Name, bool Full, double[] Ring)[] Registers = ["),
         ],
     },
+    {
+        # The nine ways of drawing a find's close view, on its card in Decide (FindCard.views on the Mac).
+        "swift": "app/Sources/Dighouse/Decide.swift",
+        "cs": "windows/Dighouse.Core/Decide.Data.cs",
+        "class": "CloseViews",
+        "types": [],
+        "enums": {},
+        "lists": [
+            ("static let views: [(style: String, title: String, shows: String)] = [", "public static readonly (string Style, string Title, string Shows)[] All = ["),
+        ],
+    },
 ]
 
 
