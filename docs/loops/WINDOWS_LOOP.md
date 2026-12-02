@@ -418,6 +418,9 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 23:40 JST (2026-12-02, 14:40 UTC). After W7, pass 7: layouts at 1280 × 800.** Branch `codex/windows-after-w7-7`.
+  - **What was found fits a narrow column.** Beside the map at 1280 × 800, the project page's heading was cut to "What was fo" and its counts were squeezed into a thin strip by the two buttons beside them. Under 640 px the buttons now go on their own line below the counts. Seen in `project-1280.png`, made again by `LayoutTests`; Decide's tests pass too.
+  - The other 1280 pictures (Decide, the Toolbox, How it looks, New project, Home's map) were looked at again and show nothing cut.
 - **2026-12-02, 22:50 JST (2026-12-02, 13:50 UTC). After W7, pass 6: staying awake, seen, and a bug under it.** Branch `codex/windows-after-w7-6`.
   - **The PC was never held awake.** The timer that holds it while work runs, and says "Second opinions are in", was kept only in a local variable. .NET collected it and it stopped, so the hold was never set; W6 could not tell, because another program held the PC awake. It is kept in a field now.
   - **Seen.** With `-measure YES`, `Awake` writes Windows' answer to each call to `perf.log`. With the stand-in engine, Find and report back logged "awake held, before 0x80000000", and closing the app logged "awake let go, before 0x80000001": the window's thread had held the system awake.

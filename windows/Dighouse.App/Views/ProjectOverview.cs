@@ -10,6 +10,7 @@ public sealed class ProjectOverview : View
     static AppState App => Dighouse.App.State;
     static ProjectStore Store => App.Store;
     bool wide = true;
+    bool roomy = true;
 
     sealed record Stage(string Id, string Icon, string Title, string Plain, bool Done, string Detail);
 
@@ -24,6 +25,9 @@ public sealed class ProjectOverview : View
         {
             var now = e.NewSize.Width >= 480;
             if (now != wide) { wide = now; Later(); }
+            // What was found's title and its two buttons need more room than a row of the rest.
+            var room = e.NewSize.Width >= 640;
+            if (room != roomy) { roomy = room; Later(); }
         };
     }
 
@@ -229,7 +233,7 @@ public sealed class ProjectOverview : View
             UIElement buttons = wide ? Ui.H(8, main, other).Left().Margin(52, 0, 0, 0) : Ui.V(8, HorizontalAlignment.Left, main, other);   // aligns under an icon
             parts.Add(Ui.Box(Ui.V(14, words, buttons), Theme.Brush("tan", 0.08), 14, new Thickness(16), Theme.Brush("tan", 0.3)));
         }
-        if (Store.Candidates.Count > 0) parts.Add(FoundStrip());
+        if (Store.Candidates.Count > 0) parts.Add(FoundStrip(roomy));
         parts.Add(new ProjectChats());
 
         var rows = new List<UIElement?>();
@@ -302,7 +306,9 @@ public sealed class ProjectOverview : View
 
     /// What the search found, best first: the finds waiting for a person, then the strongest of the rest, each with its
     /// picture and where it stands. A press opens it in Decide, or its record once it is decided or kept on the map.
-    static UIElement FoundStrip()
+    /// What was found: its counts, the buttons, and the strongest finds' pictures. In a narrow column the buttons go
+    /// under the counts, so the title is never cut.
+    static UIElement FoundStrip(bool roomy)
     {
         var all = Store.Candidates;
         var needs = Store.NeedsYou;
@@ -311,12 +317,16 @@ public sealed class ProjectOverview : View
         var decided = all.Count(c => !c.Waiting);
         var counts = new[] { $"{needs.Count} need{(needs.Count == 1 ? "s" : "")} you", $"{Store.ToAgree.Count} to agree with", $"{Store.OnMap} kept on the map", $"{decided} decided" }.Where(p => !p.StartsWith("0 ")).ToList();
         var n = Math.Min(AppState.ShortSession, needs.Count);
-        var head = Ui.H(8, VerticalAlignment.Top, Ui.V(2, Ui.Text("What was found", 14, Ui.Semibold),
-                Ui.Text($"{all.Count} find{(all.Count == 1 ? "" : "s")}" + (counts.Count == 0 ? "" : ": " + string.Join(", ", counts)) + ". The strongest first.", 12.5, color: Theme.Dim, wrap: true)).Fill(),
+        var words = Ui.V(2, Ui.Text("What was found", 14, Ui.Semibold),
+            Ui.Text($"{all.Count} find{(all.Count == 1 ? "" : "s")}" + (counts.Count == 0 ? "" : ": " + string.Join(", ", counts)) + ". The strongest first.", 12.5, color: Theme.Dim, wrap: true));
+        UIElement?[] buttons =
+        [
             needs.Count > 0 ? new SecondaryButton($"Decide the strongest {n}", "dig.brush", action: () => App.OpenDecide(limit: AppState.ShortSession))
                 .Tip($"The {n} finds most checks agree on, one at a time, then stop. Ten minutes or so.") : null,
             new SecondaryButton("On the map", "map", action: () => { App.Tab = WorkTab.Map; App.Route = Route.Chat; if (App.Layout == PaneLayout.Chat) App.Layout = PaneLayout.Split; })
-                .Tip("Every find on the map of the project."));
+                .Tip("Every find on the map of the project."),
+        ];
+        var head = roomy ? Ui.H(8, VerticalAlignment.Top, [words.Fill(), .. buttons]) : Ui.V(8, words, new Flow(buttons) { Gap = 8 });
         var cards = best.Select(c => (UIElement)Card(c, waiting.Contains(c.Id))).ToArray();
         return Ui.V(10, head, new CardGrid(cards) { Least = 128 * Theme.Scale, Gap = 10 });
     }
