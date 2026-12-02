@@ -117,7 +117,7 @@ windows/
   Dighouse.App/           WinUI 3: Views/, Controls/, Themes/Theme.xaml, Web/ (map, 3D)
   Dighouse.Tests/         xUnit for Core, including the shared fixtures
   Dighouse.UITests/       FlaUI tests of the running app
-  scripts/                env.ps1, start.ps1, press.ps1, keys.ps1, drag.ps1, screenshot.ps1, make_icons.py (package.ps1 in W6)
+  scripts/                env.ps1, start.ps1, press.ps1, keys.ps1, drag.ps1, screenshot.ps1, make_icons.py, package.ps1
 tests/fixtures/shared/    data both apps must read the same way, and what each must make of it
 scripts/fake_engine.py    the stand-in engine
 docs/windows/pictures/    screenshots of the Windows app
@@ -416,6 +416,24 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 16:20 JST (2026-12-02, 07:20 UTC). W6: install, update and the rest.** Branch `codex/windows-w6`, one pull request into `codex/windows`. W5b was merged as #13 when its six checks went green.
+  - **Where it installs, checked first.** Velopack installs for the current user in `%LOCALAPPDATA%\<pack id>` and removes that folder when the app is uninstalled. The pack id is `DighouseApp`, so the app goes in `%LOCALAPPDATA%\DighouseApp` and the engine, tools, settings and keys in `%LOCALAPPDATA%\Dighouse` are never touched. Seen: uninstalling removed the app's folder, its Start menu entry and its line in Installed apps, and left `%LOCALAPPDATA%\Dighouse` (8 entries, settings among them) and the five projects as they were.
+  - **Built.**
+    - `windows/scripts/package.ps1` publishes the app self-contained, puts a copy of the tools beside it (as `app/scripts/bundle.sh` does for the Mac), runs `vpk pack` (Velopack 1.2.161) and writes `SHA256SUMS`. On this PC it writes to `D:\DighouseDev\release`: `DighouseApp-win-Setup.exe` is 110 MB. The Windows CI job now makes the same files and keeps the Setup file and `SHA256SUMS` as an artifact for a week. Nothing is published.
+    - `Program.cs` starts the app, so Velopack's installer speaks to it first. The project file copies the resource index and compiled XAML into what is published: without them the first installed copy closed at once (the colours in `Themes/Theme.xaml` could not be found; the reason was in `crash.log`).
+    - The update check reads the release's files and offers the PC its own: Download for Windows beside What is new, on Home (as on the Mac) and in Settings.
+    - Notifications through the Windows App SDK, only when Dighouse is not in front; pressing one brings the window forward. The PC stays awake while work runs (`SetThreadExecutionState`, looked at every 5 s).
+    - git in a project folder names that folder safe for the one command, in the tools (`project.git_args`) and in the app. On D: here, which does not record owners, git refused a project ("dubious ownership") until then.
+  - **Seen.**
+    - The installed copy on an empty home (`DIGHOUSE_HOME`): the welcome guide found the engine, prepared the 68 tools from the copy beside the app (about four minutes with nothing in uv's cache), and stopped at signing in, which needs Chris.
+    - The installed copy on Chris's own home, with 6.1 Terra: Find and report back at Chillicothe looked at all 16 tiles, marked 19 finds and wrote its report. Minimised meanwhile, it sent "The search report is ready", which Windows recorded under `velopack.DighouseApp`.
+    - The interface tests against the installed copy (`DIGHOUSE_APP`): see Tests below.
+    - A faked newer version (`-fakeLatest 9.9.9`) showed the line with Download for Windows on Home.
+    - From the tools in a shell without the checkout's settings: a project asked for in Temp goes to `~\Dighouse`; one in OneDrive Documents is refused with the reason; a project on D: keeps its history.
+    - Calibration, for the first time on Windows: during that search the agent ran a blind test at Mound City on the same Ohio survey before looking at Chillicothe, and it scored 19 of 19 (`blind-scores.json` in the cache). It asked for the folder `~\Dighouse\chillicothe-calibration`, and the tools made the test inside it, one level down, where the app does not look for projects. The Mac's tools do the same. For After W7.
+  - **Tests.** 80 for the logic (and 1 live): one new, that a release offers the PC its installer. 27 for the interface, all passing against the installed copy too. 81 offline tests, of which one fails only on D: (hard links).
+  - **Not seen.** Dighouse's own hold on sleep: Windows' list of holds needs an administrator, and another program held the PC awake. The note of a notification on screen (Windows' record of it was read). Windows' warning for an unsigned file opened by a double click (the checks installed it with `--silent`). Signing in from the installed copy. Download for Windows pressed: there is no release yet.
+  - **Left on the PC.** No installed copy: it was uninstalled after the checks. `D:\DighouseDev\release` holds the installer and `SHA256SUMS`. `D:\DighouseDev\firstrun-0044` and `firstrun-0048` are the empty homes of the first-run checks.
 - **2026-12-02, 15:30 JST (2026-12-02, 06:30 UTC). W5, the second half: the maps, a find's card, the Toolbox, the rest of Settings, 3D and the small rest.** Branch `codex/windows-w5b`, one pull request into `codex/windows`. Written by the second agent.
   - **Built.**
     - *Maps* in WebView2 (`Controls/WebPage.cs`, `Web/newproject.html`): MapLibre 6.20.0 on OpenFreeMap tiles, shipped in `Web/maplibre` with its licence. New project's map (`NewProjectView.Map.cs`) and Home's third tab, The map (`WhereItReaches`). The page is locked to its own files; credit links open in the browser. Where a project's ground is (`Views/Where.cs`): the locator, the tile grid and the slice chart. `Core/Where.cs` asks OpenStreetMap's Nominatim for the nearest town, where the Mac asks Apple, and Open in Maps opens openstreetmap.org. There is no photo layer. `Core/ToolboxAct.Reach.cs` reads the outlines in `ToolboxView.Reach.cs`, which the port script writes.

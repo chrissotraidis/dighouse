@@ -20,7 +20,7 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 
 | Feature | Mac | Windows | Last checked |
 |---|---|---|---|
-| Install, open, and the update check | In 0.2.1 | Not built | |
+| Install, open, and the update check | In 0.2.1 | Works (2026-12-02): `DighouseApp-win-Setup.exe` from `windows/scripts/package.ps1` installed for this user in `%LOCALAPPDATA%\DighouseApp`. It opened on an empty home and its welcome guide set up the engine and the 68 tools as far as signing in; on the person's own home it opened signed in and ran a search with the real engine. A faked newer version offered Download for Windows with the release's Setup file. Uninstalling left `%LOCALAPPDATA%\Dighouse` and the projects. Not seen: signing in from the installed copy, Windows' warning for an unsigned file opened by a double click, and Download for Windows pressed (there is no release to fetch yet) | |
 | Welcome guide: the engine and tools set themselves up | In 0.2.1 | Works (2026-12-01) | |
 | Sign in with ChatGPT, an OpenAI API key, or Claude through Claude Code | In 0.2.1 | Built. Seen: an existing ChatGPT sign-in is used, and the three choices show. Not seen: a sign-in finished in the browser, a real key, Claude Code | |
 | The engine's sandbox and approvals | In 0.2.1 | Built (2026-12-01). The app starts the engine with the Mac's settings and `windows.sandbox="unelevated"`. Seen from a script against the real engine: a write inside the chat's folder worked, and a write to the home folder was refused. Not seen from the running app | |
@@ -29,7 +29,7 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | New project: the map of open lidar, surveys and searched areas | In 0.2.1 | Works (2026-12-02): the world map with where open data reaches, a place found by name, a click moving the area, the open data under it, and Create making a project whose ground the real engine then fetched. Drawn with MapLibre on OpenFreeMap; there is no photo layer | |
 | A search shown live on the map, with the strongest leads | In 0.2.1 | Works (2026-12-02): tiles lit by verdict, finds arriving, and the strongest so far, during two real searches. A tile's glow and a new pin's pulse are not drawn | |
 | Find and report back, and timed sessions | In 0.2.1 | Works (2026-12-02): Find and report back from Search this properly, and a 30-minute timed session from Find something, each started in its own project by the real engine and ended with Stop, which cleared the goal and Working. Not seen: a timed session running to its end, and the report opening by itself at the end of a search outside a test | |
-| Calibration and blind tests with a scorecard | In 0.2.1 | Built (2026-12-02). Seen: the ten known sites with the last score on each, and a test at Mound City Group run by the real engine to its scorecard, 19 of 19. Calibration has no screen of its own on either system: the agent runs it, and it was not seen run | |
+| Calibration and blind tests with a scorecard | In 0.2.1 | Works (2026-12-02): the ten known sites with the last score on each, and a test at Mound City Group run by the real engine to its scorecard, 19 of 19. Calibration has no screen of its own on either system: during a real search at Chillicothe the agent calibrated at Mound City on the same Ohio survey and scored 19 of 19, seen in its files. That test went into a folder one level down, so the sidebar does not list it | |
 | Slices, second opinions, map checks and old maps | In 0.2.1 | Works in part (2026-12-02). Seen: a slice cut from a line on the map; a second opinion asked from a record with the real engine, answered by another model and written to the record; a record's checks listed with their buttons; old maps arriving by themselves on a find's card at Poverty Point. Not seen: a map check run from its button | |
 | Slices give heights above a named datum, how much they are stretched, and a table to save (STUDY_LOOP S1) | Works (2026-12-01, not released) | Works (2026-12-02) | |
 | Your own points from a CSV, on the map and on slices (STUDY_LOOP S2) | Works (2026-12-01, not released) | Works (2026-12-02) | |
@@ -52,11 +52,11 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 | The Toolbox | In 0.2.1 | Works (2026-12-02): its parts, the data sources with their status, the walk through one real search, and Size up a place run by the real engine | |
 | Settings: accounts, models, How it runs, keys, Space used with Clear | In 0.2.1 | Works in part (2026-12-02): the six parts; Claude's account saying how Claude Code stands; Check on a second model answered by the real 6.1 Terra; the free keys up to the box for a token; Space used; Tools found by a word; How it runs; and the row for new versions. Not seen: Clear pressed, a Claude Code sign-in, and a real key saved | |
 | Three looks and five text sizes | In 0.2.1 | Works (2026-12-01) | |
-| Notifications when a search is done | In 0.2.1 | Not built | |
-| Staying awake while a search runs | In 0.2.1 | Not built | |
+| Notifications when a search is done | In 0.2.1 | Works (2026-12-02): the installed copy, minimised during a real search, sent "The search report is ready" for Chillicothe area, and Windows recorded it. The note on screen was not looked at | |
+| Staying awake while a search runs | In 0.2.1 | Built (2026-12-02), not seen: the app holds the PC awake while it works. Windows' list of who holds it needs an administrator, and another program held the PC awake, so Dighouse's own hold could not be told apart | |
 | Report a problem, with coordinates taken out | In 0.2.1 | Built (2026-12-02). Seen: the button on About; the coordinates are taken out by a test read by both apps. Not seen: the GitHub page it opens | |
-| Projects kept out of temporary and synced folders | In 0.2.1 | Not built | |
-| A project's history in git | In 0.2.1 | Not built | |
+| Projects kept out of temporary and synced folders | In 0.2.1 | Works (2026-12-02), from the tools: a project asked for in Temp went to `~\Dighouse`, and one asked for in OneDrive Documents was refused with the reason. Home's offer to move projects out of OneDrive was not seen | |
+| A project's history in git | In 0.2.1 | Works (2026-12-02): each project the real engine made here has its history, and the project page lists it. A project on a drive that does not record owners (D: here) now keeps its history too, seen from the tools in a shell without the checkout's settings | |
 
 ## Before a release
 
