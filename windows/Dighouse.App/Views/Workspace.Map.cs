@@ -832,6 +832,13 @@ public sealed class MapView : View
 
     // MARK: what is selected
 
+    /// A find's ground turned in 3D: its views are drawn first if they are not yet, as Decide does.
+    async Task Turn(Candidate c)
+    {
+        await App.EnsureViews(c);
+        if (File.Exists(AppState.SurfacePath(c))) App.Turning = ($"{c.Id} {c.Name}", AppState.SurfacePath(c));
+    }
+
     FrameworkElement? Selection()
     {
         var tile = Store.Tiles.FirstOrDefault(t => t.Id == Store.SelectedTile);
@@ -843,9 +850,11 @@ public sealed class MapView : View
         {
             parts.Add(Ui.H(8, Ui.Text($"{candidate.Id} {candidate.Name}", 13.5, Ui.Semibold, lines: 1).Fill(), Pieces.Badge(candidate.StatusLabel, candidate.StatusColor), close));
             if (Images.Load(candidate.Section) is { } section) parts.Add(Images.Whole(section, 200, 6));
-            // The views a person checks a find with, one press from the map.
+            // The views a person checks a find with, one press from the map: Decide has the slice, the nine close views,
+            // the old maps and the two flights; 3D opens here.
             parts.Add(Ui.H(8, candidate.Waiting && !candidate.InLayer
                     ? new PrimaryButton("Look closely", action: () => App.OpenDecide(candidate.Id)).Tip("Decide on this find, with its close views, the old maps and the two flights beside it.") : null,
+                new SecondaryButton("3D", action: () => _ = Turn(candidate)) { IsEnabled = App.Engine.Ready }.Tip("The ground 120 m around the find in 3D, with a person for scale."),
                 new SecondaryButton("Record", action: () => App.ShowRecords(candidate.Id))).Left());
         }
         else if (tile is not null)

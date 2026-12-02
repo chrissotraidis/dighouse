@@ -143,7 +143,11 @@ public sealed partial class NewProjectView
                 ["gaps"] = new JsonArray([.. (gapsOn ? gaps : []).Select(g =>
                 {
                     var fewest = g.Lidar && most > 0 ? 1 - Math.Log(1 + g.Sites) / Math.Log(1 + most) : g.Lidar ? 1 : 0;
-                    return (JsonNode)new JsonObject { ["box"] = Numbers([g.West, g.South, g.East, g.North]), ["fill"] = 0.08 + 0.4 * fewest, ["label"] = g.Lidar ? $"{g.Sites}" : "no lidar" };
+                    return (JsonNode)new JsonObject
+                    {
+                        ["box"] = Numbers([g.West, g.South, g.East, g.North]), ["fill"] = 0.08 + 0.4 * fewest, ["label"] = g.Lidar ? $"{g.Sites}" : "no lidar",
+                        ["tip"] = g.Lidar ? $"{g.Sites} site{(g.Sites == 1 ? "" : "s")} on open record in this cell" : "No open lidar the tools read covers this cell",
+                    };
                 })]),
             });
         }

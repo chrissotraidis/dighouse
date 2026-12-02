@@ -77,14 +77,14 @@ public sealed class SettingsPage : View
         Ui.H(16, Ui.V(4, Ui.Text(title, 13.5, Ui.Medium), note.Length > 0 ? Ui.Text(note, 12.5, color: Theme.Dim, wrap: true) : null).Fill(), content).Margin(14, 10);
 }
 
-/// Colours and text size.
+/// Colours, text size, and how a project opens.
 public sealed class LookSettings : View
 {
     static AppState App => Dighouse.App.State;
 
     protected override UIElement Build()
     {
-        Watch(App, nameof(AppState.Look), nameof(AppState.TextSize));
+        Watch(App, nameof(AppState.Look), nameof(AppState.TextSize), nameof(AppState.Layout));
         var looks = Looks.All.Select(look =>
         {
             var chosen = App.Look == look.Name();
@@ -96,9 +96,13 @@ public sealed class LookSettings : View
         var sizes = TextSize.All.Select(size => (UIElement)(App.TextSize == size.id
             ? new PrimaryButton(size.name, action: () => { })
             : new SecondaryButton(size.name, action: () => App.TextSize = size.id))).ToArray();
+        var layouts = Segmented.Make(PaneLayouts.All.Select(layout => (layout, layout.Name(), (string?)layout.Icon())), App.Layout, layout => App.Layout = layout, compact: true);
         return Ui.V(24,
             Pieces.PageSection("Look", "Three looks. Earth is the app icon's own colours.", Ui.H(10, VerticalAlignment.Stretch, looks)),
-            Pieces.PageSection("Text size", "Ctrl and + or − step through the same five sizes.", Ui.H(8, sizes).Left()));
+            Ui.V(10, SettingsPage.GroupTitle("Text and layout"), Pieces.Panel(Ui.V(0,
+                SettingsPage.Row("Text size", "Ctrl and + or − change it too.", Ui.H(8, sizes)),
+                Pieces.Hairline(),
+                SettingsPage.Row("A project opens as", "The chat, the map and work, or both side by side.", layouts)))));
     }
 
     static UIElement Dot(Look look, string colour)

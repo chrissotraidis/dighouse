@@ -171,6 +171,10 @@ public sealed partial class AppState : Observable
         };
         Chat.Effort = () => Effort is { } chosen && Model?.Efforts.Contains(chosen) == true ? chosen : null;
         Chat.Instructions = Instructions;
+        Chat.TimedInstructions = () =>
+            Setup.Skill + $"\nThis is a timed research session, and its home is one project: {Store.Current?.Path ?? "the open project"}. Pass that path as the project argument to every dighouse tool. Name the project after the region you choose (name_project, with the region's box) before calibrating, and add every area you search to it with fetch_terrain and a short area name. Make no other search project; start_calibration makes its blind test as a project of its own, which is expected. Keep the session's record in this project: a run summary (write_summary) for each area."
+            + " Do not record a second opinion yourself: Dighouse asks a different model for each area once you write its summary."
+            + " Continue independently through the deadline. A check you cannot finish is noted as open, never a reason to stop. Before you leave an area, call suggest_decision on each find run_status lists under to_suggest (finds kept on the map need none), so a person only confirms or corrects. Record which decisions need a person.";
         Chat.OnToolFinished = (tool, args) =>
         {
             Store.ReloadIfChanged();
