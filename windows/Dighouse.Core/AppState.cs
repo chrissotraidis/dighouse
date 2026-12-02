@@ -99,6 +99,12 @@ public sealed partial class AppState : Observable
     }
     /// Where you are inside the Toolbox, for the top bar.
     public string? ToolboxDetail { get => toolboxDetail; set => Set(ref toolboxDetail, value); }
+    /// The Toolbox's part on screen, kept in the setting the Mac uses (toolboxPart), so the top bar follows it.
+    public string? ToolboxPart
+    {
+        get => Settings.Shared.String("toolboxPart");
+        set { if (value == ToolboxPart) return; Settings.Shared.Set("toolboxPart", value); Changed(); }
+    }
     public string? ModelID
     {
         get => modelID;

@@ -78,7 +78,7 @@ public sealed partial class AppState
     public void ShowHow(int? stage = null)
     {
         if (stage is { } at) Settings.Shared.Set("tourStage", at);
-        Settings.Shared.Set("toolboxPart", "How a search works");
+        ToolboxPart = "How a search works";
         Show(Route.Toolbox);
     }
 

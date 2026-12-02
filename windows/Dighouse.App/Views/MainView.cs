@@ -126,14 +126,14 @@ public sealed class TopBar(bool narrow) : View
         Route.Home => "Home",
         Route.NewProject => "New project",
         // Where you are in the Toolbox: its tab, and the source open in it.
-        Route.Toolbox => string.Join("  ›  ", new[] { "Toolbox", Settings.Shared.String("toolboxPart"), App.ToolboxDetail }.Where(p => !string.IsNullOrEmpty(p))),
+        Route.Toolbox => string.Join("  ›  ", new[] { "Toolbox", App.ToolboxPart, App.ToolboxDetail }.Where(p => !string.IsNullOrEmpty(p))),
         Route.Settings => "Settings",
         _ => App.Store.Current?.Name ?? App.Chat.Title,
     };
 
     protected override UIElement Build()
     {
-        Watch(App, nameof(AppState.Route), nameof(AppState.Layout), nameof(AppState.ToolboxDetail), nameof(AppState.SizeNote));
+        Watch(App, nameof(AppState.Route), nameof(AppState.Layout), nameof(AppState.ToolboxDetail), nameof(AppState.ToolboxPart), nameof(AppState.SizeNote));
         Watch(App, nameof(AppState.ReportAfterLooks), nameof(AppState.SecondLookBusy), nameof(AppState.Investigating));
         Watch(App.Store, nameof(ProjectStore.Current), nameof(ProjectStore.Status), nameof(ProjectStore.Candidates), nameof(ProjectStore.Downloading));
         Watch(App.Chat, nameof(ChatModel.Active), nameof(ChatModel.Threads), nameof(ChatModel.GeneralThreads), nameof(ChatModel.Running), nameof(ChatModel.Live), nameof(ChatModel.Goals));
