@@ -86,7 +86,7 @@ PORTS = [
         # Where each kind of open data reaches, for the maps. National comes before registers here, because a register
         # names a country's outline and C# fills its lists in the order they are written.
         "swift": "app/Sources/Dighouse/ToolboxView.swift",
-        "cs": "windows/Dighouse.Core/Reach.Data.cs",
+        "cs": "windows/Dighouse.Core/ToolboxView.Reach.cs",
         "class": "Reach",
         "types": [],
         "enums": {},

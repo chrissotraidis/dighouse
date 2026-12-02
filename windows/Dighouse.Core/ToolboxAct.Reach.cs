@@ -1,7 +1,7 @@
 namespace Dighouse;
 
 /// Rough outlines of where each kind of open data reaches, as longitude and latitude pairs in a row. The outlines are
-/// in Reach.Data.cs, copied from ToolboxView.swift by scripts/port_swift_data.py; what is read from them is here, as in
+/// in ToolboxView.Reach.cs, copied from ToolboxView.swift by scripts/port_swift_data.py; what is read from them is here, as in
 /// the extension of Reach in ToolboxAct.swift.
 public static partial class Reach
 {

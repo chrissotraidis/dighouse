@@ -476,13 +476,13 @@
  ],
  "reach_place": [
   [
-   -91.41,
-   32.64,
+   -98.0,
+   39.0,
    "United States"
   ],
   [
-   10.75,
-   59.91,
+   10.0,
+   61.0,
    "Norway"
   ],
   [
@@ -501,8 +501,8 @@
    null
   ],
   [
-   2.35,
-   48.86,
+   2.0,
+   47.0,
    "France"
   ]
  ],
@@ -535,7 +535,7 @@
  ],
  "clean_report": [
   [
-   "Stopped at 32.63721, -91.40765 in tile r001c002",
+   "Stopped at 12.34567, -45.67891 in tile r001c002",
    "Stopped at [removed], [removed] in tile r001c002"
   ],
   [

@@ -81,7 +81,14 @@ public sealed class Running : IDisposable
     public bool Says(string words, double seconds = 10) =>
         Retry.WhileFalse(() => Names().Any(n => n.Contains(words)), TimeSpan.FromSeconds(seconds)).Result;
 
-    public List<string> Names() => Window.FindAllDescendants().Select(e => { try { return e.Name ?? ""; } catch { return ""; } }).Where(n => n.Length > 0).ToList();
+    /// Every name on screen. A reading that times out while the window is busy counts as nothing yet, so the callers
+    /// that wait look again until their own time is up.
+    public List<string> Names()
+    {
+        try { return Window.FindAllDescendants().Select(e => { try { return e.Name ?? ""; } catch { return ""; } }).Where(n => n.Length > 0).ToList(); }
+        catch (System.Runtime.InteropServices.COMException) { return []; }
+        catch (TimeoutException) { return []; }
+    }
 
     /// Press a button by its name, as Narrator's "activate" does. A button that is greyed out is waited for.
     public void Press(string name, double seconds = 30)

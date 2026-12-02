@@ -58,12 +58,12 @@ public class BasicsTests
     [Fact]
     public void AProblemReportIsANewIssueWithTheDetailsAndNoPlace()
     {
-        var link = ProblemReport.Link(["Dighouse 0.2.1 for Windows", "Stopped at 32.63721, -91.40765"]);
+        var link = ProblemReport.Link(["Dighouse 0.2.1 for Windows", "Stopped at 12.34567, -45.67891"]);
         Assert.StartsWith("https://github.com/chrissotraidis/dighouse/issues/new?title=&body=", link);
         var body = Uri.UnescapeDataString(link[(link.IndexOf("body=") + 5)..]);
         Assert.Contains("Dighouse 0.2.1 for Windows", body);
         Assert.Contains("Stopped at [removed], [removed]", body);
-        Assert.DoesNotContain("32.63721", body);
+        Assert.DoesNotContain("12.34567", body);
     }
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
