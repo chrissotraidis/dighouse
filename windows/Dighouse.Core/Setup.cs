@@ -258,6 +258,20 @@ public sealed class Setup : Observable
         return aside;
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
+
+    /// Whether the PC's own processor is ARM, asked of Windows: the app is x64, and under emulation it is told it runs
+    /// on x64.
+    public static bool OnArm
+    {
+        get
+        {
+            try { return IsWow64Process2(System.Diagnostics.Process.GetCurrentProcess().Handle, out _, out var native) && native == 0xAA64; }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+    }
+
     /// Build the tools' private Python environment. Needs uv; takes about a minute the first time.
     public async Task PrepareTools()
     {
@@ -268,6 +282,10 @@ public sealed class Setup : Observable
         env["PATH"] = Path;
         env["UV_PROJECT_ENVIRONMENT"] = Venv;
         env["PYTHONUTF8"] = "1";
+        // On a PC with an ARM processor the tools run on an x64 Python, under Windows' emulation like the app itself:
+        // lazrs, which reads LAZ points, has no ARM build. uv fetches that Python if the PC has none. The Windows ARM
+        // runner checks this on every pull request.
+        if (OnArm) env["UV_PYTHON"] = "cpython-3.12-windows-x86_64-none";
         // An environment left half made (the app was closed, or the PC turned off, while it was being prepared) has no
         // Python in it, and uv refuses to touch such a folder. It is Dighouse's own, so it is cleared and made again.
         try { if (Directory.Exists(Venv) && !File.Exists(Python)) Directory.Delete(Venv, recursive: true); }

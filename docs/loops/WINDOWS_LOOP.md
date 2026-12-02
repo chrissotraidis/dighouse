@@ -418,6 +418,13 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 21:45 JST (2026-12-02, 12:45 UTC). After W7, pass 4: ARM.** Branch `codex/windows-after-w7-4`.
+  - **The tools run on Windows on ARM, on an x64 Python.** A new CI job, "Offline tests (windows-11-arm, x64 Python)", runs on GitHub's Windows ARM runner with `UV_PYTHON=cpython-3.12-windows-x86_64-none`.
+    - First run: uv fetched an x64 Python 3.12.16, `uv sync --locked` installed every package, `lazrs` and the tool server loaded, and the 82 offline tests passed in 3 min 13 s.
+    - `platform.machine()` said ARM64 there: Windows tells the emulated Python the real processor.
+  - **The app does the same.** `Setup.PrepareTools` sets that `UV_PYTHON` when Windows says the PC's own processor is ARM (`IsWow64Process2`). The app itself is x64 and runs under Windows' emulation.
+  - **Not seen:** the app and its installer on an ARM PC. Only the tools were run on ARM, by the runner.
+  - **Checks.** A pull request now has seven: the new ARM job beside the six before.
 - **2026-12-02, 21:00 JST (2026-12-02, 12:00 UTC). After W7, pass 3: tests that keep out of the person's folders, and ARM.** Branch `codex/windows-after-w7-3`.
   - **The offline tests no longer write to the person's own cache.** During pass 1 they recreated `%LOCALAPPDATA%\Dighouse\cache` with a USGS catalog and two map lists, after the handoff had moved that folder aside. A fixture in `tests/conftest.py` now gives every test a cache of the run's own; tests that need an empty one still set their own. That cache was moved to `%LOCALAPPDATA%\Dighouse-aside-2026-12-02-tests-cache`, so the next start is still a first run.
     - Checked after the change: the 82 offline tests and the 80 logic tests ran without making `%LOCALAPPDATA%\Dighouse` or changing anything under `%USERPROFILE%\Dighouse`.
