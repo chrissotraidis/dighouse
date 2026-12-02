@@ -37,6 +37,7 @@ public class LayoutTests
         app.Press("Home");
         app.Press("The map");
         Assert.True(app.Says("The United States"));
+        app.ScrollTo("The United States");
         app.Picture("home-map-1280");
     }
 }

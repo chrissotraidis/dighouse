@@ -134,7 +134,7 @@ public sealed class TopBar(bool narrow) : View
     protected override UIElement Build()
     {
         Watch(App, nameof(AppState.Route), nameof(AppState.Layout), nameof(AppState.ToolboxDetail), nameof(AppState.SizeNote));
-        Watch(App, nameof(AppState.ReportAfterLooks), nameof(AppState.SecondLookBusy));
+        Watch(App, nameof(AppState.ReportAfterLooks), nameof(AppState.SecondLookBusy), nameof(AppState.Investigating));
         Watch(App.Store, nameof(ProjectStore.Current), nameof(ProjectStore.Status), nameof(ProjectStore.Candidates), nameof(ProjectStore.Downloading));
         Watch(App.Chat, nameof(ChatModel.Active), nameof(ChatModel.Threads), nameof(ChatModel.GeneralThreads), nameof(ChatModel.Running), nameof(ChatModel.Live), nameof(ChatModel.Goals));
         Watch(App.Engine, nameof(Engine.Problem));

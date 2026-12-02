@@ -110,6 +110,14 @@ public sealed class Running : IDisposable
 
     public bool Enabled(string name) => Find(name).IsEnabled;
 
+    /// Scroll the page until something named this is on screen, as Narrator does when it reads down a page.
+    public void ScrollTo(string name)
+    {
+        var found = Find(name);
+        if (found.Patterns.ScrollItem.IsSupported) found.Patterns.ScrollItem.Pattern.ScrollIntoView();
+        Thread.Sleep(400);
+    }
+
     /// Put words in a text box, as Narrator's dictation does.
     public void Type(string box, string words)
     {

@@ -6,20 +6,28 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Dighouse;
 
-/// Pictures from disk, read once for each time the file changes.
+/// Pictures from disk. Each use gets its own picture: WinUI draws a picture shared between screens empty once the
+/// first screen that drew it is gone. Windows keeps the decoded file, so a second use costs little.
 public static class Images
 {
-    static readonly Dictionary<string, BitmapImage> cache = [];
+    /// The time each file was first read, to tell a file drawn again (a slice at another stretch) from one unchanged.
+    static readonly Dictionary<string, double> firstSeen = [];
+    static readonly HashSet<string> redrawn = [];
 
     public static BitmapImage? Load(string path)
     {
         if (ProjectStore.Modified(path) is not { } stamp) return null;
-        var key = $"{path}#{stamp}";
-        if (cache.TryGetValue(key, out var hit)) return hit;
-        if (cache.Count > 400) cache.Clear();
-        // The system keeps pictures by their address. A file drawn again (a slice at another stretch) has the same
-        // address, so it is told to read the file.
-        try { return cache[key] = new BitmapImage { CreateOptions = BitmapCreateOptions.IgnoreImageCache, UriSource = new Uri(path) }; }
+        // The system keeps pictures by their address. A file drawn again has the same address, so from then on it is
+        // told to read the file.
+        if (!firstSeen.TryAdd(path, stamp) && firstSeen[path] != stamp) redrawn.Add(path);
+        try
+        {
+            return new BitmapImage
+            {
+                CreateOptions = redrawn.Contains(path) ? BitmapCreateOptions.IgnoreImageCache : BitmapCreateOptions.None,
+                UriSource = new Uri(path),
+            };
+        }
         catch (Exception e) when (e is UriFormatException or IOException) { return null; }
     }
 
