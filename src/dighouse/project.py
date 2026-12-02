@@ -132,11 +132,18 @@ The project's history, newest first. Each run summary is its own file; the dated
 """
 
 
+def git_args(root: Path, *args: str) -> list[str]:
+    """git in a project folder. The folder is named safe for this one command: on a drive that does not record who owns
+    a folder (many external disks on Windows), git refuses it as "dubious ownership". The person's git settings stay as
+    they are."""
+    return ["git", "-c", f"safe.directory={Path(root).resolve().as_posix()}", "-C", str(root), *args]
+
+
 def _git(root: Path, *args: str) -> bool:
     """Run git in the project folder. A project works without git; this only keeps a history when git is there."""
     if not shutil.which("git"):
         return False
-    r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", **system.QUIET)
+    r = subprocess.run(git_args(root, *args), capture_output=True, text=True, encoding="utf-8", **system.QUIET)
     return r.returncode == 0
 
 
@@ -377,7 +384,7 @@ def publish_problems(root: Path) -> list[str]:
     problems = []
     ignored = (root / ".gitignore").read_text(encoding="utf-8").split() if (root / ".gitignore").exists() else []
     problems += [f"{part} is not listed in .gitignore." for part in ("private/", "data/") if part not in ignored]
-    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True, encoding="utf-8", **system.QUIET)
+    listed = subprocess.run(git_args(root, "ls-files", "-z"), capture_output=True, text=True, encoding="utf-8", **system.QUIET)
     if listed.returncode != 0:
         return problems + ["The folder is not a git repository yet."]
     loose = re.compile(LOOSE_COORDINATE)

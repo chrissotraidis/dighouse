@@ -2,6 +2,20 @@ namespace Dighouse.Tests;
 
 public class BasicsTests
 {
+    /// A release holds a file for each system. The PC is offered its installer, and a release without one offers none.
+    [Fact]
+    public void ANewReleaseOffersThePCItsOwnInstaller()
+    {
+        var assets = System.Text.Json.Nodes.JsonNode.Parse("""
+            [{"name": "Dighouse-0.3.0.dmg", "browser_download_url": "https://example.org/Dighouse-0.3.0.dmg"},
+             {"name": "DighouseApp-0.3.0-full.nupkg", "browser_download_url": "https://example.org/DighouseApp-0.3.0-full.nupkg"},
+             {"name": "DighouseApp-win-Setup.exe", "browser_download_url": "https://example.org/DighouseApp-win-Setup.exe"}]
+            """) as System.Text.Json.Nodes.JsonArray;
+        Assert.Equal("https://example.org/DighouseApp-win-Setup.exe", Updates.SetupFile(assets));
+        Assert.Null(Updates.SetupFile(new System.Text.Json.Nodes.JsonArray(assets![0]!.DeepClone())));
+        Assert.Null(Updates.SetupFile(null));
+    }
+
     [Fact]
     public void AKeyIsKeptInItsFileAndTakenOutWhenEmptied()
     {

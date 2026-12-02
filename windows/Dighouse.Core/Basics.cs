@@ -1,5 +1,6 @@
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 
@@ -17,10 +18,12 @@ public sealed partial class Updates : Observable
 {
     public static readonly Updates Shared = new();
     public const string Repository = "chrissotraidis/dighouse";
-    (string version, string page)? newer;
+    /// The installer's name on a release: Velopack names it after the pack's id (windows/scripts/package.ps1).
+    public const string SetupName = "DighouseApp-win-Setup.exe";
+    (string version, string page, string? file)? newer;
 
-    /// The newer version and its release page, when there is one.
-    public (string version, string page)? Newer { get => newer; private set => Set(ref newer, value); }
+    /// The newer version, its release page, and the file for this system on it, when there is one.
+    public (string version, string page, string? file)? Newer { get => newer; private set => Set(ref newer, value); }
 
     /// This copy's version, set by the app at launch.
     public static string Current = "0";
@@ -41,6 +44,10 @@ public sealed partial class Updates : Observable
         return false;
     }
 
+    /// Of a release's files, the installer for Windows. A release that has only the Mac's file offers its page alone.
+    public static string? SetupFile(JsonArray? assets) =>
+        assets?.OfType<JsonObject>().FirstOrDefault(a => a.Str("name") is { } name && name.EndsWith("-win-Setup.exe", StringComparison.OrdinalIgnoreCase))?.Str("browser_download_url");
+
     static readonly HttpClient web = new() { Timeout = TimeSpan.FromSeconds(10), DefaultRequestHeaders = { { "User-Agent", "Dighouse" }, { "Accept", "application/vnd.github+json" } } };
 
     public async Task Check()
@@ -49,7 +56,7 @@ public sealed partial class Updates : Observable
         // -fakeLatest 9.9.9 shows the line without a release, for checking it.
         if (settings.String("fakeLatest") is { Length: > 0 } fake)
         {
-            Newer = IsNewer(fake, Current) ? (fake, $"https://github.com/{Repository}/releases") : null;
+            Newer = IsNewer(fake, Current) ? (fake, $"https://github.com/{Repository}/releases", $"https://github.com/{Repository}/releases/download/v{fake.TrimStart('v', 'V')}/{SetupName}") : null;
             return;
         }
         if (!On) { Newer = null; return; }
@@ -57,7 +64,7 @@ public sealed partial class Updates : Observable
         if (settings.String("latestVersion") is { Length: > 0 } kept && settings.String("latestPage") is { Length: > 0 } keptPage
             && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - (settings.Number("latestChecked") ?? 0) < 86_400)
         {
-            Newer = IsNewer(kept, Current) ? (kept, keptPage) : null;
+            Newer = IsNewer(kept, Current) ? (kept, keptPage, settings.String("latestFile") is { Length: > 0 } keptFile ? keptFile : null) : null;
             return;
         }
         // Offline, private or with no release yet: nothing is shown and nothing is kept, so it asks again next launch.
@@ -65,10 +72,12 @@ public sealed partial class Updates : Observable
         {
             var info = Json.Parse(await web.GetStringAsync($"https://api.github.com/repos/{Repository}/releases/latest"));
             if (info.Str("tag_name") is not { } tag || info.Str("html_url") is not { } page) return;
+            var file = SetupFile(info?["assets"] as JsonArray);
             settings.Set("latestVersion", tag);
             settings.Set("latestPage", page);
+            settings.Set("latestFile", file ?? "");
             settings.Set("latestChecked", (double)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            Newer = IsNewer(tag, Current) ? (tag, page) : null;
+            Newer = IsNewer(tag, Current) ? (tag, page, file) : null;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
     }

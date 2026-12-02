@@ -24,6 +24,10 @@ public sealed partial class AppState
 
     /// git and GitHub's gh, where Windows keeps them: on the PATH, or in their usual folders.
     public static string? Git => Shell.OnPath("git") ?? Shell.Existing([@"C:\Program Files\Git\cmd\git.exe"]);
+
+    /// git in a project folder, named safe for this one command, as the tools do (project.git_args): a drive that does
+    /// not record who owns a folder makes git refuse it otherwise.
+    static string[] InFolder(string root, params string[] args) => ["-c", $"safe.directory={Path.GetFullPath(root).Replace('\\', '/')}", "-C", root, .. args];
     static string? GithubTool => Shell.OnPath("gh") ?? Shell.Existing([@"C:\Program Files\GitHub CLI\gh.exe",
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GitHub CLI", "gh.exe")]);
 
@@ -31,9 +35,9 @@ public sealed partial class AppState
     public static async Task<(List<(string what, string when)> changes, string remote)> History(string root)
     {
         if (Git is not { } git) return ([], "");
-        var log = await Shell.Run(git, ["-C", root, "log", "-5", "--format=%s%x1f%cr"]);
+        var log = await Shell.Run(git, InFolder(root, "log", "-5", "--format=%s%x1f%cr"));
         var changes = log.code == 0 ? log.output.Split('\n').Select(l => l.TrimEnd('\r').Split('\u001f', 2)).Where(p => p.Length == 2).Select(p => (p[0], p[1])).ToList() : [];
-        var origin = await Shell.Run(git, ["-C", root, "remote", "get-url", "origin"]);
+        var origin = await Shell.Run(git, InFolder(root, "remote", "get-url", "origin"));
         return (changes, origin.code == 0 ? origin.output.Trim() : "");
     }
 
@@ -104,7 +108,7 @@ public sealed partial class AppState
         if (info.Str("remote") is { Length: > 0 } && Git is { } git)
         {
             Step(PublishStep.Working("Sending the new history to GitHub"));
-            var push = await Shell.Run(git, ["push", "-q", "origin", "HEAD"], folder: path);
+            var push = await Shell.Run(git, InFolder(path, "push", "-q", "origin", "HEAD"));
             Step(push.code == 0 ? PublishStep.Done("The new history is on GitHub. private/ and data/ stayed on this PC.") : PublishStep.Failed(push.output.Trim()));
             return;
         }
