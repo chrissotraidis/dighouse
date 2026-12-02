@@ -418,6 +418,32 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 18:15 JST (2026-12-02, 09:15 UTC). Where things stand: the handoff.** Branch `codex/windows-handoff`. W7 was merged as #15 when its six checks went green.
+  - **Goals.** W0 to W7 are done and merged into `codex/windows` (#6 to #15). The draft pull request from `codex/windows` into `main` is open for Chris and is not merged.
+  - **Seen with the real engine** (6.1 Terra), on this PC:
+    - A blind test at Mound City, 19 of 19.
+    - A project made from an area clicked on the New project map, its ground fetched and searched to its report, with a notification from the installed copy.
+    - What is this? and Search this properly; a timed session started and stopped.
+    - Second opinions, a map check, a literature search, and a spot marked by hand.
+    - The sandbox refusing a write outside the chat's folder.
+    - The agent calibrating at Mound City on its own.
+  - **Never seen:**
+    - Signing in from a fresh install (ChatGPT, an API key, Claude Code).
+    - A find under two dated flights; Publish privately (by design).
+    - Dighouse's own hold on sleep; Narrator; a second screen.
+    - Windows' warning for the unsigned installer opened by a double click.
+  - **The PC.**
+    - Nothing is running, and no installed copy is left.
+    - `%LOCALAPPDATA%\Dighouse` was moved to `%LOCALAPPDATA%\Dighouse-aside-2026-12-02`, so Chris's next start is a first run. Moving it back restores the settings, chats, engine sign-in and tools.
+    - `%USERPROFILE%\Dighouse` holds what the checks left, all made by the real engine:
+      - `poverty-point` (W4) and `blind-test-2026-12-01-1` (W5);
+      - `serpent-mound`, `find-something-dec-1` and `chillicothe-area` (W5b);
+      - `chillicothe-calibration`, the agent's own calibration test, one folder down (W6).
+    - `D:\DighouseDev\projects` holds the projects the tests use.
+    - The installer built from the final `codex/windows` is `D:\DighouseDev\release\DighouseApp-win-Setup.exe`, with `SHA256SUMS` beside it.
+  - **The next step** is "After W7", in its order: what is marked not seen, then speed, Narrator and the keyboard, layouts at 1280 × 800, and ARM. Two items from this run go first:
+    - A calibration test made one folder down, where the sidebar does not look.
+    - The one crash inside WinUI.
 - **2026-12-02, 17:20 JST (2026-12-02, 08:20 UTC). W7: parity.** Branch `codex/windows-w7`, one pull request into `codex/windows`. W6 was merged as #14 when its six checks went green.
   - **The Mac's words.** `scripts/words_parity.py` read Swift strings that held a value with quotes of its own (`String(format: "%.1f", x)`) as several broken strings; it now reads them whole. That took the list from 187 to 102. Of those, the real gaps were built: the search's stage and Stop in the top bar, Cancel for a download, Next beside the counts, "Second opinions: N left" in the sidebar, the notice "Second opinions are in", Text and layout with "A project opens as" in How it looks, 3D on the map's card for a find, a tip on each cell of record counts on the New project map, a tip on each document of the project folder, "Look at it closer" on a right click in Agree in bulk, and the timed session's own instructions to the agent. The rest are Mac-only (the menu bar, perf.log, Finder and Apple Maps wording, the Mac's dialogs) and are listed in `ALLOWED` with the reason. It now lists nothing, and `tests/test_windows_parity.py` fails when a Mac text has no Windows twin.
   - **Bugs found and fixed.**
