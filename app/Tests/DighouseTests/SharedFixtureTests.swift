@@ -211,4 +211,11 @@ final class SharedFixtureTests: XCTestCase {
             XCTAssertEqual(wait, (row[2] as? NSNumber)?.doubleValue ?? -1, accuracy: 0.001, "\(row)")
         }
     }
+
+    func testAPointFallsInThePlaceTheOpenDataNames() throws {
+        for row in try Self.rows("reach_place") {
+            let lon = (row[0] as? NSNumber)?.doubleValue ?? 0, lat = (row[1] as? NSNumber)?.doubleValue ?? 0
+            XCTAssertEqual(Reach.place(lon: lon, lat: lat), row[2] as? String, "\(row)")
+        }
+    }
 }

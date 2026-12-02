@@ -216,6 +216,44 @@ public sealed class CardGrid : Panel
     }
 }
 
+/// Children left to right, a gap apart, carried onto a new line when the row is full, as the Mac's Flow does.
+public sealed class Flow : Panel
+{
+    public double Gap = 6;
+
+    public Flow(params UIElement?[] children)
+    {
+        foreach (var child in children) if (child is not null) Children.Add(child);
+    }
+
+    IEnumerable<(UIElement child, Windows.Foundation.Rect place)> Lay(double width)
+    {
+        double x = 0, y = 0, line = 0;
+        foreach (var child in Children)
+        {
+            var size = child.DesiredSize;
+            if (x > 0 && x + size.Width > width) { x = 0; y += line + Gap; line = 0; }
+            yield return (child, new Windows.Foundation.Rect(x, y, size.Width, size.Height));
+            x += size.Width + Gap;
+            line = Math.Max(line, size.Height);
+        }
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        foreach (var child in Children) child.Measure(new Windows.Foundation.Size(available.Width, double.PositiveInfinity));
+        var width = double.IsInfinity(available.Width) ? Children.Sum(c => c.DesiredSize.Width + Gap) : available.Width;
+        var places = Lay(width).Select(p => p.place).ToList();
+        return new Windows.Foundation.Size(places.Count == 0 ? 0 : Math.Min(width, places.Max(p => p.Right)), places.Count == 0 ? 0 : places.Max(p => p.Bottom));
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        foreach (var (child, place) in Lay(final.Width)) child.Arrange(place);
+        return final;
+    }
+}
+
 /// A part of the window that draws itself from the app's state and draws itself again when that state changes, as a
 /// SwiftUI view does. Build makes the whole part; Watch names what it depends on. Several changes at once make one redraw.
 public abstract class View : UserControl

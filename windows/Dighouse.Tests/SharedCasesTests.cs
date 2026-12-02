@@ -89,4 +89,10 @@ public class SharedCasesTests
         foreach (var row in Rows("retry_delay"))
             Assert.True(row[2].Num() == TimedResearch.RetryDelay((JsonObject)row[0]!, row[1].Int()!.Value, DateTimeOffset.Now), row.ToJsonString());
     }
+
+    [Fact]
+    public void APointFallsInThePlaceTheOpenDataNames()
+    {
+        foreach (var row in Rows("reach_place")) Assert.True(row[2].Str() == Reach.Place(row[0].Num()!.Value, row[1].Num()!.Value), row.ToJsonString());
+    }
 }
