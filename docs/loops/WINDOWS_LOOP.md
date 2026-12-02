@@ -418,6 +418,15 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 21:00 JST (2026-12-02, 12:00 UTC). After W7, pass 3: tests that keep out of the person's folders, and ARM.** Branch `codex/windows-after-w7-3`.
+  - **The offline tests no longer write to the person's own cache.** During pass 1 they recreated `%LOCALAPPDATA%\Dighouse\cache` with a USGS catalog and two map lists, after the handoff had moved that folder aside. A fixture in `tests/conftest.py` now gives every test a cache of the run's own; tests that need an empty one still set their own. That cache was moved to `%LOCALAPPDATA%\Dighouse-aside-2026-12-02-tests-cache`, so the next start is still a first run.
+    - Checked after the change: the 82 offline tests and the 80 logic tests ran without making `%LOCALAPPDATA%\Dighouse` or changing anything under `%USERPROFILE%\Dighouse`.
+  - **ARM, checked against PyPI.** Two locked packages have no Windows ARM wheel:
+    - `cryptography` 50.0.2, which comes in through `mcp[crypto]` and `pyjwt`. Version 51.0.0 has ARM wheels.
+    - `lazrs` 0.9.0, which reads LAZ point clouds. It has none, and neither has the other LAZ reader, `laszip` 0.3.0. On ARM, uv would have to build `lazrs` from source with a Rust toolchain a person does not have.
+    - So ARM stays blocked, and bumping `cryptography` alone would not unblock it.
+    - The way round to try next: on ARM, have `Setup` ask uv for an x64 Python, so the tools install from x64 wheels and run under Windows' emulation, beside the x64 app. It needs the `windows-11-arm` runner to check; this PC is x64.
+  - **Also left on the PC:** `%LOCALAPPDATA%\Dighouse-check`, made by the first agent's checks on 1 December. The app does not read it.
 - **2026-12-02, 20:10 JST (2026-12-02, 11:10 UTC). After W7, pass 2: the Toolbox's stall.** Branch `codex/windows-after-w7-2`.
   - **What it can read no longer stalls.** Measured with `-measure YES`, three runs each:
     - Before: one stall of 266 to 394 ms on the tab, every time.
