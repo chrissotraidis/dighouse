@@ -418,6 +418,11 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 22:15 JST (2026-12-02, 13:15 UTC). After W7, pass 5: Compare two flights, seen.** Branch `codex/windows-after-w7-5`.
+  - **Seen.** Compare two flights had not been seen: every find tried lay under one dated flight or none. In a copy of the Chillicothe project (`D:\DighouseDev\projects\chillicothe-flights`), the made-up mark C-019 was moved to ground that five dated USGS flights cover, and its old flights check was cleared.
+    - Opened in Decide, the card asked the tools for `compare_flights` by itself and filed "no clear rise in either flight, 2013 or 2019".
+    - The 2013 and 2019 ground showed side by side with a divider that followed a drag, beside the change map, with the heights and the noise below.
+  - The real projects under `%USERPROFILE%\Dighouse` were not changed; the downloads went to `D:\DighouseDev\cache-flights`. No code changed in this pass.
 - **2026-12-02, 21:45 JST (2026-12-02, 12:45 UTC). After W7, pass 4: ARM.** Branch `codex/windows-after-w7-4`.
   - **The tools run on Windows on ARM, on an x64 Python.** A new CI job, "Offline tests (windows-11-arm, x64 Python)", runs on GitHub's Windows ARM runner with `UV_PYTHON=cpython-3.12-windows-x86_64-none`.
     - First run: uv fetched an x64 Python 3.12.16, `uv sync --locked` installed every package, `lazrs` and the tool server loaded, and the 82 offline tests passed in 3 min 13 s.
