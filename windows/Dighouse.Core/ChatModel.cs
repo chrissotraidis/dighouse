@@ -244,7 +244,8 @@ public sealed class ChatModel : Observable
         var found = new List<ChatThread>();
         foreach (var t in listed.Objs("data"))
         {
-            if (t.Str("id") is not { } id) continue;
+            // A chat taken back to an earlier message can be listed twice; it is one chat.
+            if (t.Str("id") is not { } id || found.Any(f => f.Id == id)) continue;
             var name = t.Str("name") ?? "";
             var title = name.Length == 0 ? t.Str("preview") ?? "" : name;
             found.Add(new ChatThread(id, title.Length == 0 ? "New chat" : Start(title, 80), name.Length > 0));
@@ -533,7 +534,17 @@ public sealed class ChatModel : Observable
             var before = await ReadTurns(active, engine);
             var mine = before.FindLastIndex(t => t.Objs("items").Any(i => i.Str("type") == "userMessage"));
             var count = mine >= 0 ? before.Count - mine : 1;
-            await engine.Request("thread/rollback", new JsonObject { ["threadId"] = active, ["numTurns"] = Math.Max(1, count) });
+            // Engines from late 2026 take the turn to go back to (thread/revert); older ones a count of turns.
+            var turnId = before.Count == 0 ? null : before[mine >= 0 ? mine : before.Count - 1].Str("id");
+            try
+            {
+                if (turnId is null) throw new EngineError("no turn to go back to");
+                await engine.Request("thread/revert", new JsonObject { ["threadId"] = active, ["beforeTurnId"] = turnId });
+            }
+            catch (EngineError)
+            {
+                await engine.Request("thread/rollback", new JsonObject { ["threadId"] = active, ["numTurns"] = Math.Max(1, count) });
+            }
             Items = ItemsOf(await ReadTurns(active, engine), raw => Item(raw, finished: true));
             return last;
         }
