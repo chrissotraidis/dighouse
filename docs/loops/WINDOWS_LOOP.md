@@ -418,6 +418,10 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-03, 00:20 JST (2026-12-02, 15:20 UTC). After W7, pass 8: "Second opinions are in", seen.** Branch `codex/windows-after-w7-8`.
+  - **Seen.** In a copy of the Chillicothe project with its ground (`D:\DighouseDev\projects\chillicothe-opinions`), Decide's "Ask for second opinions · 9 to ask" was pressed with the stand-in engine as the second model, and the window was minimised. When the last answer came back, `perf.log` noted "notice: Second opinions are in", and Windows' own record of notifications holds it with its words.
+  - **perf.log notes each notice**, and why one was not shown (Dighouse in front, or a copy Windows does not let notify). A copy that cannot register for notifications now still notes them.
+  - The real projects were not changed.
 - **2026-12-02, 23:40 JST (2026-12-02, 14:40 UTC). After W7, pass 7: layouts at 1280 × 800.** Branch `codex/windows-after-w7-7`.
   - **What was found fits a narrow column.** Beside the map at 1280 × 800, the project page's heading was cut to "What was fo" and its counts were squeezed into a thin strip by the two buttons beside them. Under 640 px the buttons now go on their own line below the counts. Seen in `project-1280.png`, made again by `LayoutTests`; Decide's tests pass too.
   - The other 1280 pictures (Decide, the Toolbox, How it looks, New project, Home's map) were looked at again and show nothing cut.
