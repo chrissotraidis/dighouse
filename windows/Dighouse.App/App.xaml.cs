@@ -72,10 +72,18 @@ public partial class App : Application
         };
         Window.Activate();
         Notifications.Start();
-        // The PC stays awake while work runs, as the Mac does: looked at every few seconds on the window's own thread.
+        // The PC stays awake while work runs, and a person who is elsewhere hears when second opinions are in, as on the
+        // Mac: looked at every few seconds on the window's own thread.
         var awake = Window.DispatcherQueue.CreateTimer();
         awake.Interval = TimeSpan.FromSeconds(5);
-        awake.Tick += (_, _) => Awake.Set(State.Working);
+        var opinionsLeft = 0;
+        awake.Tick += (_, _) =>
+        {
+            Awake.Set(State.Working);
+            var left = State.SecondOpinionsLeft;
+            if (opinionsLeft > 0 && left == 0) Notify.Say("Second opinions are in", "Every find that was waiting has its second opinion.");
+            opinionsLeft = left;
+        };
         awake.Start();
         _ = State.Boot();
         _ = Updates.Shared.Check();

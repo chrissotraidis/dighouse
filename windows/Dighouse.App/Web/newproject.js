@@ -32,7 +32,7 @@ function data(s) {
     registers: polygons(s.shaded ? s.registers.map(r => ring(r.ring)) : [], (_, i) => ({ full: s.registers[i].full })),
     sonar: polygons(s.shaded ? s.sonar.map(ring) : []),
     surveys: points(s.shaded ? s.surveys : [], (_, i) => ({ index: s.surveys[i][2] })),
-    gaps: polygons(s.gaps.map(g => box(g.box)), (_, i) => ({ fill: s.gaps[i].fill, label: s.gaps[i].label })),
+    gaps: polygons(s.gaps.map(g => box(g.box)), (_, i) => ({ fill: s.gaps[i].fill, label: s.gaps[i].label, tip: s.gaps[i].tip })),
     gapLabels: points(s.gaps.map(g => [(g.box[0] + g.box[2]) / 2, (g.box[1] + g.box[3]) / 2]), (_, i) => ({ label: s.gaps[i].label })),
     dots: points(s.dots, (_, i) => ({ index: i, big: s.dots[i][2] })),
     searched: polygons(s.searched.map(box)),
@@ -95,6 +95,10 @@ for (const layer of ["surveys", "dots"]) {
   map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
   map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
 }
+
+// A cell of the record counts says what it counts while the pointer is over it.
+map.on("mousemove", "gaps-fill", e => { map.getCanvas().title = e.features?.[0]?.properties?.tip || ""; });
+map.on("mouseleave", "gaps-fill", () => { map.getCanvas().title = ""; });
 
 app.addEventListener("message", e => {
   const m = e.data;

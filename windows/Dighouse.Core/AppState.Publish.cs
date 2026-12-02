@@ -114,7 +114,7 @@ public sealed partial class AppState
         }
         if (GithubTool is not { } gh)
         {
-            Step(PublishStep.Failed("Publishing needs GitHub's command-line tool, gh. Install it from cli.github.com, then run \"gh auth login\" in a terminal once."));
+            Step(PublishStep.Failed("Publishing needs GitHub's command-line tool, gh. Install it from cli.github.com, then run \"gh auth login\" in PowerShell once."));
             return;
         }
         // Signed in, and a name not already used on the account, so the confirmation names the repository it will make.
@@ -122,7 +122,7 @@ public sealed partial class AppState
         var login = user.output.Trim();
         if (user.code != 0 || login.Length == 0 || login.Contains(' '))
         {
-            Step(PublishStep.Failed("gh is not signed in to GitHub on this PC. Run \"gh auth login\" in a terminal once, then press Publish again."));
+            Step(PublishStep.Failed("gh is not signed in to GitHub on this PC. Run \"gh auth login\" in PowerShell once, then press Publish again."));
             return;
         }
         var baseName = Path.GetFileName(path.TrimEnd('/', '\\'));

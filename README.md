@@ -152,7 +152,7 @@ These live in the tools, so they hold whichever model is running.
 - **It cannot read everything published.** Many papers are behind paywalls, and official site registers in most countries are closed, so "no match in the sources read" often means little was readable. Dighouse reads the open registers of Denmark, Norway, Navarre and England's scheduled monuments. Every record names what it was checked against, and when, and each project says at the top whether its area has a register to check against.
 - **It sees shapes in the ground.** Lidar cannot show buried deposits, pottery scatters, or a feature's date or culture.
 - **Open services go down and rate-limit.** The tools then say "could not check" and never guess.
-- **It needs an Apple silicon Mac and a ChatGPT plan with Codex, or an OpenAI API key.** With a Claude plan alone, the search runs from Claude Code and the app is where you decide the finds. There is no Windows, Linux or iPad version. The tools also run on their own in any harness that speaks the Model Context Protocol.
+- **It needs an Apple silicon Mac and a ChatGPT plan with Codex, or an OpenAI API key.** With a Claude plan alone, the search runs from Claude Code and the app is where you decide the finds. A Windows version is coming (below); there is no Linux or iPad version. The tools also run on their own in any harness that speaks the Model Context Protocol.
 
 ## Responsible use
 
@@ -245,7 +245,7 @@ No. Download the app from the release page and open it. A GitHub account is only
 <details>
 <summary><b>Will it run on Windows, Linux, an Intel Mac or an iPad?</b></summary>
 
-Not yet. The app is for Macs with Apple silicon. The archaeology tools are plain Python and also run without the app, in Codex ([for developers](#for-developers)). Other systems have not been tested.
+**Windows (coming).** A Windows app is built and being checked against the Mac's, feature by feature, in [docs/PARITY.md](docs/PARITY.md). It is not released yet. There is no Linux, Intel Mac or iPad version. The archaeology tools are plain Python and also run without the app, in Codex ([for developers](#for-developers)).
 </details>
 
 <details>

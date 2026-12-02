@@ -134,8 +134,9 @@ public sealed class TopBar(bool narrow) : View
     protected override UIElement Build()
     {
         Watch(App, nameof(AppState.Route), nameof(AppState.Layout), nameof(AppState.ToolboxDetail), nameof(AppState.SizeNote));
+        Watch(App, nameof(AppState.ReportAfterLooks), nameof(AppState.SecondLookBusy), nameof(AppState.Investigating));
         Watch(App.Store, nameof(ProjectStore.Current), nameof(ProjectStore.Status), nameof(ProjectStore.Candidates), nameof(ProjectStore.Downloading));
-        Watch(App.Chat, nameof(ChatModel.Active), nameof(ChatModel.Threads), nameof(ChatModel.GeneralThreads), nameof(ChatModel.Running));
+        Watch(App.Chat, nameof(ChatModel.Active), nameof(ChatModel.Threads), nameof(ChatModel.GeneralThreads), nameof(ChatModel.Running), nameof(ChatModel.Live), nameof(ChatModel.Goals));
         Watch(App.Engine, nameof(Engine.Problem));
         var s = App.Store.Status;
         var toggle = new IconButton("sidebar.left", "Show or hide the sidebar", action: () =>
@@ -175,10 +176,32 @@ public sealed class TopBar(bool narrow) : View
     {
         var pieces = new List<UIElement?>();
         void Piece(string text) => pieces.Add(Ui.H(8, Ui.Text("·", 12.5, color: Theme.Faint), Ui.Text(text, 12.5, color: Theme.Dim)));
+        if (App.RunningSearch is { } search)
+        {
+            // A whole search: the stage it is on, and a way to stop it.
+            var stage = App.Stage(search);
+            pieces.Add(Ui.H(8, Ui.Text("·", 12.5, color: Theme.Faint), new DigIndicator(13),
+                Ui.Text($"Stage {stage.number} of {ToolGuide.Stages.Length}: {stage.title}", 12.5, Ui.Medium, Theme.Text, lines: 1)
+                    .Named($"The search is on stage {stage.number} of {ToolGuide.Stages.Length}: {stage.title}"),
+                new PlainButton("Stop", 12.5, Theme.Accent, () => _ = App.Chat.StopChat(search))
+                    .Tip("Stop the search. What it has done is kept, and the research record says where it stopped.").Named("Stop the search")));
+        }
+        else if (App.ReportAfterLooks is { } waiting && waiting == App.Store.Current?.Path)
+        {
+            // The agent is done; a second model is being asked about each find before the report is shown.
+            pieces.Add(Ui.H(8, Ui.Text("·", 12.5, color: Theme.Faint), new DigIndicator(13), Ui.Text("Asking a second model, then the report", 12.5, Ui.Medium, Theme.Text, lines: 1)));
+        }
         if (App.Store.Downloading is { } d)
         {
             var name = d.Dataset.Split(':').Last();
             Piece(d.Total > 0 ? $"Downloading {name}: {d.Done} of {d.Total} parts" + (d.Left is { } left ? $", {left}" : "") : $"Downloading {name}");
+            pieces.Add(new PlainButton("Cancel", 12.5, Theme.Accent, () =>
+            {
+                // The tools check for this file between parts, since stopping the agent does not stop a tool already running.
+                if (App.Store.Current?.Path is { } root)
+                    try { File.WriteAllBytes(Path.Combine(root, "private", "state", "stop-download"), []); } catch (IOException) { }
+                _ = App.Chat.StopAll();
+            }).Tip("Stop the download and the agent. Nothing half-downloaded is added to the project.").Named("Cancel the download"));
         }
         else if (s.Tiles == 0)
         {
@@ -193,6 +216,12 @@ public sealed class TopBar(bool narrow) : View
             if (s.Controls > 0 && ActualWidth > 900) Piece($"{s.ControlsFound} of {s.Controls} known sites found again");
         }
         Piece($"{s.Candidates} find{(s.Candidates == 1 ? "" : "s")}");
+        if (App.NextStep is { } next && App.Store.Downloading is null)
+        {
+            var button = new PlainButton(Ui.H(6, Glyph.Make(next.Icon, 12.5 * Theme.Scale, color: Theme.Accent), Ui.Text($"Next: {next.Title}", 12.5, Ui.Medium, Theme.Accent, lines: 1)),
+                () => App.Run(next)).Tip(next.Summary).Named($"Next: {next.Title}");
+            pieces.Add(next.Id == "screen" ? Coach.Ring(button, Tutorial.Target.Screen, 8).Margin(6, 0, 0, 0) : button.Margin(6, 0, 0, 0));
+        }
         return Ui.H(8, pieces.ToArray());
     }
 
@@ -215,6 +244,7 @@ public sealed class Sidebar : View
     {
         var (store, chat, engine) = (App.Store, App.Chat, App.Engine);
         Watch(App, nameof(AppState.Route), nameof(AppState.Starting));
+        Watch(App, nameof(AppState.SecondLookBusy), nameof(AppState.OpinionsWaiting));
         Watch(store, nameof(ProjectStore.Projects), nameof(ProjectStore.Current), nameof(ProjectStore.BlindTests));
         Watch(chat, nameof(ChatModel.Threads), nameof(ChatModel.GeneralThreads), nameof(ChatModel.Active), nameof(ChatModel.Live), nameof(ChatModel.Goals));
         Watch(engine, nameof(Engine.Ready));
@@ -242,6 +272,13 @@ public sealed class Sidebar : View
         {
             bottom.Add(new RowButton(Ui.H(8, Glyph.Make("exclamationmark.triangle", 13, color: Theme.Amber), Ui.Text("Engine not running", 13, color: Theme.Amber)),
                                      action: () => { App.SettingsSection = SettingsSection.Account; App.Show(Route.Settings); }).Named("Engine not running"));
+        }
+        // Work going on in the background, from every page: one quiet line with a count.
+        if (App.SecondOpinionsLeft > 0)
+        {
+            FrameworkElement mark = App.OpinionsWaiting is null ? new DigIndicator() : Glyph.Make("pause.circle", 13, color: Theme.Amber);
+            bottom.Add(Ui.H(8, mark, Ui.Text($"Second opinions: {App.SecondOpinionsLeft} left", 12, color: Theme.Faint)).Left().Margin(12, 0, 12, 4)
+                .Tip(App.OpinionsWaiting ?? "A second model is looking at each open find on its own. The records fill in as the answers come back."));
         }
         bottom.Add(Nav("gearshape", "Settings", App.Route == Route.Settings, App.ToggleSettings));
 

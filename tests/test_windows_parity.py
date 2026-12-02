@@ -16,6 +16,13 @@ def test_the_windows_copy_of_the_macs_lists_is_up_to_date():
     assert check.returncode == 0, check.stdout + check.stderr
 
 
+def test_the_windows_app_says_what_the_mac_says():
+    """Every text a person reads in the Mac app is in the Windows app too, in the Windows words, unless words_parity.py
+    allows it with a reason. A new Mac text that Windows lacks fails here."""
+    check = subprocess.run([sys.executable, str(ROOT / "scripts" / "words_parity.py"), "--check"], capture_output=True, text=True, encoding="utf-8")
+    assert check.returncode == 0, check.stdout + check.stderr
+
+
 def test_every_swift_file_of_logic_has_its_windows_twin():
     """Files in Dighouse.Core keep the names of their Swift twins, so a change on one side is easy to find on the other.
     Core.swift is split in four, and three files have no Swift twin: they do what Foundation does for the Mac."""

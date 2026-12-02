@@ -110,11 +110,24 @@ public sealed class Running : IDisposable
 
     public bool Enabled(string name) => Find(name).IsEnabled;
 
-    /// Put words in a text box, as Narrator's dictation does.
+    /// Scroll the page until something named this is on screen, as Narrator does when it reads down a page.
+    public void ScrollTo(string name)
+    {
+        var found = Find(name);
+        if (found.Patterns.ScrollItem.IsSupported) found.Patterns.ScrollItem.Pattern.ScrollIntoView();
+        Thread.Sleep(400);
+    }
+
+    /// Put words in a text box, as Narrator's dictation does. A screen drawn again just then replaces the box, so the
+    /// words are read back from the box on screen, and put in again if they did not stay.
     public void Type(string box, string words)
     {
-        Find(box).Patterns.Value.Pattern.SetValue(words);
-        Thread.Sleep(300);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try { Find(box).Patterns.Value.Pattern.SetValue(words); } catch (System.Runtime.InteropServices.COMException) { }
+            Thread.Sleep(300);
+            try { if (Find(box).Patterns.Value.Pattern.Value.Value == words) return; } catch (System.Runtime.InteropServices.COMException) { }
+        }
     }
 
     /// Press keys together, with the window in front and, when a box is named, the keyboard in that box.

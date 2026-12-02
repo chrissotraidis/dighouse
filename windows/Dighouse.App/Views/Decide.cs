@@ -277,6 +277,14 @@ public sealed class DecideView : View
     /// 1 to 9 draw the close view another way, and D turns the slice.
     void Keys(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        // Escape takes back a choice waiting for its reason, else closes Decide, as on the Mac. A 3D view open over
+        // Decide closes itself first.
+        if (e.Key == VirtualKey.Escape && App.Turning is null)
+        {
+            e.Handled = true;
+            if (changing is not null) { (changing, reason) = (null, ""); Later(); } else Close();
+            return;
+        }
         if (step != Steps.Needs || changing is not null || busy || Current is not { } c) return;
         var control = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (control && e.Key == VirtualKey.Z) { e.Handled = true; _ = UndoLast(); return; }
@@ -404,6 +412,10 @@ public sealed class DecideView : View
         var label = (Candidate.Labels.GetValueOrDefault(c.Likely?.Status ?? "") ?? "").ToLowerInvariant();
         var tile = new TickTile(Ui.V(6, Ui.Z(picture, tick), Ui.Text($"{c.Id} {c.Name}", 12, Ui.Medium, lines: 1), Ui.Text(c.Likely?.Reason ?? "", 11.5, color: Theme.Dim, lines: 2)), on,
             () => { if (!unticked.Remove(c.Id)) unticked.Add(c.Id); Later(); });
+        // A right click offers a closer look: the find moves to Needs you and opens there.
+        var closer = new MenuFlyoutItem { Text = "Look at it closer" };
+        closer.Click += (_, _) => { MoveToNeeds([c.Id]); step = Steps.Needs; index = Math.Max(0, needs.IndexOf(c.Id)); Later(); };
+        tile.ContextFlyout = new MenuFlyout { Items = { closer } };
         return tile.Tip(on ? $"Ticked: agree that it is {label}. Press to untick." : "Unticked: it will move to Needs you.")
             .Named($"{c.Id} {c.Name}, suggested {label}, {(on ? "ticked" : "unticked")}");
     }

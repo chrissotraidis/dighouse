@@ -358,7 +358,8 @@ public sealed partial class AppState
             async Task Search()
             {
                 await Chat.SetGoal(flow.Prompt, flow.Title);
-                if (Chat.Active is { } id && path is not null && Chat.Running) { Investigating[id] = path; Changed(nameof(Investigating)); }
+                // The goal's first turn can start a moment after the goal is set; the chat that holds the goal runs the search.
+                if (Chat.Active is { } id && path is not null && (Chat.Running || Chat.Goals.Contains(id))) { Investigating[id] = path; Changed(nameof(Investigating)); }
             }
         }
         else

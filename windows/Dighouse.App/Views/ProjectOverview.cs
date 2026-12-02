@@ -292,7 +292,7 @@ public sealed class ProjectOverview : View
             var detail = Ui.Text(doc.detail, 12, color: Theme.Faint);
             // Name, what it holds and its count in a row; in a narrow chat the name sits above the rest.
             UIElement face = wide ? Ui.H(12, name.Size(width: 128), what.Fill(), detail) : Ui.V(2, Ui.H(8, name, Ui.Spacer(8), detail), what);
-            rows.Add(new RowButton(face, action: doc.open) { Padding = new Thickness(14, 8, 14, 8) }.Named(doc.name));
+            rows.Add(new RowButton(face, action: doc.open) { Padding = new Thickness(14, 8, 14, 8) }.Tip($"Open {doc.name} in the workspace").Named(doc.name));
         }
         return Ui.V(8, Ui.Text("The project folder", 14, Ui.Semibold),
             Ui.Text($"Everything this project does is written here, at {Paths.Short(root)}, with its own history. Anyone, person or agent, can open the folder and carry on.", 12.5, color: Theme.Faint, wrap: true),
