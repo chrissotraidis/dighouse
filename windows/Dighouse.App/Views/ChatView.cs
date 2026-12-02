@@ -217,14 +217,18 @@ public sealed class Messages : View
             if (item.Kind is ChatItem.Kinds.User or ChatItem.Kinds.Agent) next = item;
         }
         var kept = new Dictionary<string, (string, UIElement)>();
+        // A row can be in the list once. Two items with one id (the stand-in engine replays its saved chat with the same
+        // ids every turn) each get a row of their own; putting one row in twice closed the app.
+        var placed = new HashSet<UIElement>();
         list.Children.Clear();
         answers.Clear();
         foreach (var block in ChatBlock.Group(chat.Items, chat.Running))
         {
             var signature = block.Steps is { } steps ? Signature(block.Id, steps) : Signature(block.Item!);
-            if (!rows.TryGetValue(block.Id, out var made) || made.signature != signature)
+            if (!rows.TryGetValue(block.Id, out var made) || made.signature != signature || placed.Contains(made.row))
                 made = (signature, block.Steps is { } run ? StepGroup(block.Id, run) : Row(block.Item!));
-            kept[block.Id] = made;
+            kept.TryAdd(block.Id, made);
+            placed.Add(made.row);
             list.Children.Add(made.row);
         }
         rows = kept;

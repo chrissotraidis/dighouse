@@ -258,8 +258,7 @@ public sealed class ProjectOverview : View
         return Ui.Scroll(Ui.V(20, parts.ToArray()).Margin(24).MaxWidth(640));
     }
 
-    /// The project's folder: what each of its documents holds, with live counts. Its history in git and publishing it
-    /// come with W6 of the Windows loop.
+    /// The project's folder: what each of its documents holds, with live counts, then its history and publishing it.
     UIElement Folder(string root)
     {
         static int Files(string folder, string pattern) => Directory.Exists(folder) ? Directory.GetFiles(folder, pattern).Length : 0;
@@ -298,7 +297,7 @@ public sealed class ProjectOverview : View
         return Ui.V(8, Ui.Text("The project folder", 14, Ui.Semibold),
             Ui.Text($"Everything this project does is written here, at {Paths.Short(root)}, with its own history. Anyone, person or agent, can open the folder and carry on.", 12.5, color: Theme.Faint, wrap: true),
             Pieces.Panel(Ui.V(0, rows.ToArray())),
-            new SecondaryButton("Show in File Explorer", "folder", action: () => Dighouse.App.Reveal(root)).Left());
+            new FolderFoot(root));
     }
 
     /// What the search found, best first: the finds waiting for a person, then the strongest of the rest, each with its
@@ -375,5 +374,85 @@ public sealed class ProjectChats : View
         }
         return Ui.V(8, head, Pieces.Panel(Ui.V(0, rows.ToArray())),
             threads.Count > 5 ? new PlainButton(all ? "Show fewer" : $"Show all {threads.Count}", 12.5, Theme.Tan, () => { all = !all; Later(); }).Left() : null);
+    }
+}
+
+/// Under the project folder: its last changes, where it is published, and publishing it, one step at a time in place.
+public sealed class FolderFoot(string root) : View
+{
+    static AppState App => Dighouse.App.State;
+    List<(string what, string when)> changes = [];
+    string remote = "";
+    bool read;
+
+    string? WebUrl
+    {
+        get
+        {
+            if (remote.Length == 0) return null;
+            var url = remote.Replace("git@github.com:", "https://github.com/").Replace(".git", "");
+            return url.StartsWith("https://") ? url : null;
+        }
+    }
+
+    async Task Read()
+    {
+        (changes, remote) = await AppState.History(root);
+        Later();
+    }
+
+    protected override UIElement Build()
+    {
+        Watch(App, nameof(AppState.Publishing));
+        var step = App.Publishing is var (path, s) && path == root ? s : null;
+        if (!read || step?.Kind == "done") { read = true; _ = Read(); }
+        var parts = new List<UIElement?>();
+        if (changes.Count > 0)
+        {
+            var rows = new List<UIElement?>();
+            foreach (var (change, i) in changes.Select((c, i) => (c, i)))
+            {
+                if (i > 0) rows.Add(Pieces.Hairline());
+                rows.Add(Ui.H(10, Ui.Text(change.what, 12.5, lines: 2).Fill(), Ui.Text(change.when, 12, color: Theme.Faint)).Margin(14, 8));
+            }
+            parts.Add(Ui.Text("History", 12.5, Ui.Semibold, Theme.Dim).Margin(0, 6, 0, 0));
+            parts.Add(Pieces.Panel(Ui.V(0, rows.ToArray())));
+        }
+        var buttons = new List<UIElement?>
+        {
+            new SecondaryButton("Show in File Explorer", "folder", action: () => Dighouse.App.Reveal(root)),
+            new SecondaryButton(remote.Length == 0 ? "Publish to GitHub…" : "Push changes", "arrow.up.circle", action: () => _ = App.BeginPublish()) { IsEnabled = step is null || step.Finished }
+                .Tip(remote.Length == 0 ? "Makes a private repository on your GitHub account, after checking that no location leaves this PC." : "Sends the new history to GitHub. private/ and data/ stay on this PC."),
+        };
+        if (WebUrl is { } web) buttons.Add(new PlainButton("Open on GitHub", 12.5, Theme.Accent, () => Dighouse.App.OpenPage(web)));
+        parts.Add(new Flow(buttons.ToArray()) { Gap = 8 });
+        if (AppState.Git is null) parts.Add(Ui.Text("Git is not on this PC, so the project has no history. Install Git for Windows to keep one.", 12, color: Theme.Faint, wrap: true));
+        if (step is not null) parts.Add(Panel(step));
+        return Ui.V(8, parts.ToArray());
+    }
+
+    /// Publishing, one step at a time, in place on the overview: nothing pops up over the app.
+    UIElement Panel(PublishStep step)
+    {
+        static UIElement Close() => new SecondaryButton("Close", action: () => App.Publishing = null).Named("Close publishing").Left();
+        static UIElement Warn(string text) => Ui.H(6, VerticalAlignment.Top, Glyph.Make("exclamationmark.triangle", 12.5 * Theme.Scale, color: Theme.Amber), Ui.Text(text, 12.5, color: Theme.Amber, wrap: true).Fill());
+        var unpublished = App.Store.Candidates.Count(c => c.Status is not ("already_published" or "modern" or "natural"));
+        var body = step.Kind switch
+        {
+            "checking" => Ui.H(8, new DigIndicator(), Ui.Text("Checking that no location would leave this PC", 12.5, color: Theme.Dim)).Left(),
+            "working" => Ui.H(8, new DigIndicator(), Ui.Text(step.Text, 12.5, color: Theme.Dim)).Left(),
+            "blocked" => Ui.V(10, Warn("Not published. These need fixing first, so that no location leaves this PC:"),
+                Ui.V(4, (step.Problems ?? []).Select(p => (UIElement)Ui.Text("• " + p, 12.5, color: Theme.Dim, wrap: true)).ToArray()), Close()),
+            "confirm" => Ui.V(10, Ui.Text("Publish privately to GitHub?", 13.5, Ui.Semibold),
+                Ui.Text($"This makes a private repository called {step.Name} on your GitHub account" + (step.Name == Path.GetFileName(root.TrimEnd('/', '\\')) ? "" : " (the folder's own name is already taken there)")
+                    + " and sends the project's history: the question, the method, the research record, the finds, notes, sources and reports. private/ and data/, which hold the locations and the downloads, stay on this PC. Nobody else can see it unless you change that on GitHub.",
+                    12.5, color: Theme.Dim, wrap: true),
+                unpublished > 0 ? Ui.Text($"The finds' pictures go too, and a picture of the ground can be matched to a place. {unpublished} {(unpublished == 1 ? "find is" : "finds are")} not on any published record; keep the repository private until they are reported.",
+                    12.5, color: Theme.Amber, wrap: true) : null,
+                Ui.H(8, new PrimaryButton("Publish privately", action: () => _ = App.ConfirmPublish()), new SecondaryButton("Cancel", action: () => App.Publishing = null).Named("Cancel publishing")).Left()),
+            "done" => Ui.V(10, Ui.H(6, Glyph.Make("checkmark.circle.fill", 12.5 * Theme.Scale, color: Theme.Green), Ui.Text(step.Text, 12.5, color: Theme.Green, wrap: true).Fill()), Close()),
+            _ => Ui.V(10, Warn("Not published: " + step.Text), Close()),
+        };
+        return Pieces.Panel(((FrameworkElement)body).Margin(14), radius: 12);
     }
 }

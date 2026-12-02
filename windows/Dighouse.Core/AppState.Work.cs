@@ -264,8 +264,6 @@ public sealed partial class AppState
         if (Store.Projects.FirstOrDefault(p => p.Path == folder) is { } project) Open(project);
     }
 
-    /// The step of publishing a project comes with the project page (W5 of the Windows loop).
-    public void ShowPublishing() => Chat.Note("Publishing a project is not built in Dighouse for Windows yet.");
 
     public async Task LoadSurveys()
     {

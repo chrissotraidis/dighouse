@@ -20,7 +20,27 @@ public partial class App : Application
     /// How much of the top bar's right end the window's own buttons (minimise, maximise, close) take.
     public static double CaptionButtons { get; private set; } = 138;
 
-    public App() => InitializeComponent();
+    public App()
+    {
+        InitializeComponent();
+        // An error nothing caught is written to crash.log in Dighouse's own folder, so a report can say what happened.
+        UnhandledException += (_, e) => Crashed(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Crashed(e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => Crashed(e.Exception);
+    }
+
+    public static string CrashLog => Path.Combine(Paths.Support, "crash.log");
+
+    static void Crashed(Exception? error)
+    {
+        if (error is null) return;
+        try
+        {
+            Directory.CreateDirectory(Paths.Support);
+            File.AppendAllText(CrashLog, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {error}\n\n");
+        }
+        catch (IOException) { }
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {

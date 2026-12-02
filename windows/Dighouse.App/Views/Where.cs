@@ -259,7 +259,7 @@ public sealed class WherePanel : View
             .Tip("Opens OpenStreetMap at the middle of this ground, in your browser. OpenStreetMap then sees where you look."));
         // The buttons sit beside the words where the column is wide, and under them where it is narrow.
         var wide = ActualWidth >= 560;
-        var map = new Locator(place.Lon, place.Lat).Size(wide ? 190 : null, 104);
+        var map = new Locator(place.Lon, place.Lat).Size(ActualWidth >= 380 ? 190 : null, 104);
         UIElement body = wide
             ? Ui.H(14, map, details, Ui.V(6, HorizontalAlignment.Right, actions.ToArray()))
             : Ui.V(12, ActualWidth >= 380 ? Ui.H(14, map, details) : Ui.V(12, map.Size(null, 104), details), new Flow(actions.ToArray()));
