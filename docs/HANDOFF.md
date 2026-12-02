@@ -302,6 +302,8 @@ The full list, with reasons, is the first four sections of [ROADMAP.md](ROADMAP.
 
 ## What Chris has asked for that is not built
 
+Everything still missing, including this list, is gathered in [GAPS.md](GAPS.md).
+
 - The agent driving a browser of its own to look up records.
 - From the first plan: a button that pushes records to Notion, and looking at tiles in bulk through the model router.
 - A version for the sky. Researched, not started.

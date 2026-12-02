@@ -1,6 +1,6 @@
 # Enhancements
 
-Things to build into Dighouse, one line each. Add to it freely. When an item becomes a goal in a loop, link the loop. When it ships, move it to Done with the pull request.
+Things to build into Dighouse, one line each. Add to it freely. When an item becomes a goal in a loop, link the loop. When it ships, move it to Done with the pull request. Everything still missing, from every log, is gathered in [GAPS.md](GAPS.md).
 
 ## Seeing a find (planned in [SEE_LOOP.md](loops/SEE_LOOP.md))
 
