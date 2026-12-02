@@ -18,7 +18,7 @@ public sealed class ToolboxView : View
     public const string Act = "Do something", Data = "What it can read", How = "How a search works";
     static readonly (string name, string icon)[] Tabs = [(Act, "bolt"), (Data, "map"), (How, "list.number")];
 
-    static string Tab => Settings.Shared.String("toolboxPart") is { } part && Tabs.Any(t => t.name == part) ? part : Act;
+    static string Tab => App.ToolboxPart is { } part && Tabs.Any(t => t.name == part) ? part : Act;
 
     bool loaded;
 
@@ -28,7 +28,7 @@ public sealed class ToolboxView : View
         if (!loaded) { loaded = true; _ = App.Engine.LoadConnections(); }
         var tab = Tab;
         // Pressing a tab, even the one already open, goes to its first page.
-        var pick = Segmented.Make(Tabs.Select(t => (t.name, t.name, (string?)t.icon)), tab, chosen => { Settings.Shared.Set("toolboxPart", chosen); App.ToolboxDetail = null; Later(); });
+        var pick = Segmented.Make(Tabs.Select(t => (t.name, t.name, (string?)t.icon)), tab, chosen => { App.ToolboxPart = chosen; App.ToolboxDetail = null; Later(); });
         UIElement body = tab switch { Data => new DataTab(), How => new HowTab(), _ => new ActTab() };
         var page = Ui.V(20,
             Ui.V(14, Ui.V(4, Ui.Text("Toolbox", 26, Ui.Bold),
@@ -123,7 +123,8 @@ public sealed class HowTab : View
         onward.Add(at < packs.Length - 1 ? new PrimaryButton($"Next: {packs[at + 1].Short}", action: () => Go(at + 1)).Tip(packs[at + 1].Title)
             : new PrimaryButton("Try it yourself", action: () => App.StartProject(StartingPoints.All[0])));
         // One row when it fits. In a narrow window or with large text, the two ends take a row each.
-        var foot = ActualWidth >= 760 ? Ui.H(10, back, Ui.Spacer(10), Ui.H(10, onward.ToArray())) : Ui.V(8, back.Left(), new Flow(onward.ToArray()) { Gap = 10 });
+        builtWide = ActualWidth == 0 || ActualWidth >= 760;
+        var foot = builtWide ? Ui.H(10, back, Ui.Spacer(10), Ui.H(10, onward.ToArray())) : Ui.V(8, back.Left(), new Flow(onward.ToArray()) { Gap = 10 });
         parts.Add(Pieces.Panel(Ui.V(0,
             Ui.V(14, Ui.V(4, Ui.Text(pack.Title, 20, Ui.Bold), Ui.Text(pack.Summary, 14, color: Theme.Brush("text", 0.86), wrap: true)), Art(at)).Margin(16),
             Pieces.Hairline(), ((FrameworkElement)foot).Margin(16, 12))));
@@ -132,7 +133,11 @@ public sealed class HowTab : View
         return Ui.V(20, parts.ToArray());
     }
 
-    public HowTab() => SizeChanged += (_, e) => { if ((e.PreviousSize.Width >= 760) != (e.NewSize.Width >= 760)) Later(); };
+    /// Whether the last drawing was laid out wide. Before the tab is measured it is taken as wide, as the Toolbox's
+    /// column usually is, so the first layout does not draw it twice.
+    bool builtWide = true;
+
+    public HowTab() => SizeChanged += (_, e) => { if (e.NewSize.Width >= 760 != builtWide) Later(); };
 
     /// The tools of one stage, in a small panel.
     static UIElement ToolList(ToolGuide.Pack pack) => Ui.V(10, pack.Tools.Select(tool => (UIElement)Ui.V(1, Ui.Text(tool.Title, 13, Ui.Medium),
@@ -486,18 +491,13 @@ public sealed class DataTab : View
     UIElement Overview()
     {
         var parts = new List<UIElement?>();
-        var top = new List<UIElement?> { Ui.Text("All of it is public and needs no account. Click a place on the map to see what reaches it, or press a source to see what Dighouse takes from it.", 13.5, color: Theme.Dim, wrap: true).Fill() };
-        if (checkedAt is { } at)
-        {
-            var up = online.Count(o => o.Value && !partly.Contains(o.Key));
-            var all = ToolGuide.AllSources.Count();
-            top.Add(Ui.Text($"{up} of {all} online at {at:t}", 11.5, color: up == all ? Theme.Faint : Theme.Amber));
-        }
-        top.Add(new SecondaryButton(checking ? "Checking…" : "Check status", "arrow.clockwise", action: () => _ = Probe()) { IsEnabled = !checking }
-            .Tip("Sends a small test request to each service from this PC."));
-        parts.Add(Ui.H(12, top.ToArray()));
+        dots.Clear();
+        statusHost.Children.Clear();
+        if (statusHost.Parent is Panel was) was.Children.Remove(statusHost);
+        statusHost.Children.Add(StatusWords());
+        parts.Add(Ui.H(12, Ui.Text("All of it is public and needs no account. Click a place on the map to see what reaches it, or press a source to see what Dighouse takes from it.", 13.5, color: Theme.Dim, wrap: true).Fill(), statusHost));
         var chips = ToolboxArt.Layers.Select(item => (UIElement)new LayerChip(Mark(item.Id), item.Name, layer == item.Id, () => { layer = layer == item.Id ? null : item.Id; Later(); })).ToArray();
-        parts.Add(Ui.V(10, new ZoomableCoverage(layer, App.Surveys.Select(s => s.Box).ToList(), (lon, lat) => { picked = (Reach.Place(lon, lat) ?? "", lon, lat); Later(); }),
+        parts.Add(Ui.V(10, Coverage(),
             new Flow(chips), ToolboxView.Caption("Lidar is open in few places. Maps, site lists and papers are read worldwide.")));
         var shown = Shown().ToList();
         if (picked is { } p)
@@ -516,6 +516,23 @@ public sealed class DataTab : View
             return (UIElement)line;
         }).ToArray()), 14)));
         return Ui.V(20, parts.ToArray());
+    }
+
+    /// The world map, kept while its layer and surveys stay the same: drawn anew each time the status check answered,
+    /// it held the window up.
+    ZoomableCoverage? coverage;
+    (string? layer, int surveys) coverageFor = (null, -1);
+
+    ZoomableCoverage Coverage()
+    {
+        var now = (layer, App.Surveys.Count);
+        if (coverage is null || coverageFor != now)
+        {
+            coverage = new ZoomableCoverage(layer, App.Surveys.Select(s => s.Box).ToList(), (lon, lat) => { picked = (Reach.Place(lon, lat) ?? "", lon, lat); Later(); });
+            coverageFor = now;
+        }
+        if (coverage.Parent is Panel holder) holder.Children.Remove(coverage);
+        return coverage;
     }
 
     sealed class LayerChip : Pressable
@@ -547,19 +564,64 @@ public sealed class DataTab : View
 
     static string Word(ToolGuide.DataSource s) => online.TryGetValue(s.Name, out var up) ? up && partly.Contains(s.Name) ? "Partly online" : up ? "Online" : "Not answering" : "Checking";
 
-    static UIElement Dot(ToolGuide.DataSource s)
+    /// The status of the check as the services answer. The dots and these words change in place: drawing the whole
+    /// tab again for each answer held the window up.
+    readonly List<(ToolGuide.DataSource source, Ellipse dot)> dots = [];
+    readonly Grid statusHost = new();
+    /// Whether a service's page was last laid out wide (taken as wide before the tab is measured).
+    bool builtWide = true;
+
+    static UIElement StatusWords()
+    {
+        var row = new List<UIElement?>();
+        if (checkedAt is { } at)
+        {
+            var up = online.Count(o => o.Value && !partly.Contains(o.Key));
+            var all = ToolGuide.AllSources.Count();
+            row.Add(Ui.Text($"{up} of {all} online at {at:t}", 11.5, color: up == all ? Theme.Faint : Theme.Amber));
+        }
+        row.Add(new SecondaryButton(checking ? "Checking…" : "Check status", "arrow.clockwise", action: () => _ = Probe()) { IsEnabled = !checking }
+            .Tip("Sends a small test request to each service from this PC."));
+        return Ui.H(12, row.ToArray());
+    }
+
+    UIElement Dot(ToolGuide.DataSource s)
+    {
+        var dot = new Ellipse { Width = 8, Height = 8 };
+        Paint(dot, s);
+        dots.Add((s, dot));
+        return dot;
+    }
+
+    static void Paint(Ellipse dot, ToolGuide.DataSource s)
     {
         var known = online.TryGetValue(s.Name, out var up);
         var part = known && up && partly.Contains(s.Name);
-        return new Ellipse { Width = 8, Height = 8, Fill = part || (known && !up) ? Theme.Amber : known ? Theme.Green : Theme.Faint }
-            .Tip(part ? s.AlsoNote : known && !up ? "This service did not reply. Tools that use it will fail until it is back, or until this PC is online."
-                : known ? "This service replied to a test request from this PC." : "Waiting for this service to reply to a test request.");
+        dot.Fill = part || (known && !up) ? Theme.Amber : known ? Theme.Green : Theme.Faint;
+        dot.Tip(part ? s.AlsoNote : known && !up ? "This service did not reply. Tools that use it will fail until it is back, or until this PC is online."
+            : known ? "This service replied to a test request from this PC." : "Waiting for this service to reply to a test request.");
+    }
+
+    /// An answer came: the open service's page is small and drawn again; the overview changes its dots and words.
+    void Told()
+    {
+        if (Open is not null) { Later(); return; }
+        foreach (var (source, dot) in dots) Paint(dot, source);
+        statusHost.Children.Clear();
+        statusHost.Children.Add(StatusWords());
     }
 
     static ImageSource? Picture(ToolGuide.DataSource s) =>
         s.Image.StartsWith("start:") ? StartPictures.Of(s.Image[6..]) : s.Image.Length == 0 || s.Image is "papers" or "records" ? null : Tour.Image(s.Image);
 
-    static UIElement Thumb(ToolGuide.DataSource s) => Picture(s) is { } image
+    /// A picture read at the size of a thumbnail: a full picture read for each of the 33 tiles held the window up.
+    static ImageSource? Small(ImageSource? picture)
+    {
+        if (picture is Microsoft.UI.Xaml.Media.Imaging.BitmapImage bitmap) bitmap.DecodePixelWidth = (int)(104 * Theme.Scale);
+        return picture;
+    }
+
+    static UIElement Thumb(ToolGuide.DataSource s) => Small(Picture(s)) is { } image
         ? new Border { Width = 52, Height = 40, CornerRadius = new CornerRadius(6), Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill } }
         : new Border { Width = 52, Height = 40, CornerRadius = new CornerRadius(6), Background = Theme.Side,
             Child = Glyph.Make(s.Image == "papers" ? "books.vertical" : s.Image == "records" ? "doc.text" : "building.columns", 16 * Theme.Scale, color: Theme.Brush("tan", 0.85)).Centre().Middle() };
@@ -600,16 +662,17 @@ public sealed class DataTab : View
                     () => Dighouse.App.OpenPage(s.Url)).Named(host)).Left()).Margin(0, 2, 0, 0));
         }
         var factColumn = Ui.V(14, facts.ToArray());
-        var wide = ActualWidth >= 760;
+        var wide = builtWide = ActualWidth == 0 || ActualWidth >= 760;
         return Ui.V(16, new SecondaryButton("All open data", "chevron.left", action: () => { Open = null; Later(); }).Left(),
             wide ? Ui.H(24, VerticalAlignment.Top, artColumn.Size(width: 440), factColumn.Fill()) : Ui.V(16, artColumn.MaxWidth(440).Left(), factColumn));
     }
 
     public DataTab()
     {
-        SizeChanged += (_, e) => { if ((e.PreviousSize.Width >= 760) != (e.NewSize.Width >= 760)) Later(); };
-        Loaded += (_, _) => Probed += Later;
-        Unloaded += (_, _) => Probed -= Later;
+        // Only a service's page lays out by width; the overview flows by itself.
+        SizeChanged += (_, e) => { if (Open is not null && e.NewSize.Width >= 760 != builtWide) Later(); };
+        Loaded += (_, _) => Probed += Told;
+        Unloaded += (_, _) => Probed -= Told;
     }
 
     static readonly HttpClient web = new() { Timeout = TimeSpan.FromSeconds(12), DefaultRequestHeaders = { { "User-Agent", "dighouse/0.2 (https://github.com/chrissotraidis/dighouse)" } } };
@@ -629,9 +692,6 @@ public sealed class DataTab : View
         online.Clear();
         partly.Clear();
         Probed?.Invoke();
-        // Each answer is shown as it comes, but the tab is drawn again at most twice a second: drawn for each of the
-        // services, it held the window up.
-        var told = DateTime.Now;
         // Each service is asked at once, and says how it stands as soon as it answers.
         await Task.WhenAll(ToolGuide.AllSources.Select(async s =>
         {
@@ -642,7 +702,7 @@ public sealed class DataTab : View
             var ok = await main;
             online[s.Name] = ok;
             if (ok && !second) partly.Add(s.Name);
-            if ((DateTime.Now - told).TotalMilliseconds >= 500) { told = DateTime.Now; Probed?.Invoke(); }
+            Probed?.Invoke();
         }));
         checkedAt = DateTime.Now;
         checking = false;

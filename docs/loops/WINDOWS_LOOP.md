@@ -418,6 +418,14 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 20:10 JST (2026-12-02, 11:10 UTC). After W7, pass 2: the Toolbox's stall.** Branch `codex/windows-after-w7-2`.
+  - **What it can read no longer stalls.** Measured with `-measure YES`, three runs each:
+    - Before: one stall of 266 to 394 ms on the tab, every time.
+    - After: none in three runs.
+    - Causes: the tab was drawn whole for each service answering its status check, and twice more as it was first measured. Now each dot and the "online" line change in place as answers come, and a tab that is only laid out by width is drawn again only when its layout would change.
+    - The thumbnails are read at their own size, and the world map is kept while its layer stays the same.
+  - **The top bar follows the Toolbox's part.** It showed the part from the last visit ("Toolbox › How a search works" on What it can read). `AppState.ToolboxPart` keeps the setting and tells the top bar.
+  - **Still over 250 ms:** about 300 ms once at start, while the first window is laid out (the sidebar and the page take 70 to 90 ms each to build). Not changed in this pass.
 - **2026-12-02, 19:05 JST (2026-12-02, 10:05 UTC). After W7, pass 1: what was left open, and speed.** Branch `codex/windows-after-w7-1`.
   - **A calibration test lands where projects are listed.** The agent once passed `start_calibration` a folder of its own (`~\Dighouse\chillicothe-calibration`), and the test was made inside it, where the sidebar does not look. `answers.start` now puts a test beside a folder that does not exist yet, or beside a project, in the folder that holds projects. The tool's words to the model are unchanged, so the benchmark is untouched. New offline test: `test_a_blind_test_is_made_where_projects_are_listed` (82 offline tests).
   - **Stalls are measured.** `-measure YES` starts `Perf.cs`, the Windows twin of the Mac's stall watcher: a thread notes in `perf.log` every time the window's thread does not answer within 250 ms, with the page it was on, and names any screen that took 60 ms or more to build.

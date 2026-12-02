@@ -202,7 +202,7 @@ public sealed class WhereItReaches : View
             Legend(Dot("amber"), "Surveys for archaeology", "Flown for archaeology and published on OpenTopography."),
             Legend(Dot("water"), "Sonar, the seafloor", "NOAA's surveys of US waters and the Great Lakes, and INFOMAR's of Irish waters, for wrecks."),
             Legend(Glyph.Make("plus.circle", 10.5 * Theme.Scale, medium: true, Theme.Dim), "Your own data", "Anywhere else, give the agent your own ground model or point cloud, and it searches that."));
-        var sources = new SecondaryButton("Data sources and their status", action: () => { Settings.Shared.Set("toolboxPart", ToolboxView.Data); App.Show(Route.Toolbox); }).Left();
+        var sources = new SecondaryButton("Data sources and their status", action: () => { App.ToolboxPart = ToolboxView.Data; App.Show(Route.Toolbox); }).Left();
         return Pieces.Panel(Ui.V(12, map, legend, sources), 16);
     }
 
