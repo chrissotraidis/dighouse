@@ -242,7 +242,7 @@
       "content": [
        {
         "type": "text",
-        "text": "{\n  \"name\": \"Poverty Point, West Carroll Parish, Louisiana, United States\",\n  \"kind\": \"archaeological_site\",\n  \"lat\": 32.6355,\n  \"lon\": -91.4075,\n  \"west\": -91.4115,\n  \"south\": 32.632,\n  \"east\": -91.4035,\n  \"north\": 32.639\n}"
+        "text": "{\n  \"name\": \"Poverty Point, West Carroll Parish, Louisiana, United States\",\n  \"kind\": \"archaeological_site\",\n  \"lat\": 12.3456,\n  \"lon\": -45.6789,\n  \"west\": -45.6829,\n  \"south\": 12.3421,\n  \"east\": -45.6749,\n  \"north\": 12.3491\n}"
        }
       ],
       "structuredContent": null,
