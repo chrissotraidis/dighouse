@@ -436,6 +436,7 @@ Swift changes made from Windows, to be checked in the running Mac app:
     - Rebuilding grid columns around a WebView2 hung the app. Pages that hold one are now laid out once, and Sources keeps one web view.
     - UI Automation, and so Narrator, stops reading at a WebView2. Each web view is now last in reading order and drawn behind with its Z index.
     - The interface tests read the screen through UI Automation, which can time out while the app is busy. A reading that times out now counts as nothing yet, and the test looks again.
+    - Space used read each file's count of links four bytes off, so it never found points that no project holds. The record Windows fills is packed by fours; it is declared so now. CI caught it: the test needs hard links, which D: here lacks, and it passes on C:.
     - Two new shared test cases held a known site's coordinates. They now use whole degrees away from any site and a made-up report line. The earlier commits that held them were squashed away, and their branch was deleted at the merge.
   - **Not seen.** The two-flight picture (the find tried lay under one dated flight). Publish privately pressed: by design, nothing was sent to GitHub. The GitHub page Report a problem opens. Clear pressed on real data. Calibration, which has no screen on either system. A timed session running to its end. A map check run from its button.
   - **For the layout pass.** The goal bar's text is cut short with "…" in a narrow chat column, and What was found is cut short in a narrow split.

@@ -89,7 +89,8 @@ public sealed class DiskUse
 
     public static string CacheFolder => Environment.GetEnvironmentVariable("DIGHOUSE_CACHE") is { Length: > 0 } cache ? cache : Paths.Cache;
 
-    [StructLayout(LayoutKind.Sequential)]
+    /// Windows packs this record by fours: the times are pairs of 32-bit halves, so no padding goes after Attributes.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
     struct FileInfo { public uint Attributes; public long Created, Accessed, Written; public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow; }
 
     [DllImport("kernel32.dll", SetLastError = true)]
