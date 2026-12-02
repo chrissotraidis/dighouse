@@ -418,6 +418,10 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-03, 02:40 JST (2026-12-02, 17:40 UTC). After W7, pass 10: the crash inside WinUI, read from its dump.** Branch `codex/windows-after-w7-10`. No code changed.
+  - **What the dump holds.** Windows kept a small dump of the one crash (pass 7 of W7). Read with the `minidump` package: a stowed exception, two records, both HRESULT `0x800F1000` (`SPAPI_E_ERROR_NOT_INSTALLED`, "No installed components were detected"), raised in `combase.dll` and re-raised by WinUI's dispatcher (`CoreMessagingXP.dll`). No .NET exception was involved, so `crash.log` had nothing. The dump does not hold the two call stacks, so where in WinUI it began is not known.
+  - The dump is kept at `D:\DighouseDev\dumps\crash-2026-12-02-winui.dmp`.
+  - **Next time it happens:** attach `procdump64 -e -ma <pid>` before the steps (as in "Working on Chris's PC"), so the dump is full, and open it in WinDbg with `!pde.dse`, which prints the stowed stacks. The crash has not come back in four tries with the same steps.
 - **2026-12-03, 01:30 JST (2026-12-02, 16:30 UTC). After W7, pass 9: Clear and the free keys, seen.** Branch `codex/windows-after-w7-9`. No code changed.
   - **Clear.** In a scratch home with 6 MB of made-up downloads, Space used listed each part; Clear on Lidar files as downloaded, then on Raw points no project holds, emptied only those, kept their folders and said "Freed 2.1 MB".
   - **A key.** A made-up OpenAlex key was pasted and saved: OpenAlex refused it, the row said so, the box stayed open, and no key file was written.
