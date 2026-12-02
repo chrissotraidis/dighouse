@@ -75,8 +75,9 @@ public partial class App : Application
         Perf.StartWatching(Window.DispatcherQueue);
         State.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(AppState.Route) or nameof(AppState.Tab) or nameof(AppState.Reviewing)) Perf.Label = State.Reviewing ? "Decide" : State.Route == Route.Chat && State.Store.Current is not null ? $"project {State.Tab}" : State.Route.ToString(); };
         // The PC stays awake while work runs, and a person who is elsewhere hears when second opinions are in, as on the
-        // Mac: looked at every few seconds on the window's own thread.
-        var awake = Window.DispatcherQueue.CreateTimer();
+        // Mac: looked at every few seconds on the window's own thread. The timer is kept in a field: held only here, it
+        // was collected and stopped, and the PC was never held awake.
+        var awake = watcher = Window.DispatcherQueue.CreateTimer();
         awake.Interval = TimeSpan.FromSeconds(5);
         var opinionsLeft = 0;
         awake.Tick += (_, _) =>
@@ -93,6 +94,9 @@ public partial class App : Application
 
     /// Whether the window is the one in front, so a notification is shown only to someone elsewhere.
     public static bool InFront { get; private set; } = true;
+
+    /// The timer that keeps the PC awake while work runs and says when second opinions are in.
+    static Microsoft.UI.Dispatching.DispatcherQueueTimer? watcher;
 
     // MARK: the window
 

@@ -38,7 +38,9 @@ public static class Awake
     public static void Set(bool working)
     {
         if (working == Holding) return;
-        SetThreadExecutionState(working ? Continuous | SystemRequired : Continuous);
+        // Windows answers with the thread's state before the call, so letting go says whether the hold was there.
+        var before = SetThreadExecutionState(working ? Continuous | SystemRequired : Continuous);
+        Perf.Log($"awake {(working ? "held" : "let go")}, before 0x{before:X8}");
         Holding = working;
     }
 }
