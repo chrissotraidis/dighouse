@@ -61,7 +61,8 @@ public sealed class DataView : View
         parts.Add(Section("Take it elsewhere", "", Rows(
             Row("The finds, for mapping software", "A GeoJSON file for QGIS, ArcGIS or Google Earth.", "Export finds", "finds", keeps: true, action: () => _ = ExportFinds()),
             Row("The ground and your points, for mapping software", "Each area's heights as a GeoTIFF, saying what they are measured from, and your points as GeoJSON.",
-                "Export ground", "ground", keeps: true, action: () => _ = ExportGround()))));
+                "Export ground", "ground", keeps: true, action: () => _ = ExportGround()),
+            Row("The project, to share", "A zip of the records, notes, sources and reports, without the downloaded data.", "Export project…", "zip", keeps: false, action: () => _ = ExportProject()))));
 
         if (message is not null)
         {
@@ -257,5 +258,19 @@ public sealed class DataView : View
             if (files.Count > 0) Dighouse.App.RevealFile(files[0]);
         }
         catch (EngineError error) { Say(null, $"Could not export the ground: {error.Message}"); }
+    }
+
+    /// A zip to hand to someone else, saved where the person chooses.
+    async Task ExportProject()
+    {
+        if (Store.Current is not { } project) return;
+        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileName(project.Path.TrimEnd('/', '\\')) };
+        picker.FileTypeChoices.Add("Zip", [".zip"]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Dighouse.App.Window));
+        if (await picker.PickSaveFileAsync() is not { } file) return;
+        Say("zip", null);
+        var said = await App.ExportProject(project, file.Path);
+        Say(null, said);
+        if (File.Exists(file.Path)) Dighouse.App.RevealFile(file.Path);
     }
 }

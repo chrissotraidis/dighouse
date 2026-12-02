@@ -211,4 +211,23 @@ final class SharedFixtureTests: XCTestCase {
             XCTAssertEqual(wait, (row[2] as? NSNumber)?.doubleValue ?? -1, accuracy: 0.001, "\(row)")
         }
     }
+
+    func testAPointFallsInThePlaceTheOpenDataNames() throws {
+        for row in try Self.rows("reach_place") {
+            let lon = (row[0] as? NSNumber)?.doubleValue ?? 0, lat = (row[1] as? NSNumber)?.doubleValue ?? 0
+            XCTAssertEqual(Reach.place(lon: lon, lat: lat), row[2] as? String, "\(row)")
+        }
+    }
+
+    func testANewerReleaseIsToldByItsNumbers() throws {
+        for row in try Self.rows("newer_release") {
+            XCTAssertEqual(Updates.isNewer(Self.text(row[0]) ?? "", than: Self.text(row[1]) ?? ""), row[2] as? Bool, "\(row)")
+        }
+    }
+
+    func testAProblemReportLosesItsCoordinates() throws {
+        for row in try Self.rows("clean_report") {
+            XCTAssertEqual(ProblemReport.clean(Self.text(row[0]) ?? ""), Self.text(row[1]))
+        }
+    }
 }

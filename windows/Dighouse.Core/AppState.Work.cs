@@ -37,6 +37,9 @@ public sealed partial class AppState
     public string? NotesFile { get => notesFile; set => Set(ref notesFile, value); }
     /// Decide is open, on one find when one is given, and over at most this many.
     public bool Reviewing { get => reviewing; set => Set(ref reviewing, value); }
+    (string title, string path)? turning;
+    /// A find's ground turned in 3D: its title and the grid of heights it is drawn from, while that view is open.
+    public (string title, string path)? Turning { get => turning; set => Set(ref turning, value); }
     public string? DecideFocus { get => decideFocus; set => Set(ref decideFocus, value); }
     public int? DecideLimit { get => decideLimit; set => Set(ref decideLimit, value); }
     public StartingPoint DraftProject { get => draftProject; set => Set(ref draftProject, value); }
@@ -75,7 +78,7 @@ public sealed partial class AppState
     public void ShowHow(int? stage = null)
     {
         if (stage is { } at) Settings.Shared.Set("tourStage", at);
-        Settings.Shared.Set("toolboxPart", "How it works");
+        Settings.Shared.Set("toolboxPart", "How a search works");
         Show(Route.Toolbox);
     }
 
@@ -261,8 +264,6 @@ public sealed partial class AppState
         if (Store.Projects.FirstOrDefault(p => p.Path == folder) is { } project) Open(project);
     }
 
-    /// The step of publishing a project comes with the project page (W5 of the Windows loop).
-    public void ShowPublishing() => Chat.Note("Publishing a project is not built in Dighouse for Windows yet.");
 
     public async Task LoadSurveys()
     {
@@ -798,6 +799,24 @@ public sealed partial class AppState
     void Notified(string method, JsonObject message)
     {
         var thread = message.Str("threadId");
+        if (thread is not null && checkJobs.TryGetValue(thread, out var model))
+        {
+            if (method == "item/completed" && message.Obj("item") is { } said && said.Str("type") == "agentMessage")
+                ModelChecked(model, true, new string((said.Str("text") ?? "").Take(160).ToArray()));
+            else if (method == "turn/completed")
+            {
+                checkJobs.Remove(thread);
+                if (message.Obj("turn").Obj("error").Str("message") is { } failure)
+                {
+                    ModelChecked(model, false, ShortReason(EngineError.Plain(failure)));
+                    SecondFailed[model] = failure;
+                    Changed(nameof(SecondFailed));
+                }
+                else if (ModelCheck.GetValueOrDefault(model).text == "Asking…") ModelChecked(model, false, "It finished without a reply.");
+                else if (SecondFailed.Remove(model)) Changed(nameof(SecondFailed));
+            }
+            return;
+        }
         if (thread is not null && titleJobs.TryGetValue(thread, out var chat))
         {
             if (method == "item/completed" && message.Obj("item") is { } item && item.Str("type") == "agentMessage") titleReplies[thread] = item.Str("text") ?? "";

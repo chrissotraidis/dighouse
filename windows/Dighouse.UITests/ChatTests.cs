@@ -54,6 +54,24 @@ public class ChatTests
         Assert.True(app.Says("/look can't run yet: needs a project."));
     }
 
+    /// A project's chat takes a second and a third message. The stand-in engine answers each with the same items, as
+    /// a replay does; the chat once closed on the second one.
+    [Fact]
+    public void AProjectChatTakesMoreThanOneMessage()
+    {
+        var project = Running.FixtureProject("north-field");
+        using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES", "-openProject", project, "-layout", "split");
+        Assert.True(app.Says("The search so far", 30));
+        foreach (var words in new[] { "What is here?", "And what else is here?", "And a third?" })
+        {
+            app.Type("Message", words);
+            app.Press("Send");
+            Assert.True(app.Says(words, 20));
+            Assert.True(app.Shows("Send", 30));
+        }
+        Assert.True(app.Says("Looked up Poverty Point"));
+    }
+
     /// In a project, "@" lists its finds, and a workflow from the menu starts a run that can be stopped.
     [Fact]
     public void AProjectChatMentionsFindsAndOffersItsWorkflows()

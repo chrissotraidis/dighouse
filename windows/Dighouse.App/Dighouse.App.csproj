@@ -38,4 +38,9 @@
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Pages drawn by WebView2 (the New project map, Turn it in 3D), with their libraries and licences beside them. -->
+  <ItemGroup>
+    <Content Include="Web\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

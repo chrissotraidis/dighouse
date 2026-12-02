@@ -10,7 +10,28 @@ public sealed class SourcesView : View
     static AppState App => Dighouse.App.State;
     bool handing, showUnrelated;
     string? handProblem;
+    /// The page is laid out once and the web view made once: a redraw changes what is around it, and a new address
+    /// is a new page in the same view. Making a web view again while a page was loading closed the app (Log, W5b).
+    readonly Grid root = new();
+    readonly Border bar = new(), list = new(), back = new();
+    readonly Grid browser = new();
     WebView2? web;
+    string? shown;
+
+    public SourcesView()
+    {
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var line = Pieces.Hairline();
+        Grid.SetRow(line, 1);
+        Grid.SetRow(list, 2);
+        Grid.SetRow(browser, 2);
+        root.Children.Add(bar);
+        root.Children.Add(line);
+        root.Children.Add(list);
+        root.Children.Add(browser);
+    }
 
     /// Save what the person can see, then ask the agent to read it and log it.
     async Task HandOver(string url)
@@ -69,21 +90,30 @@ public sealed class SourcesView : View
         address.BorderThickness = new Thickness(0);
         address.Background = Theme.Clear;
         address.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { Go(address.Text); e.Handled = true; } };
-        var bar = Ui.H(8, Glyph.Make("globe", 12 * Theme.Scale, color: Theme.Faint), address.Fill(),
+        bar.Child = Ui.H(8, Glyph.Make("globe", 12 * Theme.Scale, color: Theme.Faint), address.Fill(),
             url is null ? null : new IconButton("arrow.up.forward.square", "Open in your browser", 26, action: () => Dighouse.App.OpenPage(url)),
             url is not null && handing ? new DigIndicator() : null,
             url is null ? null : new SecondaryButton("Give this page to the agent", action: () => _ = HandOver(url)) { IsEnabled = !handing }
                 .Tip("Saves the text you can see into the project, so the agent can read a page that refused it, and log it on the records.")).Margin(12, 0).Size(height: 42);
-        UIElement body;
         if (url is not null)
         {
-            web = new WebView2();
-            if (Uri.TryCreate(url, UriKind.Absolute, out var page)) web.Source = page;
-            var back = Ui.H(10, new SecondaryButton("Back to the list", action: () => App.BrowserUrl = null),
+            if (web is null)
+            {
+                web = new WebView2();
+                // Back to the list comes before the page in the order Narrator reads, which stops at a web view.
+                browser.Children.Add(back);
+                browser.Children.Add(web);
+                Canvas.SetZIndex(back, 1);
+            }
+            if (url != shown && Uri.TryCreate(url, UriKind.Absolute, out var page)) { shown = url; web.Source = page; }
+            back.Child = Ui.H(10, new SecondaryButton("Back to the list", action: () => App.BrowserUrl = null),
                 handProblem is null ? null : Ui.Box(Ui.Text(handProblem, 12, color: Theme.Amber, wrap: true), Theme.Bg, 8, new Thickness(10, 6, 10, 6))).Left().Bottom().Margin(12);
-            body = Ui.Z(web, back);
+            (browser.Visibility, list.Visibility) = (Visibility.Visible, Visibility.Collapsed);
+            return root;
         }
-        else if (all.Count == 0)
+        (browser.Visibility, list.Visibility) = (Visibility.Collapsed, Visibility.Visible);
+        UIElement body;
+        if (all.Count == 0)
         {
             var flow = ToolGuide.Workflows.FirstOrDefault(w => w.Id == "prior");
             body = new EmptyPane("dig.sieve", "No sources yet",
@@ -111,7 +141,8 @@ public sealed class SourcesView : View
             }
             body = Ui.Scroll(Ui.V(14, parts.ToArray()).Margin(24).MaxWidth(720));
         }
-        return Ui.V(0, bar, Pieces.Hairline(), ((FrameworkElement)body).Fill());
+        list.Child = body;
+        return root;
     }
 
     static UIElement List(List<Source> sources)

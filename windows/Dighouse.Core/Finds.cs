@@ -454,4 +454,10 @@ public static class Words
 
     /// "Nov 21, 2026".
     public static string Day(DateTime date) => date.ToString("MMM d, yyyy", CultureInfo.CurrentCulture);
+
+    /// "roads, buildings, and paths", as the Mac's ListFormatter joins a list in English.
+    public static string List(IReadOnlyList<string> items) => items.Count switch
+    {
+        0 => "", 1 => items[0], 2 => $"{items[0]} and {items[1]}", _ => string.Join(", ", items.Take(items.Count - 1)) + ", and " + items[^1],
+    };
 }

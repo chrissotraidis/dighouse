@@ -82,6 +82,50 @@ PORTS = [
             ("static let point = StartingPoint(", "public static readonly StartingPoint Point = new StartingPoint("),
         ],
     },
+    {
+        # Where each kind of open data reaches, for the maps. National comes before registers here, because a register
+        # names a country's outline and C# fills its lists in the order they are written.
+        "swift": "app/Sources/Dighouse/ToolboxView.swift",
+        "cs": "windows/Dighouse.Core/ToolboxView.Reach.cs",
+        "class": "Reach",
+        "types": [],
+        "enums": {},
+        "rewrite": [(r'national\.first \{ \$0\.name == ("[^"]+") \}\?\.ring \?\? \[\]', r"Ring(\1)")],
+        "lists": [
+            ("static let sonar: [[Double]] = [", "public static readonly double[][] Sonar = ["),
+            ("static let unitedStates: [Double] = [", "public static readonly double[] UnitedStates = ["),
+            ("static let ancient: [Double] = [", "public static readonly double[] Ancient = ["),
+            ("static let national: [(name: String, ring: [Double])] = [", "public static readonly (string Name, double[] Ring)[] National = ["),
+            ("static let registers: [(name: String, full: Bool, ring: [Double])] = [",
+             "public static readonly (string Name, bool Full, double[] Ring)[] Registers = ["),
+        ],
+    },
+    {
+        # The nine ways of drawing a find's close view, on its card in Decide (FindCard.views on the Mac).
+        "swift": "app/Sources/Dighouse/Decide.swift",
+        "cs": "windows/Dighouse.Core/Decide.Data.cs",
+        "class": "CloseViews",
+        "types": [],
+        "enums": {},
+        "lists": [
+            ("static let views: [(style: String, title: String, shows: String)] = [", "public static readonly (string Style, string Title, string Shows)[] All = ["),
+        ],
+    },
+    {
+        # The pictures in the Toolbox's walk through one real search at Cahokia, and the map's layers.
+        "swift": "app/Sources/Dighouse/ToolboxView.swift",
+        "cs": "windows/Dighouse.Core/ToolboxView.Data.cs",
+        "class": "ToolboxArt",
+        "types": ["Spot"],
+        "enums": {},
+        "lists": [
+            ("private let rows: [[Spot]] = [", "public static readonly Spot[][] Tiles = ["),
+            ("var papers: [(String, String, Bool)] = [", "public static readonly (string Title, string By, bool Free)[] Papers = ["),
+            ("            PapersArt(papers: [", "public static readonly (string Title, string By, bool Free)[] Records = ["),
+            ("private let lines: [(String, String)] = [", "public static readonly (string Title, string Text)[] RecordLines = ["),
+            ("private let layers: [(id: String, name: String)] = [", "public static readonly (string Id, string Name)[] Layers = ["),
+        ],
+    },
 ]
 
 
@@ -125,7 +169,9 @@ def declaration(text: str, opening: str) -> str:
 
 def to_cs(swift: str, port: dict, opening: str, cs_opening: str) -> str:
     body = swift[len("    " + opening):]
-    types = "|".join(port["types"])
+    for old, new in port.get("rewrite", []):
+        body = re.sub(old, new, body)
+    types = "|".join(port["types"]) or "(?!)"
     out = []
     for is_string, piece in pieces(body):
         if is_string:

@@ -6,27 +6,56 @@ using Windows.System;
 
 namespace Dighouse;
 
-/// A new project: its name, its question and its area, with the open data that covers the area listed before
-/// anything is made. The map of open lidar beside the form comes with W5 of the Windows loop; until then the area is
-/// set by a place's name, by typed coordinates, by its edges, or by the place the project starts from.
-public sealed class NewProjectView(StartingPoint point) : View
+/// The New project page: a name, a question, and an area picked on the map, with the open lidar that covers it. The
+/// map is a MapLibre page in WebView2 (Web/newproject.js), where the Mac uses MapKit.
+public sealed partial class NewProjectView : View
 {
     static AppState App => Dighouse.App.State;
 
-    sealed record Place(string Name, double Lat, double Lon);
+    sealed record Place(string Name, double Lat, double Lon, double Span);
     sealed record Coverage(string Id, string Title, string Source, string Collected, string Needs);
 
     static readonly double[] Sizes = [0.3, 0.6, 1, 1.5, 2];
 
-    string name = point.Name, question = point.Question, query = "";
-    string[] box = [.. point.Box];
+    readonly StartingPoint point;
+    string name, question, query = "";
+    string[] box;
     double size = 0.6;
     List<Place> places = [];
-    bool searching, showEdges, busy, started;
-    bool inGitHub = point.InGitHub && Paths.GithubProblem is null;
+    bool searching, showEdges, busy, started, wide = true;
+    /// How the page was last laid out, so a redraw lays it out again only when the width crosses 820.
+    bool? laid;
+    bool inGitHub;
     string? searchProblem, coverageProblem, problem;
     List<Coverage>? coverage;
     int asked;
+    /// The name Dighouse suggested from the map, replaced while the person has not typed their own.
+    string suggested = "";
+    /// The place chosen by name and the box it gave, so the project is named after it while the area stays there.
+    (string name, string[] box)? picked;
+
+    /// The page is laid out once, so the map is made once: a redraw changes the form and leaves the map alone.
+    readonly Grid root = new();
+    readonly ScrollViewer formScroll = Ui.Scroll(null!);
+    readonly FrameworkElement line = Pieces.Hairline(vertical: true);
+    readonly AreaMap map;
+
+    public NewProjectView(StartingPoint point)
+    {
+        this.point = point;
+        (name, question, box) = (point.Name, point.Question, [.. point.Box]);
+        inGitHub = point.InGitHub && Paths.GithubProblem is null;
+        map = new AreaMap(this);
+        root.Background = Theme.Bg;
+        root.Children.Add(formScroll);
+        root.Children.Add(line);
+        root.Children.Add(map);
+        SizeChanged += (_, e) =>
+        {
+            var now = e.NewSize.Width >= 820;
+            if (now != wide) { wide = now; Later(); }
+        };
+    }
 
     double[]? Numbers
     {
@@ -45,7 +74,36 @@ public sealed class NewProjectView(StartingPoint point) : View
     {
         double dLat = size / 110.54 / 2, dLon = size / (111.32 * Math.Cos(lat * Math.PI / 180)) / 2;
         box = new[] { lon - dLon, lat - dLat, lon + dLon, lat + dLat }.Select(n => n.ToString("F5", CultureInfo.InvariantCulture)).ToArray();
+        map.Later();
         _ = CheckCoverage();
+        _ = SuggestName();
+    }
+
+    /// Wide, the form at the left and the map filling the rest; narrow, the map above the form.
+    void Lay()
+    {
+        if (laid == wide) return;
+        laid = wide;
+        root.ColumnDefinitions.Clear();
+        root.RowDefinitions.Clear();
+        if (wide)
+        {
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(400) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(formScroll, 0); Grid.SetRow(formScroll, 0);
+            Grid.SetColumn(line, 1); Grid.SetRow(line, 0);
+            Grid.SetColumn(map, 2); Grid.SetRow(map, 0);
+            line.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(300) });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(map, 0); Grid.SetRow(map, 0);
+            Grid.SetColumn(formScroll, 0); Grid.SetRow(formScroll, 1);
+            line.Visibility = Visibility.Collapsed;
+        }
     }
 
     protected override UIElement Build()
@@ -62,8 +120,11 @@ public sealed class NewProjectView(StartingPoint point) : View
             }
             // Started from a typed place name: look it up and take the best match.
             else if (point.Search is { } place) { query = place; Search(pickFirst: true); }
+            _ = App.LoadSurveys();
         }
-        return new Border { Background = Theme.Bg, Child = Ui.Scroll(Form().Margin(24).MaxWidth(560)) };
+        Lay();
+        formScroll.Content = Form().Margin(wide ? 24 : 20);
+        return root;
     }
 
     static UIElement Labeled(string label, params UIElement?[] content) => Ui.V(8, [Ui.Text(label, 12.5, Ui.Semibold), .. content]);
@@ -106,7 +167,7 @@ public sealed class NewProjectView(StartingPoint point) : View
         void Ready()
         {
             create.IsEnabled = !busy && Valid && App.Engine.Ready;
-            hint.Text = Valid ? "" : Numbers is null ? "Find a place, or type its edges, to place the area first." : "Give the project a name.";
+            hint.Text = Valid ? "" : Numbers is null ? "Click the map to place the area first." : "Give the project a name.";
             hint.Visibility = Valid ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -133,9 +194,10 @@ public sealed class NewProjectView(StartingPoint point) : View
         {
             var rows = places.Select(place => (UIElement)new RowButton(Ui.Text(place.Name, 12.5, lines: 2), action: () =>
             {
+                map.Go(place.Lat, place.Lon, place.Span);
                 places = [];
                 SetCentre(place.Lat, place.Lon);
-                SuggestName(place.Name);
+                picked = (place.Name, box);
                 Later();
             }) { Padding = new Thickness(10, 4, 10, 4) }.Named(place.Name)).ToArray();
             area.Add(Pieces.Panel(Ui.V(0, rows), 4, 10));
@@ -158,7 +220,7 @@ public sealed class NewProjectView(StartingPoint point) : View
                 var field = Pieces.Field(label, 12);
                 field.Text = box[i];
                 field.TextChanged += (_, _) => { box[i] = field.Text.Trim(); Ready(); };
-                field.LostFocus += (_, _) => _ = CheckCoverage();
+                field.LostFocus += (_, _) => { map.Later(); _ = CheckCoverage(); };
                 return (UIElement)field.Fill();
             }).ToArray();
             area.Add(Ui.H(6, fields));
@@ -187,11 +249,12 @@ public sealed class NewProjectView(StartingPoint point) : View
 
     UIElement CoverageList()
     {
-        if (Numbers is null) return Ui.Text("Find a place to see which open surveys cover the area.", 12.5, color: Theme.Faint, wrap: true);
+        if (Numbers is null) return Ui.Text("Click the map to see which open surveys cover the area.", 12.5, color: Theme.Faint, wrap: true);
         if (coverageProblem is not null) return Ui.Text(coverageProblem, 12.5, color: Theme.Amber, wrap: true);
         if (coverage is null) return Ui.H(8, new DigIndicator(), Ui.Text("Checking the open catalogs", 12.5, color: Theme.Dim)).Left();
         if (coverage.Count == 0)
-            return Ui.Text("No open data Dighouse reads covers this spot. Try one of the gold areas, or add your own ground model to a project later.", 12.5, color: Theme.Amber, wrap: true);
+            return Ui.V(8, Ui.Text("No open data Dighouse reads covers this spot. Try one of the gold areas, or add your own ground model to a project later.", 12.5, color: Theme.Amber, wrap: true),
+                new SecondaryButton("Show where there is data", action: () => map.Go(world: true)).Left());
         var rows = new List<UIElement?>();
         foreach (var (item, index) in coverage.Select((item, index) => (item, index)))
         {
@@ -211,11 +274,12 @@ public sealed class NewProjectView(StartingPoint point) : View
     {
         var text = query.Trim();
         if (text.Length == 0 || searching) return;
-        // Coordinates go straight to the area: the open lidar there is listed, and nothing is saved until Create.
+        // Coordinates go straight to the map: the open lidar there is listed, and nothing is saved until Create.
         var typed = text.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(t => double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : (double?)null).ToArray();
         if (typed.Length == 2 && typed.All(t => t is not null) && Math.Abs(typed[0]!.Value) <= 90 && Math.Abs(typed[1]!.Value) <= 180)
         {
-            (places, searchProblem) = ([], null);
+            (places, searchProblem, picked) = ([], null, null);
+            map.Go(typed[0]!.Value, typed[1]!.Value, 0.05);
             SetCentre(typed[0]!.Value, typed[1]!.Value);
             Later();
             return;
@@ -228,14 +292,19 @@ public sealed class NewProjectView(StartingPoint point) : View
         {
             try
             {
-                places = Engine.Rows(await App.Engine.CallTool("find_place", new JsonObject { ["query"] = text }))
-                    .Select(row => row.Str("name") is { } found && row.Num("lat") is { } lat && row.Num("lon") is { } lon ? new Place(found, lat, lon) : null).OfType<Place>().ToList();
+                places = Engine.Rows(await App.Engine.CallTool("find_place", new JsonObject { ["query"] = text })).Select(row =>
+                {
+                    if (row.Str("name") is not { } found || row.Num("lat") is not { } lat || row.Num("lon") is not { } lon) return null;
+                    var span = Math.Max(((row.Num("north") ?? lat) - (row.Num("south") ?? lat)) * 1.4, 0.03);
+                    return new Place(found, lat, lon, Math.Min(span, 20));
+                }).OfType<Place>().ToList();
                 if (places.Count == 0) searchProblem = "No place by that name was found.";
                 else if (pickFirst)
                 {
                     var first = places[0];
+                    map.Go(first.Lat, first.Lon, first.Span);
                     SetCentre(first.Lat, first.Lon);
-                    SuggestName(first.Name);
+                    picked = (first.Name, box);
                     if (places.Count == 1) places = [];   // more than one: leave the others to choose from
                 }
             }
@@ -245,13 +314,23 @@ public sealed class NewProjectView(StartingPoint point) : View
         }
     }
 
-    /// Name an unnamed project after the place found for it, and give it a first question, so a place's name is enough
-    /// to start. A name the person typed is never replaced.
-    void SuggestName(string place)
+    /// Name an unnamed project after the nearest place to its area, and give it a first question, so a click on the
+    /// map is enough to start. A name the person typed is never replaced. A place found by name keeps its own name;
+    /// a click on the map asks OpenStreetMap for the nearest town, where the Mac asks Apple Maps.
+    async Task SuggestName()
     {
-        if (name.Trim().Length > 0) return;
-        name = place.Split(',')[0].Trim() + " area";
+        await Task.Yield();
+        var typed = name.Trim();
+        if ((typed.Length > 0 && typed != suggested) || Numbers is not { } n) return;
+        var mine = box;
+        var place = picked is { } p && p.box.SequenceEqual(box) ? p.name : await Whereabouts.NearestTown((n[1] + n[3]) / 2, (n[0] + n[2]) / 2);
+        if (place?.Split(',')[0].Trim() is not { Length: > 0 } town || !mine.SequenceEqual(box)) return;
+        var now = name.Trim();
+        if (now.Length > 0 && now != suggested) return;
+        suggested = $"{town} area";
+        name = suggested;
         if (question.Trim().Length == 0) question = "What built features show in the ground here, and which of them are already published?";
+        if (IsLoaded) Later();
     }
 
     async Task CheckCoverage()

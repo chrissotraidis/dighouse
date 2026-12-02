@@ -122,21 +122,23 @@ public sealed class HomeView : View
     }
 }
 
-/// Where a search can begin: known sites to learn on, or open surveys still worth searching.
+/// Where a search can begin: known sites to learn on, open surveys still worth searching, or anywhere on the map.
 public sealed class Starts : View
 {
     static AppState App => Dighouse.App.State;
-    /// 0 shows the known sites, 1 the open surveys.
-    int kind = Math.Min(Settings.Shared.Int("startTab"), 1);
+    /// 0 shows the known sites, 1 the open surveys, 2 the map.
+    int kind = Math.Clamp(Settings.Shared.Int("startTab"), 0, 2);
     bool allSites;
 
     protected override UIElement Build()
     {
         Watch(App, nameof(AppState.Surveys), nameof(AppState.SurveysLoading), nameof(AppState.SurveysProblem));
         var caption = kind == 0 ? "Real earthworks, a ring fort and a wreck, each with open data ready. One press sets up the project."
-            : "Lidar flown for archaeology and published openly, from OpenTopography's live catalog.";
-        var pick = Segmented.Make([(0, "Known sites"), (1, "Open surveys")], kind, chosen => { kind = chosen; Settings.Shared.Set("startTab", chosen); Later(); });
+            : kind == 1 ? "Lidar flown for archaeology and published openly, from OpenTopography's live catalog."
+            : "The shaded places have open data the tools fetch with no account. Click anywhere to start a project there.";
+        var pick = Segmented.Make<int>([(0, "Known sites", null), (1, "Open surveys", null), (2, "The map", "map")], kind, chosen => { kind = chosen; Settings.Shared.Set("startTab", chosen); Later(); });
         if (kind == 1) return Pieces.PageSection("Places to start", caption, pick, Surveys());
+        if (kind == 2) return Pieces.PageSection("Places to start", caption, pick, new WhereItReaches());
         // A mix first: earthworks, a ring fort in Saxony and a wreck, then the rest.
         string[] lead = ["cahokia", "newark", "lauske", "thunder-bay"];
         var ordered = StartingPoints.All.Where(p => lead.Contains(p.Id)).Concat(StartingPoints.All.Where(p => !lead.Contains(p.Id))).ToList();
@@ -169,6 +171,46 @@ public sealed class Starts : View
         rows.Add(every.Tip("Starts a chat in which the agent lists every survey in the catalog.").Named("See every open survey"));
         return Pieces.Panel(Ui.V(0, rows.ToArray()));
     }
+}
+
+/// Where a search can go, on a map that starts a project wherever it is clicked.
+public sealed class WhereItReaches : View
+{
+    static AppState App => Dighouse.App.State;
+    /// Where the person's own projects have searched, so a new search can go elsewhere.
+    List<List<double>> searched = [];
+    int readFor = -1;
+
+    protected override UIElement Build()
+    {
+        Watch(App, nameof(AppState.Surveys));
+        Watch(App.Store, nameof(ProjectStore.Projects));
+        if (readFor != App.Store.Projects.Count)
+        {
+            readFor = App.Store.Projects.Count;
+            var roots = App.Store.Projects.Select(p => p.Path).ToList();
+            _ = Task.Run(() => ProjectStore.SearchedBoxes(roots)).ContinueWith(t => DispatcherQueue.TryEnqueue(() => { searched = t.Result; Later(); }), TaskScheduler.Default);
+        }
+        var map = new CoverageMap { Surveys = App.Surveys.Select(s => s.Box).ToList(), Searched = searched };
+        // What each colour is, in a row; pointing at one says more.
+        var legend = new Flow(
+            searched.Count == 0 ? null : Legend(Ring(), "You have searched", $"{searched.Count} area{(searched.Count == 1 ? "" : "s")} in your projects. Only this PC shows them."),
+            Legend(Dot("tan"), "The United States", "Raw laser points from USGS 3DEP."),
+            Legend(Dot("green"), $"{Reach.National.Length} national ground models",
+                string.Join(", ", Reach.National.Select(n => n.Name.Replace(", Spain", " (Spain)"))) + ", and Denmark with a free token."),
+            Legend(Dot("amber"), "Surveys for archaeology", "Flown for archaeology and published on OpenTopography."),
+            Legend(Dot("water"), "Sonar, the seafloor", "NOAA's surveys of US waters and the Great Lakes, and INFOMAR's of Irish waters, for wrecks."),
+            Legend(Glyph.Make("plus.circle", 10.5 * Theme.Scale, medium: true, Theme.Dim), "Your own data", "Anywhere else, give the agent your own ground model or point cloud, and it searches that."));
+        var sources = new SecondaryButton("Data sources and their status", action: () => { Settings.Shared.Set("toolboxPart", ToolboxView.Data); App.Show(Route.Toolbox); }).Left();
+        return Pieces.Panel(Ui.V(12, map, legend, sources), 16);
+    }
+
+    static FrameworkElement Dot(string colour) => new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 9, Height = 9, Fill = Theme.Brush(colour) };
+    static FrameworkElement Ring() => new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 9, Height = 9, Stroke = Theme.White(0.9), StrokeThickness = 1.6 };
+
+    /// One entry of the legend: a dot in the map's colour for a layer drawn on it, an icon for one that is not.
+    static UIElement Legend(FrameworkElement mark, string title, string text) =>
+        Ui.Box(Ui.H(6, mark, Ui.Text(title, 12, Ui.Medium, Theme.Dim)), Theme.Ink(0.05), 13, new Thickness(10, 0, 10, 0)).Size(height: 26).Tip(text).Named($"{title}. {text}");
 }
 
 /// For someone coming back: a greeting, the message box, the projects they last worked in, and the finds that wait.

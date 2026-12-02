@@ -407,6 +407,7 @@ Newest first. Each entry gives the date and time, the goal, what was built, what
 
 Swift changes made from Windows, to be checked in the running Mac app:
 
+- The second half of W5 added three tests to `app/Tests/DighouseTests/SharedFixtureTests.swift` (32 in all), read from `tests/fixtures/shared/cases.json`: the place under a point on the map of where open data reaches, whether a release is newer than the running version, and how coordinates are taken out of a problem report. No app code changed. `scripts/port_swift_data.py` now also reads `Reach` and the Toolbox's lists in `ToolboxView.swift` and the close views in `Decide.swift`: change them in the Swift file and run the script.
 - W4 and the first half of W5 changed nothing in `app/`. `scripts/port_swift_data.py` now also reads the test sites in `BlindTest.swift`: change them in the Swift file and run the script.
 - W3 added two tests to `app/Tests/DighouseTests/SharedFixtureTests.swift` (29 in all): how a `/` command is read from a draft, and how a model's title for a chat is tidied, both from `tests/fixtures/shared/cases.json`. No app code changed. `scripts/port_swift_data.py` now also reads `StartingPoints` in `HomeView.swift`, `SlashCommands.all` in `Commands.swift` and `Tutorial.point`: change those in the Swift file and run the script.
 - W2 changed nothing in `app/`. One thing for a Mac agent to look at: `Setup.prepareTools` fails for good when `tools-env` exists without a Python in it (uv says "not a valid Python environment"); the Windows twin now clears such a folder first.
@@ -415,6 +416,32 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 15:30 JST (2026-12-02, 06:30 UTC). W5, the second half: the maps, a find's card, the Toolbox, the rest of Settings, 3D and the small rest.** Branch `codex/windows-w5b`, one pull request into `codex/windows`. Written by the second agent.
+  - **Built.**
+    - *Maps* in WebView2 (`Controls/WebPage.cs`, `Web/newproject.html`): MapLibre 6.20.0 on OpenFreeMap tiles, shipped in `Web/maplibre` with its licence. New project's map (`NewProjectView.Map.cs`) and Home's third tab, The map (`WhereItReaches`). The page is locked to its own files; credit links open in the browser. Where a project's ground is (`Views/Where.cs`): the locator, the tile grid and the slice chart. `Core/Where.cs` asks OpenStreetMap's Nominatim for the nearest town, where the Mac asks Apple, and Open in Maps opens openstreetmap.org. There is no photo layer. `Core/ToolboxAct.Reach.cs` reads the outlines in `ToolboxView.Reach.cs`, which the port script writes.
+    - *A find's card in Decide* (`Views/Decide.Card.cs`): the nine close views on keys 1 to 9 (the list is ported from `Decide.swift`), the slice turned with D, For and Against, the two flights and the old maps, which arrive by themselves.
+    - *The Toolbox* (`ToolboxView.cs`, `ToolboxAct.cs`): Do something, What it can read with the native coverage map and a page for each service, and How a search works.
+    - *The rest of Settings* (`SettingsView.Parts.cs`): Claude's account, Check on a second model, the free keys, Space used with Clear (to the Recycle Bin), Tools, How it runs, and the row for new versions. About has Report a problem, which takes coordinates out and opens a GitHub issue to read and send. Errors the app does not catch are written to `%LOCALAPPDATA%\Dighouse\crash.log`.
+    - *Turn it in 3D* (`Views/Relief3D.cs`, `Web/relief3d.html`): three.js 0.187.0 in `Web/three` with its licence. Decide stays open under it, so Close comes back to the same find.
+    - *The small rest*: Export project as a zip on Data (without `private/` or `data/`); History and Publish to GitHub at the foot of the project page, and `/publish`. `Review.swift` is the report sheet, built in the first half.
+  - **Seen with the real engine** (6.1 Terra; the settings were backed up first, and afterwards differ only by the new projects and chats):
+    - Check on a second model answered.
+    - Toolbox, Size up a place, "Newark Earthworks, Ohio": the survey catalog, `find_place` and `survey_area` ran and answered; a second message in the same chat was answered.
+    - "Serpent Mound" typed on Home, What is this?: the two views and what is on record within 1 km. Search this properly made the project and started Find and report back; Stop cleared the goal bar and Working, and marked the step it cut short "(stopped)".
+    - Find something, 30 min, Start: a project of its own, the goal bar with its end time, a region sized up and ranked; Stop ended it the same way.
+    - New project: Chillicothe, Ohio found by name, the area moved by a click on the map, the two open data sets under it, Create project. The agent fetched the Ohio point cloud in four parts, after one try ran out of memory, and cut 16 tiles that showed on the map.
+  - **Seen with the stand-in engine:** an area clicked on the map making a project; the find's card at Poverty Point with old maps arriving; the nine views and the keys; 3D at ×4, turned by drag and wheel; the Toolbox's parts; every part of Settings; the zip (28 KB); publishing up to its question, then Cancel; a lead marked Sent to the office and taken back; the letter's chat; Give this page to the agent from Sources.
+  - **Found and fixed on the way.**
+    - A project chat closed on its second message: rows were added twice when the engine sent an item id again. Found with a dump; fixed, with a test (`ChatTests.AProjectChatTakesMoreThanOneMessage`).
+    - Rebuilding grid columns around a WebView2 hung the app. Pages that hold one are now laid out once, and Sources keeps one web view.
+    - UI Automation, and so Narrator, stops reading at a WebView2. Each web view is now last in reading order and drawn behind with its Z index.
+    - The interface tests read the screen through UI Automation, which can time out while the app is busy. A reading that times out now counts as nothing yet, and the test looks again.
+    - Space used read each file's count of links four bytes off, so it never found points that no project holds. The record Windows fills is packed by fours; it is declared so now. CI caught it: the test needs hard links, which D: here lacks, and it passes on C:.
+    - Two new shared test cases held a known site's coordinates. They now use whole degrees away from any site and a made-up report line. The earlier commits that held them were squashed away, and their branch was deleted at the merge.
+  - **Not seen.** The two-flight picture (the find tried lay under one dated flight). Publish privately pressed: by design, nothing was sent to GitHub. The GitHub page Report a problem opens. Clear pressed on real data. Calibration, which has no screen on either system. A timed session running to its end. A map check run from its button.
+  - **For the layout pass.** The goal bar's text is cut short with "…" in a narrow chat column, and What was found is cut short in a narrow split.
+  - **Tests.** 79 for the logic (and 1 live) and 27 for the interface. 81 offline tests, of which one fails only on D: (hard links). 32 for the Mac. 60 pictures. `words_parity.py` lists 187 of the Mac's texts as missing, from 590.
+  - **Left on the PC.** No app is running. `%USERPROFILE%\Dighouse` now also holds `serpent-mound`, `find-something-dec-1` and `chillicothe-area`, made by the real engine in this entry.
 - **2026-12-02, 03:00 JST (2026-12-01, 18:00 UTC). Where the loop stopped, and where the next agent starts.** Written a few hours later, when Chris asked for the loop to be handed to a second agent.
   - **Stopped at the time Chris set,** half way through W5. W0 to W4 are merged (#6 to #10). The first half of W5 is merged too (#11, with all six checks green). Nothing is half done on a branch: `codex/windows` holds everything, builds, and passes its tests.
   - **The next step** is the second half of W5, on a new branch `codex/windows-w5b`, in the order under W5 in Goals. Then W6, W7 and the handoff.
