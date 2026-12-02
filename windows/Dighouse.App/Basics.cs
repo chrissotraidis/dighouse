@@ -59,10 +59,12 @@ public static class Notifications
             AppNotificationManager.Default.Register();
             registered = true;
         }
-        catch (Exception e) when (e is COMException or InvalidOperationException) { return; }
+        // A copy that is not installed may not be allowed to notify; it still notes in perf.log what it would have said.
+        catch (Exception e) when (e is COMException or InvalidOperationException) { }
         Notify.Say = (title, body) => App.Window.DispatcherQueue.TryEnqueue(() =>
         {
-            if (App.InFront) return;
+            Perf.Log($"notice: {title}{(App.InFront ? " (not shown: Dighouse is in front)" : registered ? "" : " (not shown: this copy cannot notify)")}");
+            if (App.InFront || !registered) return;
             try { AppNotificationManager.Default.Show(new AppNotificationBuilder().AddText(title).AddText(body).BuildNotification()); }
             catch (COMException) { }
         });
