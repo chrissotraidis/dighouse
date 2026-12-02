@@ -74,7 +74,7 @@ public sealed class PageHost : View
             Route.Home => new HomeView(),
             Route.NewProject => new NewProjectView(App.DraftProject),
             Route.Chat => App.Store.Current is null ? new ChatView() : new ProjectSplit(),
-            Route.Toolbox => new ComingPage("Toolbox", "dig.trowel", "The Toolbox comes in a later step of the Windows loop (W5)."),
+            Route.Toolbox => new ToolboxView(),
             Route.Settings => new SettingsPage(),
             _ => new HomeView(),
         };

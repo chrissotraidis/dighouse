@@ -24,6 +24,8 @@ public sealed class CoverageMap : Grid
     public bool EuropeInset = true;
     /// What a click does instead of opening New project: the place clicked, as longitude and latitude.
     public Action<double, double>? OnPick;
+    /// Keep the map's own shape. Off where a frame around it sets its size, as the map that zooms does.
+    public bool Shapes = true;
 
     readonly Canvas drawing = new(), pointer = new() { IsHitTestVisible = false };
     Size drawn;
@@ -65,11 +67,15 @@ public sealed class CoverageMap : Grid
     {
         Children.Add(drawing);
         Children.Add(pointer);
-        SizeChanged += (_, e) => { drawn = e.NewSize; Draw(); };
-        this.Shaped(1 / 3.7);
+        SizeChanged += (_, e) =>
+        {
+            drawn = e.NewSize;
+            var high = e.NewSize.Width * (EuropeInset ? 1 / 3.7 : 133.0 / 348.0);
+            if (Shapes && (double.IsNaN(Height) || Math.Abs(Height - high) > 1)) Height = high;
+            Draw();
+        };
         Loaded += (_, _) =>
         {
-            if (!EuropeInset) this.Shaped(133.0 / 348.0);
             this.Named($"A map of the world showing where open lidar reaches: the United States, {string.Join(", ", Reach.National.Select(n => n.Name))}, and {Surveys.Count} surveys flown for archaeology."
                 + (Pickable ? " Click a spot to start a project there." : ""));
             if (Pickable) this.Tip(OnPick is null ? "Click to start a project here" : "Click a place to see what is open there");

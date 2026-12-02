@@ -111,6 +111,21 @@ PORTS = [
             ("static let views: [(style: String, title: String, shows: String)] = [", "public static readonly (string Style, string Title, string Shows)[] All = ["),
         ],
     },
+    {
+        # The pictures in the Toolbox's walk through one real search at Cahokia, and the map's layers.
+        "swift": "app/Sources/Dighouse/ToolboxView.swift",
+        "cs": "windows/Dighouse.Core/ToolboxView.Data.cs",
+        "class": "ToolboxArt",
+        "types": ["Spot"],
+        "enums": {},
+        "lists": [
+            ("private let rows: [[Spot]] = [", "public static readonly Spot[][] Tiles = ["),
+            ("var papers: [(String, String, Bool)] = [", "public static readonly (string Title, string By, bool Free)[] Papers = ["),
+            ("            PapersArt(papers: [", "public static readonly (string Title, string By, bool Free)[] Records = ["),
+            ("private let lines: [(String, String)] = [", "public static readonly (string Title, string Text)[] RecordLines = ["),
+            ("private let layers: [(id: String, name: String)] = [", "public static readonly (string Id, string Name)[] Layers = ["),
+        ],
+    },
 ]
 
 

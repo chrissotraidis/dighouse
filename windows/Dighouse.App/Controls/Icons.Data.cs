@@ -99,6 +99,7 @@ public static partial class Icons
         ["list.bullet"] = (0xF4ED, false),
         ["list.bullet.clipboard"] = (0xE348, false),
         ["list.bullet.rectangle"] = (0xE064, false),
+        ["list.number"] = (0xF7F9, false),
         ["lock"] = (0xE78F, false),
         ["lock.fill"] = (0xE79D, true),
         ["magnifyingglass"] = (0xF68F, false),

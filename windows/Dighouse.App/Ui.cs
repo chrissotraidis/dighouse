@@ -163,7 +163,7 @@ public static class Ui
     /// A page that scrolls up and down.
     public static ScrollViewer Scroll(UIElement content) => new()
     {
-        Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
     };
 }
 
