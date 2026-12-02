@@ -46,4 +46,13 @@
     <Content Include="Web\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- dotnet publish leaves out the app's resource index and its compiled XAML (the colours in Themes/Theme.xaml), which
+       an unpackaged WinUI app reads from beside its exe. Without them the installed copy closes at once. -->
+  <Target Name="PublishResources" AfterTargets="Publish">
+    <ItemGroup>
+      <BuiltResources Include="$(OutDir)$(TargetName).pri;$(OutDir)**\*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BuiltResources)" DestinationFiles="@(BuiltResources->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+
 </Project>
