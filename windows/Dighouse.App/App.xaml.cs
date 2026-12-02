@@ -25,6 +25,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Engine.Version = typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : Engine.Version;
+        Updates.Current = Engine.Version;
         State = new AppState();
         Window = new Window { Title = "Dighouse" };
         var root = new RootView();
@@ -45,6 +46,7 @@ public partial class App : Application
         };
         Window.Activate();
         _ = State.Boot();
+        _ = Updates.Shared.Check();
     }
 
     // MARK: the window

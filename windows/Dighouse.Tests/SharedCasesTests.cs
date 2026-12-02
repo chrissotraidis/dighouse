@@ -95,4 +95,16 @@ public class SharedCasesTests
     {
         foreach (var row in Rows("reach_place")) Assert.True(row[2].Str() == Reach.Place(row[0].Num()!.Value, row[1].Num()!.Value), row.ToJsonString());
     }
+
+    [Fact]
+    public void ANewerReleaseIsToldByItsNumbers()
+    {
+        foreach (var row in Rows("newer_release")) Assert.True(row[2].Bool() == Updates.IsNewer(row[0].Str()!, row[1].Str()!), row.ToJsonString());
+    }
+
+    [Fact]
+    public void AProblemReportLosesItsCoordinates()
+    {
+        foreach (var row in Rows("clean_report")) Assert.Equal(row[1].Str(), ProblemReport.Clean(row[0].Str()!));
+    }
 }

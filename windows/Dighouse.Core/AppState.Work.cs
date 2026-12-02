@@ -798,6 +798,24 @@ public sealed partial class AppState
     void Notified(string method, JsonObject message)
     {
         var thread = message.Str("threadId");
+        if (thread is not null && checkJobs.TryGetValue(thread, out var model))
+        {
+            if (method == "item/completed" && message.Obj("item") is { } said && said.Str("type") == "agentMessage")
+                ModelChecked(model, true, new string((said.Str("text") ?? "").Take(160).ToArray()));
+            else if (method == "turn/completed")
+            {
+                checkJobs.Remove(thread);
+                if (message.Obj("turn").Obj("error").Str("message") is { } failure)
+                {
+                    ModelChecked(model, false, ShortReason(EngineError.Plain(failure)));
+                    SecondFailed[model] = failure;
+                    Changed(nameof(SecondFailed));
+                }
+                else if (ModelCheck.GetValueOrDefault(model).text == "Asking…") ModelChecked(model, false, "It finished without a reply.");
+                else if (SecondFailed.Remove(model)) Changed(nameof(SecondFailed));
+            }
+            return;
+        }
         if (thread is not null && titleJobs.TryGetValue(thread, out var chat))
         {
             if (method == "item/completed" && message.Obj("item") is { } item && item.Str("type") == "agentMessage") titleReplies[thread] = item.Str("text") ?? "";

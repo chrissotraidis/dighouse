@@ -157,6 +157,7 @@ public static partial class Icons
         ["target"] = (0xF781, false),
         ["terminal"] = (0xEE6F, false),
         ["text.book.closed"] = (0xF8FD, false),
+        ["text.bubble"] = (0xF286, false),
         ["textformat.size"] = (0xF7E6, false),
         ["timer"] = (0xED88, false),
         ["trash"] = (0xF34C, false),

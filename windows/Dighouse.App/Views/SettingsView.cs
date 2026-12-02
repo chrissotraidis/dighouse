@@ -3,8 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Dighouse;
 
-/// Settings: its parts down the left, and one part at a time beside them. Account and models and How it looks are
-/// built; the other parts say they are still to come in Dighouse for Windows.
+/// Settings: its parts down the left, and one part at a time beside them.
 public sealed class SettingsPage : View
 {
     static AppState App => Dighouse.App.State;
@@ -53,8 +52,10 @@ public sealed class SettingsPage : View
             SettingsSection.Account => new AccountSettings(),
             SettingsSection.Look => new LookSettings(),
             SettingsSection.Data => new DataSettings(),
+            SettingsSection.Tools => new ToolsSettings(),
+            SettingsSection.Runs => new RunSettings(),
             SettingsSection.About => new AboutSettings(),
-            _ => Pieces.Panel(Pieces.EmptyLine("dig.trowel", "This part of Settings is not built in Dighouse for Windows yet. The Mac has it, and the Windows loop builds it next (W5)."), 14),
+            _ => new AboutSettings(),
         });
         // One column in the middle of the page, as on Home and in the Toolbox.
         var page = Ui.Scroll(Ui.V(20, parts.ToArray()).Margin(32, 24, 32, 48).MaxWidth(760));
@@ -155,6 +156,7 @@ public sealed class AccountSettings : View
         }
         parts.Add(SettingsPage.GroupTitle("Your accounts", Ui.Text("Use either, or both", 12.5, color: Theme.Faint)));
         parts.Add(Account());
+        parts.Add(new ClaudeAccount());
         parts.Add(Ui.Text("The search inside Dighouse runs through Codex, so it needs ChatGPT, an OpenAI key, or a router such as OpenCodex. With Claude alone, search from Claude Code and decide the finds here.",
                           12.5, color: Theme.Faint, wrap: true));
         var name = Pieces.Field("Name", 13);
@@ -174,8 +176,8 @@ public sealed class AccountSettings : View
 
         parts.Add(SettingsPage.GroupTitle("Second opinions", SettingsPage.StatusWord(App.SecondModelID is null ? false : App.OpinionsWaiting is null ? true : null,
             App.SecondModelID is null ? "No model chosen" : App.OpinionsWaiting is null ? "Asked about finds a person will see" : "Waiting until usage resets")));
-        parts.Add(Pieces.Panel(SettingsPage.Row("Model", string.Join(" ", new[] { "Sees each find on its own, without the agent's verdict.", OpinionCost() }.Where(s => s.Length > 0)),
-            ModelPicker.Pill(App.SecondModelName, App.OpinionChoices, App.SecondModelID, m => { App.SecondModelID = m.Id; App.ModelNotice = null; }))));
+        parts.Add(Pieces.Panel(Ui.V(0, SettingsPage.Row("Model", string.Join(" ", new[] { "Sees each find on its own, without the agent's verdict.", OpinionCost() }.Where(s => s.Length > 0)),
+            ModelPicker.Pill(App.SecondModelName, App.OpinionChoices, App.SecondModelID, m => { App.SecondModelID = m.Id; App.ModelNotice = null; })), Pieces.Hairline(), new SecondOrder())));
 
         parts.Add(Ui.Text(setup.OcxRunning || engine.Models.Any(m => m.Id.Contains('/'))
             ? $"{engine.Models.Count} models, from your Codex sign-in and the OpenCodex router on this PC. The start of each name is the account it runs through."
@@ -235,7 +237,7 @@ public sealed class AccountSettings : View
     }
 }
 
-/// Where the work is kept on this PC, and what leaves it.
+/// Where the work is kept on this PC, the space it takes, what leaves it, and the free keys.
 public sealed class DataSettings : View
 {
     protected override UIElement Build()
@@ -256,7 +258,7 @@ public sealed class DataSettings : View
             SettingsPage.Row("Chats, catalogs and the tools", Paths.Short(Paths.Support), Show(Paths.Support)), Pieces.Hairline(),
             SettingsPage.Row("Downloads kept for later", Paths.Short(Paths.Cache), Show(Paths.Cache))));
         // One line each: what it is and what happens to it, then where it goes. Nothing after the words means it stays here.
-        static UIElement Line(string icon, string what, string detail, string? to = null)
+        static UIElement Line(string icon, string what, string detail, string? to = null, UIElement? trailing = null)
         {
             var colour = to is null ? Theme.Green : Theme.Tan;
             var words = Ui.Text("", 12.5, color: Theme.Dim, wrap: true);
@@ -264,25 +266,33 @@ public sealed class DataSettings : View
             words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + detail });
             var where = Ui.Box(Ui.H(4, Glyph.Make(to is null ? "lock.fill" : "arrow.up.right", 11 * Theme.Scale, color: colour), Ui.Text(to ?? "Stays here", 11.5, Ui.Medium, colour)).Middle(),
                                Theme.Brush(to is null ? "green" : "tan", 0.13), 11, new Thickness(8, 0, 8, 0)).Size(height: 22);
-            return Ui.H(12, Glyph.Make(icon, 12.5 * Theme.Scale, medium: true, colour).Size(width: 18), words.Fill(), where).Margin(14, 8);
+            return Ui.H(12, Glyph.Make(icon, 12.5 * Theme.Scale, medium: true, colour).Size(width: 18), words.Fill(), trailing, where).Margin(14, 8);
         }
+        var updates = new Switch(Updates.On, on => { Settings.Shared.Set("checkUpdates", on); _ = Updates.Shared.Check(); Later(); }, "Check for a new version once a day");
         var privacy = Pieces.Panel(Ui.V(0,
             Line("mappin.and.ellipse", "Locations", "in each project's private folder"), Pieces.Hairline(),
             Line("doc.text", "Records, notes and reports", "carry no location; a report is a draft only you send"), Pieces.Hairline(),
             Line("key", "Keys", "in a file only you can read"), Pieces.Hairline(),
             Line("bubble.left", "Messages and pictures", "to the model you chose, through the engine", "Model provider"), Pieces.Hairline(),
-            Line("magnifyingglass", "An area or search words", "to the open data service asked, and nothing else", "Open data")));
+            Line("magnifyingglass", "An area or search words", "to the open data service asked, and nothing else", "Open data"), Pieces.Hairline(),
+            // The Mac's map, Open in Maps and Name the nearest town are Apple's; here they are OpenStreetMap's.
+            Line("map", "Where you look in New project", "its map tiles come from OpenFreeMap; Open in Maps and Name the nearest town ask OpenStreetMap", "OpenStreetMap"), Pieces.Hairline(),
+            Line("arrow.down.circle", "A version check, once a day", "asks for the latest version number", "GitHub", updates)));
         return Ui.V(14, SettingsPage.GroupTitle("On this PC"), folders, new CloudNotice(),
+            new StorageSettings(),
             SettingsPage.GroupTitle("Privacy", SettingsPage.StatusWord(true, "Locations never leave this PC")), privacy,
-            Ui.Text("Space used with Clear, and the free keys two open data services ask for, are not built in Dighouse for Windows yet.", 12.5, color: Theme.Faint, wrap: true));
+            SettingsPage.GroupTitle("Free keys", Ui.Text("Two open data services ask for one", 12.5, color: Theme.Faint)), OpenDataKeys.Make(),
+            Ui.Text("Each key is checked with its own service when you save it, and sent nowhere else. Finland and Sweden also give their lidar to a free account. Dighouse does not read those two yet.",
+                12.5, color: Theme.Faint, wrap: true));
     }
 }
 
-/// The version, and help.
+/// The version, new versions, and where to get help.
 public sealed class AboutSettings : View
 {
     protected override UIElement Build()
     {
+        Watch(Updates.Shared, nameof(Updates.Newer));
         var (app, setup) = (App.State, App.State.Setup);
         var version = Engine.Version;
         var versions = $"Dighouse {version}, engine {(setup.CodexVersion.Length == 0 ? "not found" : setup.CodexVersion)}";
@@ -296,10 +306,16 @@ public sealed class AboutSettings : View
             data.SetText(versions);
             Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
         }).Tip("Copy these to include when you report a problem.");
-        return Ui.V(14, Pieces.Panel(Ui.V(0, top, Pieces.Hairline(), SettingsPage.Row("Versions", versions, copy))),
+        var updates = new Switch(Updates.On, on => { Settings.Shared.Set("checkUpdates", on); _ = Updates.Shared.Check(); Later(); }, "Check for a new version once a day");
+        var newer = SettingsPage.Row("New versions", Updates.Shared.Newer is null ? "Asks GitHub once a day whether a newer version is out. Nothing is downloaded." : "",
+            Ui.H(10, UpdateLine.Make(), updates));
+        return Ui.V(14, Pieces.Panel(Ui.V(0, top, Pieces.Hairline(), SettingsPage.Row("Versions", versions, copy), Pieces.Hairline(), newer)),
             SettingsPage.GroupTitle("Help"),
-            Pieces.Panel(SettingsPage.Row("Welcome guide", "What Dighouse does, and what it needs on this PC.", new SecondaryButton("Open", action: () => app.ShowWelcome = true))),
-            Ui.Text("Open source, under the Apache 2.0 licence. The word lidar is written in lowercase here, as the US Geological Survey writes it.", 12.5, color: Theme.Faint, wrap: true),
-            Ui.Text("The check for new versions and Report a problem are not built in Dighouse for Windows yet.", 12.5, color: Theme.Faint, wrap: true));
+            Pieces.Panel(Ui.V(0,
+                SettingsPage.Row("Welcome guide", "What Dighouse does, and what it needs on this PC.", new SecondaryButton("Open", action: () => app.ShowWelcome = true).Named("Open the welcome guide")),
+                Pieces.Hairline(),
+                SettingsPage.Row("Report a problem", "Opens a new issue on GitHub with the versions filled in and locations taken out. You read it and send it.",
+                    new SecondaryButton("Report…", action: () => Basics.ReportProblem(app))))),
+            Ui.Text("Open source, under the Apache 2.0 licence. The word lidar is written in lowercase here, as the US Geological Survey writes it.", 12.5, color: Theme.Faint, wrap: true));
     }
 }

@@ -505,5 +505,42 @@
    48.86,
    "France"
   ]
+ ],
+ "newer_release": [
+  [
+   "v0.10.0",
+   "0.9.2",
+   true
+  ],
+  [
+   "0.2.1",
+   "0.2.1",
+   false
+  ],
+  [
+   "v0.3",
+   "0.2.9",
+   true
+  ],
+  [
+   "0.2.0",
+   "0.2.1",
+   false
+  ],
+  [
+   "V1.0",
+   "0.99.0",
+   true
+  ]
+ ],
+ "clean_report": [
+  [
+   "Stopped at 32.63721, -91.40765 in tile r001c002",
+   "Stopped at [removed], [removed] in tile r001c002"
+  ],
+  [
+   "Engine: Codex 0.172.0",
+   "Engine: Codex 0.172.0"
+  ]
  ]
 }

@@ -47,7 +47,7 @@ ICONS = {
     "exclamationmark.triangle.fill": "warning!", "eye": "eye", "eye.slash": "eye_off", "figure.stand": "person_standing",
     "film": "video_clip", "flag": "flag", "folder": "folder", "folder.badge.plus": "folder_add", "gauge": "gauge",
     "gearshape": "settings", "globe": "globe", "hand.draw": "hand_draw", "house": "home", "icloud.slash": "cloud_off",
-    "info.circle": "info", "lightbulb": "lightbulb", "line.diagonal": "line", "list.bullet": "list", "list.number": "text_number_list_ltr",
+    "info.circle": "info", "lightbulb": "lightbulb", "line.diagonal": "line", "list.bullet": "list", "list.number": "text_number_list_ltr", "text.bubble": "chat",
     "list.bullet.clipboard": "clipboard_bullet_list_ltr", "lock": "lock_closed", "magnifyingglass": "search", "map": "map",
     "mappin": "location", "mappin.and.ellipse": "location", "mappin.circle": "location", "mappin.circle.fill": "location!",
     "minus": "subtract", "minus.circle": "subtract_circle", "note.text": "note", "paperclip": "attach",
