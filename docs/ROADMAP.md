@@ -15,7 +15,7 @@ Still open: a short page for running the tools on other computers, updates that 
 
 ## Windows
 
-Most archaeologists work on Windows. [WINDOWS_LOOP.md](loops/WINDOWS_LOOP.md) plans one app for Mac and Windows, with the same features at every release, checked against [PARITY.md](PARITY.md).
+Most archaeologists work on Windows. [WINDOWS_LOOP.md](loops/WINDOWS_LOOP.md) plans one app for Mac and Windows, with the same features at every release, checked against [PARITY.md](PARITY.md). The first Windows build is on the 0.2.1 release page (2026-12-02). Next: code signing, and a Mac release with the work merged alongside it.
 
 ## The biggest gap: finds pile up faster than people decide
 
