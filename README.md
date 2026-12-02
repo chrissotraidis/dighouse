@@ -5,7 +5,7 @@
 <h1 align="center">Dighouse</h1>
 
 <p align="center">
-  <strong>Agentic open archaeology on your Mac.</strong><br>
+  <strong>Agentic open archaeology on your Mac or PC.</strong><br>
   Use AI agents to search public lidar for mounds, hillforts and other earthworks, check every find against open records, and decide what each one is.
 </p>
 
@@ -36,7 +36,7 @@
 
 The United States, Canada, much of Europe and New Zealand have flown lidar over their land and published it free. Lidar is a laser scan from an aircraft that reaches the ground through gaps in the trees, and on that bare ground the mounds, banks, ditches and old fields people left behind can still show. There is far more of it than anyone can look over by eye.
 
-Dighouse is a free, open-source Mac app that puts AI agents to work on it, on your own ChatGPT or Claude account. Pick a region, or let the agent choose one with open lidar and little on record. It downloads the ground, looks at every tile and marks what might be built. On a ready-made ground model it has looked over 65 km² of Ohio in an hour.
+Dighouse is a free, open-source app for Mac and Windows that puts AI agents to work on it, on your own ChatGPT or Claude account. Pick a region, or let the agent choose one with open lidar and little on record. It downloads the ground, looks at every tile and marks what might be built. On a ready-made ground model it has looked over 65 km² of Ohio in an hour.
 
 In November 2026 Pietro Miotti's agents searched about 1,200 km² of NASA lidar overnight and marked a Maya site that turned out to be already published. Dighouse is built for the checking that comes after the marking. A slice through the laser points shows whether a find is in the ground, and a different model gives its own opinion without seeing the first one's. Open maps, and the site register where one is open, show whether it is modern or already recorded, and the agent searches the published literature for the area. Finds arrive ranked, with the evidence for and against each. You decide what each one is, and for a find worth reporting Dighouse drafts the letter to the records office for you to send.
 
@@ -52,15 +52,22 @@ You don't need a GitHub account, Terminal or any coding to use Dighouse.
 **What you need**
 
 - A Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or later. Intel Macs are not supported yet.
+- Or a 64-bit PC with Windows 10 or 11. The Windows app is newer, and [PARITY.md](docs/PARITY.md) says what has been checked on it.
 - A ChatGPT account on a plan that includes Codex, or an OpenAI API key. Dighouse runs its AI through your account, so a search counts toward your plan's usage (or is billed to the key). The chat box shows how much you have left. [Which account does what](docs/GETTING_STARTED.md#which-account), and what was measured.
 - Or a Claude plan with [Claude Code](https://docs.claude.com/en/docs/claude-code/setup). Claude Code then runs the search with Dighouse's tools, and you decide the finds in the app. With a ChatGPT account as well, Claude can give the second opinion on each find ([how](docs/SETUP.md#if-you-use-claude)).
 - An internet connection. A search downloads a few megabytes of ground for each square kilometre.
 
-**Install it**
+**Install it on a Mac**
 
 1. Open the [latest release](https://github.com/chrissotraidis/dighouse/releases/latest). Under **Assets**, click the file whose name starts with `Dighouse-` and ends in `.dmg`.
 2. Open the downloaded file and drag **Dighouse** into **Applications**.
 3. Open Dighouse from Applications. It is signed and notarized by Apple, so macOS opens it like any app you download.
+
+**Install it on Windows**
+
+1. Open the [latest release](https://github.com/chrissotraidis/dighouse/releases/latest). Under **Assets**, click `DighouseApp-win-Setup.exe`.
+2. Open the downloaded file. It is not signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+3. Dighouse installs for you alone and opens. To remove it, use Settings, Apps, Installed apps; your projects stay.
 
 On the first launch a guide of three steps does the setting up. While you read the first, Dighouse puts OpenAI's Codex engine in its own folder and prepares the archaeology tools, in about a minute. Then you sign in with ChatGPT in your browser (Dighouse never sees your password), paste an OpenAI API key, or choose a Claude account through Claude Code. You pick a model that can read images and take a guided first search.
 
@@ -152,7 +159,7 @@ These live in the tools, so they hold whichever model is running.
 - **It cannot read everything published.** Many papers are behind paywalls, and official site registers in most countries are closed, so "no match in the sources read" often means little was readable. Dighouse reads the open registers of Denmark, Norway, Navarre and England's scheduled monuments. Every record names what it was checked against, and when, and each project says at the top whether its area has a register to check against.
 - **It sees shapes in the ground.** Lidar cannot show buried deposits, pottery scatters, or a feature's date or culture.
 - **Open services go down and rate-limit.** The tools then say "could not check" and never guess.
-- **It needs an Apple silicon Mac and a ChatGPT plan with Codex, or an OpenAI API key.** With a Claude plan alone, the search runs from Claude Code and the app is where you decide the finds. A Windows version is coming (below); there is no Linux or iPad version. The tools also run on their own in any harness that speaks the Model Context Protocol.
+- **It needs an Apple silicon Mac or a Windows PC, and a ChatGPT plan with Codex, or an OpenAI API key.** With a Claude plan alone, the search runs from Claude Code and the app is where you decide the finds. There is no Linux or iPad version. The tools also run on their own in any harness that speaks the Model Context Protocol.
 
 ## Responsible use
 
@@ -245,7 +252,7 @@ No. Download the app from the release page and open it. A GitHub account is only
 <details>
 <summary><b>Will it run on Windows, Linux, an Intel Mac or an iPad?</b></summary>
 
-**Windows (coming).** A Windows app is built and being checked against the Mac's, feature by feature, in [docs/PARITY.md](docs/PARITY.md). It is not released yet. There is no Linux, Intel Mac or iPad version. The archaeology tools are plain Python and also run without the app, in Codex ([for developers](#for-developers)).
+**Windows: yes.** Since 2 December 2026 the release has a Windows app, `DighouseApp-win-Setup.exe`, for 64-bit Windows 10 and 11. It is not signed yet, so Windows asks before opening it. [docs/PARITY.md](docs/PARITY.md) says what has been checked on Windows, feature by feature. There is no Linux, Intel Mac or iPad version. The archaeology tools are plain Python and also run without the app, in Codex ([for developers](#for-developers)).
 </details>
 
 <details>

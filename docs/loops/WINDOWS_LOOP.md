@@ -394,7 +394,7 @@ Keep improving in this order, and log each pass:
 Nothing here blocks the loop.
 
 - Signing: apply to SignPath Foundation after the first public release.
-- Merging `codex/windows` into `main`, and publishing the first release for both systems.
+- A Mac release with the Mac work merged alongside Windows. Merging and the first Windows release are done (Log, 2026-12-02).
 - A Mac agent to take a full set of Mac screenshots for comparison, and to check in the running Mac app any Swift change listed under "For the Mac".
 - Whether the Windows app should offer the engine's stronger sandbox (`elevated`), which asks for an administrator once. It runs with `unelevated` until then (Log, W0).
 - The scorecard of a blind test names the model the agent said it was, and the agent can be wrong (Log, where the loop stopped). The app knows which model ran. Whether it should say so to the tools is Chris's call, because it changes how a test is recorded on both systems.
@@ -418,6 +418,11 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 16:30 UTC. Merged and released.** Chris asked for the Windows build to be published.
+  - **Merged.** #28 (docs only) into `codex/windows`, then #17 squash-merged into `main` as `0ecc7e1`. Every check was green on its head except the macOS offline tests, which timed out twice waiting for a runner without running a step; they passed on `970ce16`, which differs only in two docs files.
+  - **Released.** `windows/scripts/package.ps1` on `main` made `DighouseApp-win-Setup.exe` (SHA-256 `650c9a2517d13eedc8d559637fcc90ccc30b803fee9a90e4d6534f1a41cb5b3e`). It and a `SHA256SUMS` covering it and the Mac DMG were added to the 0.2.1 release, with a Windows section in its notes. A new tag would have told every Mac on 0.2.1 that a newer version was out with no Mac file in it, since both apps read the latest release. The Mac DMG is unchanged.
+  - **Seen.** Downloaded back from the release, the Setup file's SHA-256 matched. Installed with `--silent`, Dighouse.exe reported `0.2.1+0ecc7e1`, Installed apps listed Dighouse 0.2.1, and it opened on an empty home with the welcome guide, its pictures drawn, preparing the tools. Uninstalled with `Update.exe --uninstall --silent`.
+  - **Left on the PC.** No installed copy. The test home and an empty `%LOCALAPPDATA%\DighouseApp` left by the uninstall (the tools were still installing) are moved aside. Chris's own app data is still at `%LOCALAPPDATA%\Dighouse-aside-2026-12-02`.
 - **2026-12-03, 02:40 JST (2026-12-02, 17:40 UTC). After W7, pass 10: the crash inside WinUI, read from its dump.** Branch `codex/windows-after-w7-10`. No code changed.
   - **What the dump holds.** Windows kept a small dump of the one crash (pass 7 of W7). Read with the `minidump` package: a stowed exception, two records, both HRESULT `0x800F1000` (`SPAPI_E_ERROR_NOT_INSTALLED`, "No installed components were detected"), raised in `combase.dll` and re-raised by WinUI's dispatcher (`CoreMessagingXP.dll`). No .NET exception was involved, so `crash.log` had nothing. The dump does not hold the two call stacks, so where in WinUI it began is not known.
   - The dump is kept at `D:\DighouseDev\dumps\crash-2026-12-02-winui.dmp`.
