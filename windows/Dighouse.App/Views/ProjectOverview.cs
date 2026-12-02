@@ -216,6 +216,7 @@ public sealed class ProjectOverview : View
                 .Tip("Where a site register is open, each find is checked against it. Elsewhere the open lists hold only part of what is known, so a find cannot be called unrecorded."));
         }
         parts.Add(Ui.V(6, head.ToArray()));
+        parts.Add(new WherePanel());
 
         if (NextCard() is { } next)
         {
