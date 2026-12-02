@@ -37,6 +37,9 @@ public sealed partial class AppState
     public string? NotesFile { get => notesFile; set => Set(ref notesFile, value); }
     /// Decide is open, on one find when one is given, and over at most this many.
     public bool Reviewing { get => reviewing; set => Set(ref reviewing, value); }
+    (string title, string path)? turning;
+    /// A find's ground turned in 3D: its title and the grid of heights it is drawn from, while that view is open.
+    public (string title, string path)? Turning { get => turning; set => Set(ref turning, value); }
     public string? DecideFocus { get => decideFocus; set => Set(ref decideFocus, value); }
     public int? DecideLimit { get => decideLimit; set => Set(ref decideLimit, value); }
     public StartingPoint DraftProject { get => draftProject; set => Set(ref draftProject, value); }

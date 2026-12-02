@@ -330,6 +330,9 @@ public sealed class FindCard : View
                 .Tip("A different model looks at this find's pictures, without the agent's verdict."));
             if (App.SecondOpinionModels.Count == 0) items.Add(Ui.Text("No second model is chosen, in Settings.", 12, color: Theme.Amber));
         }
+        if (surface is { } ground)
+            items.Add(new SecondaryButton("Turn it in 3D", "rotate.3d", action: () => App.Turning = ($"{c.Id} {c.Name}", AppState.SurfacePath(c)))
+                .Tip($"The ground 120 m around the find as a model you can turn, with a person 1.70 m tall for scale. {(int)ground.Width} metres across."));
         return new Flow(items.ToArray()) { Gap = 8 };
     }
 

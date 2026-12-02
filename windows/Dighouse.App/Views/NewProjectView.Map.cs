@@ -46,8 +46,10 @@ public sealed partial class NewProjectView
         public AreaMap(NewProjectView owner)
         {
             this.owner = owner;
-            layers.Children.Add(web);
             layers.Children.Add(words);
+            // The words come before the map in the order Narrator reads, which stops at a web view; they are drawn over it.
+            layers.Children.Add(web);
+            Canvas.SetZIndex(words, 1);
             web.Heard += message => DispatcherQueue.TryEnqueue(() => Heard(message));
         }
 
