@@ -418,6 +418,11 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 22:50 JST (2026-12-02, 13:50 UTC). After W7, pass 6: staying awake, seen, and a bug under it.** Branch `codex/windows-after-w7-6`.
+  - **The PC was never held awake.** The timer that holds it while work runs, and says "Second opinions are in", was kept only in a local variable. .NET collected it and it stopped, so the hold was never set; W6 could not tell, because another program held the PC awake. It is kept in a field now.
+  - **Seen.** With `-measure YES`, `Awake` writes Windows' answer to each call to `perf.log`. With the stand-in engine, Find and report back logged "awake held, before 0x80000000", and closing the app logged "awake let go, before 0x80000001": the window's thread had held the system awake.
+  - **Test.** `AwakeTests.WhileTheAgentWorksThePCStaysAwake` fails without the fix and passes with it. 29 interface tests.
+  - **Not seen:** the notice "Second opinions are in", which rides on the same timer, with real second opinions.
 - **2026-12-02, 22:15 JST (2026-12-02, 13:15 UTC). After W7, pass 5: Compare two flights, seen.** Branch `codex/windows-after-w7-5`.
   - **Seen.** Compare two flights had not been seen: every find tried lay under one dated flight or none. In a copy of the Chillicothe project (`D:\DighouseDev\projects\chillicothe-flights`), the made-up mark C-019 was moved to ground that five dated USGS flights cover, and its old flights check was cleared.
     - Opened in Decide, the card asked the tools for `compare_flights` by itself and filed "no clear rise in either flight, 2013 or 2019".
