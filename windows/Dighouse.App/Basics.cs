@@ -1,9 +1,12 @@
+using System.Runtime.InteropServices;
+using Microsoft.Windows.AppNotifications;
+using Microsoft.Windows.AppNotifications.Builder;
 using Microsoft.UI.Xaml;
 
 namespace Dighouse;
 
-/// What a downloaded app needs on its first day, in the window: the line that says a newer version is out, and a way
-/// to report a problem (Basics.swift on the Mac). Staying awake and notifications come with W6 of the Windows loop.
+/// What a downloaded app needs on its first day, in the window: staying awake while it works, saying when work is done,
+/// the line that says a newer version is out, and a way to report a problem (Basics.swift on the Mac).
 public static class Basics
 {
     /// A new GitHub issue in the person's browser, filled in with what helps and nothing private. They read it and send it.
@@ -22,6 +25,53 @@ public static class Basics
     }
 }
 
+/// Keeps the PC from sleeping while a search, a timed session or second opinions run. The screen may still sleep.
+public static class Awake
+{
+    [DllImport("kernel32.dll")]
+    static extern uint SetThreadExecutionState(uint flags);
+    const uint Continuous = 0x80000000, SystemRequired = 0x00000001;
+
+    public static bool Holding { get; private set; }
+
+    /// Called on the window's thread, which lives as long as the app, so the hold lasts until it is let go.
+    public static void Set(bool working)
+    {
+        if (working == Holding) return;
+        SetThreadExecutionState(working ? Continuous | SystemRequired : Continuous);
+        Holding = working;
+    }
+}
+
+/// Windows' own notifications, for Notify.Say in the core: one when work a person waits for is done, and only when
+/// Dighouse is not in front. Pressing it brings the window forward.
+public static class Notifications
+{
+    static bool registered;
+
+    public static void Start()
+    {
+        try
+        {
+            AppNotificationManager.Default.NotificationInvoked += (_, _) => App.Window.DispatcherQueue.TryEnqueue(() => App.Window.Activate());
+            AppNotificationManager.Default.Register();
+            registered = true;
+        }
+        catch (Exception e) when (e is COMException or InvalidOperationException) { return; }
+        Notify.Say = (title, body) => App.Window.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (App.InFront) return;
+            try { AppNotificationManager.Default.Show(new AppNotificationBuilder().AddText(title).AddText(body).BuildNotification()); }
+            catch (COMException) { }
+        });
+    }
+
+    public static void Stop()
+    {
+        if (registered) try { AppNotificationManager.Default.Unregister(); } catch (COMException) { }
+    }
+}
+
 /// The quiet line that says a newer version is out, on Home and in Settings.
 public static class UpdateLine
 {
@@ -30,6 +80,7 @@ public static class UpdateLine
         if (Updates.Shared.Newer is not { } newer) return null;
         return Ui.H(8, Glyph.Make("arrow.down.circle", 12.5 * Theme.Scale, color: Theme.Tan),
             Ui.Text($"Dighouse {newer.version.TrimStart('v', 'V')} is out. You have {Updates.Current}.", 12.5, color: Theme.Dim),
-            new PlainButton("What is new", 12.5, Theme.Tan, () => App.OpenPage(newer.page)).Named("What is new"));
+            new PlainButton("What is new", 12.5, Theme.Tan, () => App.OpenPage(newer.page)).Named("What is new"),
+            newer.file is { } file ? new PlainButton("Download for Windows", 12.5, Theme.Tan, () => App.OpenPage(file)).Named("Download for Windows") : null);
     }
 }

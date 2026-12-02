@@ -58,16 +58,31 @@ public partial class App : Application
             if (e.PropertyName == nameof(AppState.TextSize)) Theme.SetScale(State.TextSize);
         };
         // Projects made outside the app (from Claude Code, or the tools in another harness) are listed when it comes forward.
-        Window.Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) State.Store.AdoptNew(); };
+        Window.Activated += (_, e) =>
+        {
+            InFront = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (InFront) State.Store.AdoptNew();
+        };
         Window.Closed += (_, _) =>
         {
             KeepFrame();
+            Awake.Set(false);
+            Notifications.Stop();
             State.Engine.Stop();
         };
         Window.Activate();
+        Notifications.Start();
+        // The PC stays awake while work runs, as the Mac does: looked at every few seconds on the window's own thread.
+        var awake = Window.DispatcherQueue.CreateTimer();
+        awake.Interval = TimeSpan.FromSeconds(5);
+        awake.Tick += (_, _) => Awake.Set(State.Working);
+        awake.Start();
         _ = State.Boot();
         _ = Updates.Shared.Check();
     }
+
+    /// Whether the window is the one in front, so a notification is shown only to someone elsewhere.
+    public static bool InFront { get; private set; } = true;
 
     // MARK: the window
 
