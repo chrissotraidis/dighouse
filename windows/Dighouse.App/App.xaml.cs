@@ -114,36 +114,83 @@ public partial class App : Application
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"))) window.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         Limits();
         RestoreFrame();
-        root.Loaded += (_, _) => DragRegions(root);
-        root.SizeChanged += (_, _) => DragRegions(root);
-        State.PropertyChanged += (_, e) =>
+        // After any layout, since the top bar's controls move as it changes. Worked out once per turn of the dispatcher.
+        var pending = false;
+        root.LayoutUpdated += (_, _) =>
         {
-            if (e.PropertyName is nameof(AppState.SidebarVisible) or nameof(AppState.SidebarWidth) or nameof(AppState.Route) or nameof(AppState.Onboarded) or nameof(AppState.ShowWelcome))
-                root.DispatcherQueue.TryEnqueue(() => DragRegions(root));
+            if (pending) return;
+            pending = true;
+            root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { pending = false; DragRegions(root); });
         };
     }
 
-    /// The window moves when it is dragged by the top of the sidebar or by the top bar, as on the Mac. The controls in the
-    /// top bar are at its two ends, so the middle is the part that drags; on the welcome guide the whole top strip does.
+    /// The top strip of the window that drags, in points: the top bar is 48 high, as are the window's own buttons. A strip
+    /// from the left edge as high as those buttons did not drag at all (Windows 11, FRAME_LOOP.md), so it stops a point short.
+    const double TopStrip = 47;
+    static string draggedBefore = "";
+
+    /// The window moves when it is dragged by the top bar or the top of the sidebar, anywhere but on a control, as on the
+    /// Mac. A double click there maximizes it, and another restores it. On the welcome guide the whole top strip drags.
     static void DragRegions(FrameworkElement root)
     {
         if (root.XamlRoot is null || root.ActualWidth <= 0) return;
         var scale = root.XamlRoot.RasterizationScale;
         var window = Window.AppWindow;
         CaptionButtons = window.TitleBar.RightInset / scale;
-        RectInt32 Rect(double x, double y, double w, double h) => new((int)(x * scale), (int)(y * scale), (int)Math.Max(0, w * scale), (int)(h * scale));
-        var regions = new List<RectInt32>();
-        var guide = !State.Onboarded || State.ShowWelcome;
+        RectInt32 Rect(double x, double y, double w, double h) =>
+            new((int)Math.Round(x * scale), (int)Math.Round(y * scale), (int)Math.Round(Math.Max(0, w) * scale), (int)Math.Round(Math.Max(0, h) * scale));
         var width = root.ActualWidth - CaptionButtons;
-        if (guide) regions.Add(Rect(0, 0, width, 40));
+        var drag = new List<RectInt32>();
+        if (!State.Onboarded || State.ShowWelcome) drag.Add(Rect(0, 0, width, TopStrip));
         else
         {
             var side = State.SidebarVisible && root.ActualWidth >= 860 ? Math.Clamp(State.SidebarWidth, 200, 420) : 0;
-            if (side > 0) regions.Add(Rect(0, 0, side - 4, 40));
-            // Past the sidebar button and the title, short of the controls at the right end.
-            regions.Add(Rect(side + 260, 0, Math.Max(0, width - side - 260 - 240), 48));
+            if (side > 0) drag.Add(Rect(0, 0, side - 4, 40));
+            // A sidebar over the page on a narrow window keeps its own clicks.
+            var from = side == 0 && State.SidebarPeek ? 256 : side;
+            drag.Add(Rect(from, 0, width - from, TopStrip));
         }
-        InputNonClientPointerSource.GetForWindowId(window.Id).SetRegionRects(NonClientRegionKind.Caption, regions.ToArray());
+        // Every control in the strip, and anything open over it (a menu, a tip), still takes its clicks.
+        var controls = new List<RectInt32>();
+        void Keep(Windows.Foundation.Rect r) => controls.Add(Rect(r.X, r.Y, r.Width, r.Height));
+        Controls(root, Keep);
+        foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot))
+            if (popup.Child is FrameworkElement { ActualWidth: > 0 } child) Keep(Bounds(child));
+        var regions = drag.SelectMany(band => Around(band, controls)).ToArray();
+        var said = string.Join(";", regions.Select(r => $"{r.X},{r.Y},{r.Width},{r.Height}"));
+        if (said == draggedBefore) return;
+        draggedBefore = said;
+        InputNonClientPointerSource.GetForWindowId(window.Id).SetRegionRects(NonClientRegionKind.Caption, regions);
+    }
+
+    /// A strip that drags, in pieces that run between the controls in it.
+    static IEnumerable<RectInt32> Around(RectInt32 band, List<RectInt32> controls)
+    {
+        var x = band.X;
+        var end = band.X + band.Width;
+        foreach (var c in controls.Where(c => c.Y < band.Y + band.Height && c.Y + c.Height > band.Y && c.X < end && c.X + c.Width > band.X).OrderBy(c => c.X))
+        {
+            if (c.X > x) yield return new RectInt32(x, band.Y, c.X - x, band.Height);
+            x = Math.Max(x, c.X + c.Width);
+        }
+        if (x < end) yield return new RectInt32(x, band.Y, end - x, band.Height);
+    }
+
+    static Windows.Foundation.Rect Bounds(FrameworkElement e) =>
+        e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+
+    /// The buttons and boxes shown in the top strip. Only what reaches into the strip is looked into.
+    static void Controls(DependencyObject parent, Action<Windows.Foundation.Rect> keep)
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i) is not FrameworkElement e
+                || e.Visibility != Visibility.Visible || e.ActualWidth <= 0 || e.ActualHeight <= 0) continue;
+            var bounds = Bounds(e);
+            if (bounds.Top >= TopStrip) continue;
+            if (e is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase or TextBox or ComboBox) { if (e.IsHitTestVisible) keep(bounds); }
+            else Controls(e, keep);
+        }
     }
 
     /// The window reopens where it was closed, on any attached screen. A place on a screen no longer attached is left alone.

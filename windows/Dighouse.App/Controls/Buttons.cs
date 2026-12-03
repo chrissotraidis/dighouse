@@ -172,6 +172,7 @@ public sealed class IconButton : Pressable
     readonly bool active;
     readonly string icon;
     readonly double size;
+    double drawnAt;
 
     public IconButton(string icon, string help, double size = 30, bool active = false, Action? action = null)
     {
@@ -184,7 +185,13 @@ public sealed class IconButton : Pressable
 
     protected override void Show()
     {
-        Content = Glyph.Make(icon, 14 * Theme.Scale * (size < 28 ? 0.9 : 1), medium: true, active ? Theme.Text : Theme.Dim);
+        // The icon is drawn once, and again for a new text size. Drawing it again on every press took the icon from under
+        // the pointer, and a click with a mouse was lost.
+        if (Content is null || drawnAt != Theme.Scale)
+        {
+            drawnAt = Theme.Scale;
+            Content = Glyph.Make(icon, 14 * Theme.Scale * (size < 28 ? 0.9 : 1), medium: true, active ? Theme.Text : Theme.Dim);
+        }
         Background = Down ? Theme.Ink(0.14) : Hovering || active ? Theme.Hover : Theme.Clear;
         Opacity = IsEnabled ? 1 : 0.35;
     }
