@@ -151,8 +151,10 @@ public sealed class TopBar(bool narrow) : View
         else if (InProject)
         {
             if (App.Chat.Running) extra = new DigIndicator().Margin(0, 0, 2, 0);
-            // The same count the overview and Decide show.
-            var badge = App.Store.DecideWords.Length > 0 ? Pieces.Badge(App.Store.DecideWords, "accent") : null;
+            // The same count the overview and Decide show. Pressed, it opens Decide, as on the Mac.
+            var badge = App.Store.DecideWords.Length > 0
+                ? new PlainButton(Pieces.Badge(App.Store.DecideWords, "accent"), () => App.OpenDecide()).Tip("Open Decide").Named(App.Store.DecideWords)
+                : null;
             right = Ui.H(8, badge, LayoutSwitch());
         }
         // A new text size is named for a moment, since the change itself can be small.

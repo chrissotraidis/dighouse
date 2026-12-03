@@ -53,7 +53,7 @@ You don't need a GitHub account, Terminal or any coding to use Dighouse.
 **What you need**
 
 - A Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or later. Intel Macs are not supported yet.
-- Or a 64-bit PC with Windows 10 or 11. The Windows app is newer, and [PARITY.md](docs/PARITY.md) says what has been checked on it.
+- Or a 64-bit PC with Windows 10 or 11. The Windows app is newer, and [PARITY.md](docs/PARITY.md) says what has been checked on it. On a PC with an ARM processor it runs under Windows' emulation, and has not been tried on one yet.
 - A ChatGPT account on a plan that includes Codex, or an OpenAI API key. Dighouse runs its AI through your account, so a search counts toward your plan's usage (or is billed to the key). The chat box shows how much you have left. [Which account does what](docs/GETTING_STARTED.md#which-account), and what was measured.
 - Or a Claude plan with [Claude Code](https://docs.claude.com/en/docs/claude-code/setup). Claude Code then runs the search with Dighouse's tools, and you decide the finds in the app. With a ChatGPT account as well, Claude can give the second opinion on each find ([how](docs/SETUP.md#if-you-use-claude)).
 - An internet connection. A search downloads a few megabytes of ground for each square kilometre.

@@ -1,6 +1,6 @@
 # Contributing to Dighouse
 
-Thank you for helping. Dighouse is a macOS app (SwiftUI, in `app/`) and a set of archaeology tools (Python, in `src/dighouse`) that any agent harness speaking the Model Context Protocol can use.
+Thank you for helping. Dighouse is one app for Mac (SwiftUI, in `app/`) and Windows (WinUI 3, in `windows/`), and a set of archaeology tools (Python, in `src/dighouse`) that both apps and any agent harness speaking the Model Context Protocol can use. A change to what the app does goes into both apps in the same pull request (AGENTS.md, "Mac and Windows").
 
 ## Ground rules
 
@@ -13,10 +13,10 @@ Thank you for helping. Dighouse is a macOS app (SwiftUI, in `app/`) and a set of
 ~~~sh
 git clone https://github.com/chrissotraidis/dighouse.git
 cd dighouse
-./scripts/setup.sh        # checks Xcode, uv, Codex and your sign-in, then builds the app
+./scripts/setup.sh        # on a Mac: checks Xcode, uv, Codex and your sign-in, then builds the app
 ~~~
 
-[docs/SETUP.md](docs/SETUP.md) covers the first launch. For the tools alone, `uv sync` is enough.
+On Windows, install uv and the .NET 10 SDK, run `uv sync`, then `dotnet build windows/Dighouse.App` ([WINDOWS_LOOP.md](docs/loops/WINDOWS_LOOP.md), "Working on Chris's PC", has the details). [docs/SETUP.md](docs/SETUP.md) covers the first launch. For the tools alone, `uv sync` is enough.
 
 ## Where things are
 
@@ -24,7 +24,8 @@ cd dighouse
 |---|---|
 | `src/dighouse/` | The tools. `sources.py` and `national.py` fetch lidar, `terrain.py` builds the ground, `tiles.py` and `section.py` cut tiles and slices, `checks.py` reads maps and literature, `ledger.py` keeps records, `server.py` is the tool server. |
 | `skills/dighouse/SKILL.md` | The agent's instructions. |
-| `app/Sources/Dighouse/` | The app. `Controls.swift` and `Theme` (in `Core.swift`) hold the shared controls and colours. |
+| `app/Sources/Dighouse/` | The Mac app. `Controls.swift` and `Theme` (in `Core.swift`) hold the shared controls and colours. |
+| `windows/` | The Windows app: `Dighouse.Core` is the logic, file for file beside its Swift twin, and `Dighouse.App` the screens. |
 | `tests/` | Offline tests on a synthetic survey, and live tests against the real services. |
 | `scripts/` | Setup, the smoke test, and the benchmark scripts. |
 | `docs/` | Setup, design, the roadmap, the handoff, and a log for every loop of work. |
@@ -35,7 +36,8 @@ cd dighouse
 uv run pytest -q                       # offline, needed for every change
 uv run pytest -m live                  # when you touch fetching
 uv run python scripts/smoke_test.py    # one tile end to end
-cd app && swift build && swift test    # when you touch the app
+cd app && swift build && swift test    # when you touch the Mac app
+dotnet test windows/Dighouse.Tests     # when you touch the Windows app (and its interface tests in Dighouse.UITests)
 ~~~
 
 If you change a prompt, the skill, the feature guide or how finds are made, rerun the smoke test and the blind tests ("Test it on a known site" in the app) and give the scores in your pull request.
