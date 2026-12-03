@@ -418,6 +418,7 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 19:10 UTC. Report a problem, seen.** Branch `codex/report-windows-version`. With the stand-in engine, Settings, About, Report… opened Brave at GitHub's sign-in page, whose return address is a new issue on this repository with the details filled in. One fault: the Windows line read "Microsoft Windows 10.[removed]", because `ProblemReport.Clean` took the build number for a coordinate. `ProblemReport.SystemLine` now writes "Windows 10.0 (build 26300)", as the Mac writes "macOS 15.1.0", and a test keeps it. Seen again in the running app. Not seen: the issue form after signing in.
 - **2026-12-02, 16:30 UTC. Merged and released.** Chris asked for the Windows build to be published.
   - **Merged.** #28 (docs only) into `codex/windows`, then #17 squash-merged into `main` as `0ecc7e1`. Every check was green on its head except the macOS offline tests, which timed out twice waiting for a runner without running a step; they passed on `970ce16`, which differs only in two docs files.
   - **Released.** `windows/scripts/package.ps1` on `main` made `DighouseApp-win-Setup.exe` (SHA-256 `650c9a2517d13eedc8d559637fcc90ccc30b803fee9a90e4d6534f1a41cb5b3e`). It and a `SHA256SUMS` covering it and the Mac DMG were added to the 0.2.1 release, with a Windows section in its notes. A new tag would have told every Mac on 0.2.1 that a newer version was out with no Mac file in it, since both apps read the latest release. The Mac DMG is unchanged.

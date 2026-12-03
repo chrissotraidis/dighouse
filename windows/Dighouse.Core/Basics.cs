@@ -241,6 +241,10 @@ public static partial class ProblemReport
     [GeneratedRegex(@"-?\d{1,3}\.\d{4,}")]
     private static partial Regex Coordinate();
 
+    /// The system's line in a report, written as the Mac writes "macOS 15.1.0". Windows' own "10.0.26200" reads as a
+    /// coordinate, and Clean would take the build out.
+    public static string SystemLine(Version version) => $"Windows {version.Major}.{version.Minor} (build {version.Build})";
+
     /// Coordinates and the home folder are taken out of anything put in a report.
     public static string Clean(string text)
     {
