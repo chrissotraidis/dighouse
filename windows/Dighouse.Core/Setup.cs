@@ -272,7 +272,7 @@ public sealed class Setup : Observable
         }
     }
 
-    /// Build the tools' private Python environment. Needs uv; takes about a minute the first time.
+    /// Build the tools' private Python environment. Needs uv; takes a few minutes the first time.
     public async Task PrepareTools()
     {
         if (Uv is null || ToolsSource is null) return;

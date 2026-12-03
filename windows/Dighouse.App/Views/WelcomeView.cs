@@ -45,7 +45,7 @@ public sealed class WelcomeView : View
         {
             foot.Add(new DigIndicator(13));
             foot.Add(Ui.Text(App.Setup.EngineBusy ? "Getting ready: downloading the Codex engine from OpenAI's releases on GitHub."
-                                                  : "Getting ready: preparing the archaeology tools, about a minute.", 12.5, color: Theme.Dim, wrap: true).Fill());
+                                                  : "Getting ready: preparing the archaeology tools, a few minutes.", 12.5, color: Theme.Dim, wrap: true).Fill());
         }
         else foot.Add(Ui.Spacer());
         if (page == 1 && !CanContinue) foot.Add(Ui.Text("Continue lights up when a model is ready.", 13, color: Theme.Faint));
@@ -216,8 +216,8 @@ public sealed class SetupChecklist : View
             : setup.ToolsSource is null ? "The tools are missing from this copy of Dighouse."
             : setup.UvBusy ? "Downloading uv, a small program that runs the tools, from its releases on GitHub."
             : setup.Uv is null ? setup.UvProblem ?? "Needs uv, a small program that runs the tools. Dighouse can fetch it from its releases on GitHub."
-            : setup.ToolsBusy ? $"Preparing {count} tools. This takes about a minute the first time."
-            : setup.ToolsProblem ?? $"{count} tools that fetch lidar, check finds and keep records. Preparing them takes about a minute.", null, toolsAction);
+            : setup.ToolsBusy ? $"Preparing {count} tools. This takes a few minutes the first time."
+            : setup.ToolsProblem ?? $"{count} tools that fetch lidar, check finds and keep records. Preparing them takes a few minutes the first time.", null, toolsAction);
 
         var router = engine.Models.Any(m => m.Id.Contains('/'));
         UIElement? modelAction = App.ModelReady ? ModelPicker.Pill(App.ModelName, engine.Models, App.Model?.Id, m => App.ModelID = m.Id) : null;

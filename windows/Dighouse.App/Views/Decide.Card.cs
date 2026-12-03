@@ -321,7 +321,7 @@ public sealed class FindCard : View
             {
                 App.Reviewing = false;
                 App.Draft($"What is {c.Id} most likely to be, and what evidence would settle it?", $"A question about {c.Id}");
-            }).Tip($"Closes Decide and puts a question about {c.Id} in a new chat in this project. Nothing is sent until you press Return."),
+            }).Tip($"Closes Decide and puts a question about {c.Id} in a new chat in this project. Nothing is sent until you press Enter."),
         };
         if (c.Checks.At("second_look") is null)
         {

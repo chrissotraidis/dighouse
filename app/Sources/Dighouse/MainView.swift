@@ -95,7 +95,7 @@ struct MainView: View {
                     } else if app.starting {
                         DigIndicator()
                         if setup.toolsBusy {
-                            Text("Preparing the archaeology tools. This takes about a minute the first time and after an update.")
+                            Text("Preparing the archaeology tools. This can take a few minutes the first time and after an update.")
                                 .font(.system(size: 13 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                         }
                     } else { SetupChecklist() }
