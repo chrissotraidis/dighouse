@@ -60,8 +60,12 @@ The Mac column says what 0.2.1 has, or the date a newer feature was seen working
 
 ## Before a release
 
-1. Build both from the same tagged commit, with the same version number.
-2. Run the offline tests on the macOS and Windows runners, and the interface's tests on both.
-3. Install each build on a new user account and finish the welcome guide.
-4. Check every row on both systems, and put the date in the last column.
-5. Publish both files in one GitHub release.
+One release holds both apps, built from one commit under one version. Both apps' update checks read GitHub's latest release, so a release with one app's file would tell the other system's users about a version they cannot get.
+
+1. Give both apps the new version in one pull request: `CFBundleShortVersionString` (and `CFBundleVersion` one higher) in `app/Info.plist`, and `<Version>` in `windows/Dighouse.App/Dighouse.App.csproj`. A test fails while they differ.
+2. Check every row on both systems in the running app, and put the date in the last column. Install each build on a new user account and finish the welcome guide.
+3. Tag the merged commit on `main` (`git tag v0.3.0`, then `git push origin v0.3.0`). The Release workflow builds the Windows installer from it and puts it on a draft release.
+4. On the Mac, at the same tag: `DIGHOUSE_NOTARY_PROFILE=<name> app/scripts/release.sh`, then `uv run python scripts/release.py draft v0.3.0 app/build/Dighouse-0.3.0.dmg`.
+5. Write the notes on the draft, then `uv run python scripts/release.py publish v0.3.0`. It refuses until the draft holds both files, the notes are written, and every row says Works on both (`--known-gaps` only when Chris has said so in writing). It writes `SHA256SUMS` and publishes the release as the latest. `--dry-run` checks without publishing.
+
+0.2.1 is the one exception: its Windows file was added on 2026-12-02, built from `main` at `0ecc7e1`, after the Mac's. The next release brings both back to one commit.
