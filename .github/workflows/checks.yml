@@ -30,6 +30,25 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: scripts/check_human_authors.sh "$BASE..$HEAD"
 
+  both-apps:
+    # Dighouse for Mac and for Windows are one app: a change to one app's code changes the other's in the same pull
+    # request, or the description says why it belongs to one system only (AGENTS.md, Mac and Windows).
+    name: Both apps change together
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check which apps change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: scripts/check_both_apps.sh "$BASE..$HEAD"
+
   tools:
     name: Offline tests (${{ matrix.os }})
     strategy:

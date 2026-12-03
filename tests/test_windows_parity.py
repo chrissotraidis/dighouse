@@ -23,6 +23,13 @@ def test_the_windows_app_says_what_the_mac_says():
     assert check.returncode == 0, check.stdout + check.stderr
 
 
+def test_both_apps_have_the_same_version():
+    """They are released together, from one commit, under one version (scripts/release.py). The Mac's is in
+    app/Info.plist and the Windows app's in its .csproj, so a change to one that was not made to the other fails here."""
+    check = subprocess.run([sys.executable, str(ROOT / "scripts" / "release.py"), "check"], capture_output=True, text=True, encoding="utf-8")
+    assert check.returncode == 0, check.stdout + check.stderr
+
+
 def test_every_swift_file_of_logic_has_its_windows_twin():
     """Files in Dighouse.Core keep the names of their Swift twins, so a change on one side is easy to find on the other.
     Core.swift is split in four, and three files have no Swift twin: they do what Foundation does for the Mac."""
