@@ -114,7 +114,7 @@ public sealed class DecideView : View
         var bounds = Dighouse.App.Window.Bounds;
         UIElement body = Store.IsBlindTest ? Message("A blind test is scored against the published features, so none of its finds needs a decision.")
             : step switch { Steps.Needs => NeedsStep(), Steps.Bulk => BulkStep(), _ => DoneStep() };
-        return Ui.V(0, Header(), Pieces.Hairline(), ((FrameworkElement)body).Fill()).Size(Math.Max(640, bounds.Width - 40), Math.Max(520, bounds.Height - 40));
+        return Ui.V(0, Header(), Pieces.Hairline(), ((FrameworkElement)body).Fill()).Size(Math.Max(640, bounds.Width - 40), Math.Max(520, bounds.Height - SheetLayer.BelowTop - 40));
     }
 
     // MARK: header
@@ -513,6 +513,6 @@ public sealed class ReportSheet(string file) : View
         var card = store.Current?.Path is { } root ? Scorecard.Make(root) : null;
         var page = card is null ? body : Ui.V(16, card, Pieces.Hairline(), body);
         return Ui.V(0, head, Pieces.Hairline(), Ui.Scroll(page.Margin(24)).Fill(), Pieces.Hairline(), ((FrameworkElement)foot).Margin(24, 14))
-            .Size(Math.Min(760, Math.Max(480, bounds.Width - 40)), Math.Min(740, Math.Max(400, bounds.Height - 40)));
+            .Size(Math.Min(760, Math.Max(480, bounds.Width - 40)), Math.Min(740, Math.Max(400, bounds.Height - SheetLayer.BelowTop - 40)));
     }
 }

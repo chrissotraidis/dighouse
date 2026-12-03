@@ -51,6 +51,9 @@ public sealed class SheetLayer : View
         return Ui.Z(layers.ToArray());
     }
 
+    /// Sheets open below the window's top strip, where the window's own buttons are drawn and a drag moves the window.
+    public const double BelowTop = 48;
+
     static UIElement[] Card(FrameworkElement sheet, Action close, bool high)
     {
         var veil = new Border { Background = Theme.Black(0.35) };
@@ -58,7 +61,7 @@ public sealed class SheetLayer : View
         var card = new Border
         {
             Child = sheet, Background = Theme.Bg, CornerRadius = new CornerRadius(14), BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = high ? VerticalAlignment.Top : VerticalAlignment.Center, Margin = new Thickness(0, high ? 48 : 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = high ? VerticalAlignment.Top : VerticalAlignment.Center, Margin = new Thickness(0, BelowTop, 0, 0),
         };
         card.KeyDown += (_, e) => { if (e.Key == VirtualKey.Escape) { close(); e.Handled = true; } };
         return [veil, card];
