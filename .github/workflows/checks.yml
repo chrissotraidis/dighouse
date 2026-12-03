@@ -158,3 +158,7 @@ jobs:
       - run: uv sync --locked
       - run: dotnet build windows/Dighouse.App
       - run: dotnet test windows/Dighouse.UITests --filter "FullyQualifiedName~SweepTests"
+      - name: What Windows recorded if the app quit
+        if: failure()
+        shell: pwsh
+        run: Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026 } -MaxEvents 6 -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message

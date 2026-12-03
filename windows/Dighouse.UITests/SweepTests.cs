@@ -129,7 +129,8 @@ public class SweepTests
             }
             catch (Exception e) when (e is not Xunit.Sdk.XunitException)
             {
-                throw new Xunit.Sdk.XunitException($"After clicking \"{t.Name}\", the window stopped answering: {e.Message} {app.State()} Clicked in turn: {string.Join(", ", clicked)}");
+                throw new Xunit.Sdk.XunitException($"After clicking \"{t.Name}\" at {t.Box} (screen {GetSystemMetrics(0)}x{GetSystemMetrics(1)}, window {frame}), the window stopped answering: " +
+                    $"{e.Message} {app.State()} Clicked in turn: {string.Join(", ", clicked)}");
             }
             Return(app, open, t.Name);
         }
