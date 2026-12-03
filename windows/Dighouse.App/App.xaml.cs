@@ -295,6 +295,11 @@ public partial class App : Application
         Add(VirtualKey.Number1, () => State.Layout = PaneLayout.Chat);
         Add(VirtualKey.Number2, () => State.Layout = PaneLayout.Split);
         Add(VirtualKey.Number3, () => State.Layout = PaneLayout.Workspace);
+        // The Mac's menu items with these keys: Decide, the research record, and Export Project, which on Windows runs on
+        // the project's Data tab, where it says how it went.
+        Add(VirtualKey.R, () => { if (Ready() && State.Store.Candidates.Count > 0) State.OpenDecide(); });
+        Add(VirtualKey.R, () => { if (Ready() && State.Store.Current is not null) State.ShowNotes("record"); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        Add(VirtualKey.E, () => { if (Ready() && State.Store.Current is not null) { State.ShowData(); DataView.Export(); } }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
         Add((VirtualKey)187, () => State.StepTextSize(1));                                          // Ctrl+= and Ctrl++
         Add(VirtualKey.Add, () => State.StepTextSize(1));
         Add((VirtualKey)189, () => State.StepTextSize(-1));                                         // Ctrl+−

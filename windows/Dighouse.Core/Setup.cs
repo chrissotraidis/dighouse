@@ -290,7 +290,8 @@ public sealed class Setup : Observable
         // Python in it, and uv refuses to touch such a folder. It is Dighouse's own, so it is cleared and made again.
         try { if (Directory.Exists(Venv) && !File.Exists(Python)) Directory.Delete(Venv, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        var run = await Shell.Run(Uv, ["sync", "--frozen", "--no-dev", "--directory", ToolsSource], env);
+        // --project, not --directory: uv stays out of the app's folder, so an update can replace it while this runs.
+        var run = await Shell.Run(Uv, ["sync", "--frozen", "--no-dev", "--project", ToolsSource], env);
         // Installed is not the same as working: load the tool server once, so a Python that can't run it shows here.
         var load = run.code == 0 ? await Shell.Run(Python, ["-c", "import dighouse.server"], env) : run;
         ToolsBusy = false;

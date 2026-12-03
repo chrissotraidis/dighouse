@@ -31,6 +31,7 @@ Dighouse for Mac and Dighouse for Windows are one app with the same features, wo
 - **One pull request changes both.** A Windows file mirrors its Swift twin and has the same name (the table is in WINDOWS_LOOP.md). A change to one twin changes the other in the same pull request. Anything both apps parse has a shared fixture in `tests/fixtures/shared/`, read by the Swift and the C# tests.
 - **Only for one system, say why.** The check "Both apps change together" fails a pull request that changes the code of one app alone, unless a line of its description starts `One app only:` and says why. That is for what one system does alone (a Mac menu, a Windows installer fix). A feature the other app does not have yet gets its PARITY row marked **Not built** instead, and the release waits for it.
 - **Build what you cannot run.** Swift builds only on a Mac and the Windows app only on Windows, so an agent on one system writes both, lets CI build and test the other (the jobs for each app), and marks that system's row "Built, not seen". It is seen in the running app before the release.
+- **QA for both is in [docs/QA.md](docs/QA.md):** what checks itself on every pull request, what is run on each system before a release (`windows\scripts\qa.ps1` on the PC, `app/scripts/qa.sh` and a press-through on the Mac), and what only a person can check.
 - **The checks that keep them the same** are in `tests/test_windows_parity.py`: the same version, the same words (`scripts/words_parity.py`), the same lists (`scripts/port_swift_data.py`), the same colours and icons, and a twin for every Swift file of logic.
 - **The Mac app stays in Swift.** A pull request that touches `app/` merges only when `swift build` and `swift test` pass.
 - **The engine is as tight on both.** The same memories, sandbox and approval settings on Mac and Windows. If Windows cannot match the Mac, the release waits.
@@ -63,6 +64,8 @@ dotnet build windows/Dighouse.App      # the Windows app
 dotnet test windows/Dighouse.UITests   # its interface, driven in the running app
 uv run python scripts/port_swift_data.py   # after changing a list in ToolGuide.swift: writes its C# copy
 uv run python scripts/release.py check    # both apps have the same version (releasing: docs/PARITY.md)
+windows\scripts\qa.ps1                   # every Windows check, on the PC (docs/QA.md)
+app/scripts/qa.sh                        # every Mac check, on the Mac (docs/QA.md)
 ~~~
 
 Tests that send a message to a model use a low-cost model (primary / 6.1 Terra), never the largest.

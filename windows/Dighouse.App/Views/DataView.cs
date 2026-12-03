@@ -12,6 +12,21 @@ public sealed class DataView : View
     static AppState App => Dighouse.App.State;
     static ProjectStore Store => App.Store;
     string? busy, message;
+    static DataView? shown;
+    static bool exportWhenShown;
+
+    public DataView()
+    {
+        Loaded += (_, _) => { shown = this; if (exportWhenShown) { exportWhenShown = false; _ = ExportProject(); } };
+        Unloaded += (_, _) => { if (shown == this) shown = null; };
+    }
+
+    /// Ctrl+Shift+E: the project's export, run here on Data, which says how it went. Data may not be on screen yet.
+    public static void Export()
+    {
+        if (shown is { } view) _ = view.ExportProject();
+        else exportWhenShown = true;
+    }
 
     protected override UIElement Build()
     {
