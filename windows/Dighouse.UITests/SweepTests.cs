@@ -265,7 +265,8 @@ public class SweepTests
         using var app = App(out var page);
         var silent = new List<string>();
         // The sidebar and the top bar, from the project; its own button is pressed by WindowTests.
-        silent.AddRange(Sweep(app, () => Open(app, "Shared fixture", "Map"), t => !page.Contains(t.Box) && t.Name != "Show or hide the sidebar" && t.Name != "Shared fixture")
+        // The layout buttons are clicked too, and "Chat only" hides the tabs, so the way back sets the layout first.
+        silent.AddRange(Sweep(app, () => Open(app, "Shared fixture", "Chat and workspace", "Map"), t => !page.Contains(t.Box) && t.Name != "Show or hide the sidebar" && t.Name != "Shared fixture")
             .Select(n => $"Sidebar and top bar: {n}"));
         // Decide, opened from the count in the top bar: only the buttons Decide brings.
         Open(app, "Shared fixture", "Map");
