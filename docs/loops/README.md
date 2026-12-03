@@ -4,6 +4,7 @@ Each loop is a plan agreed with Chris, then a log of what was built and what was
 
 | Started | Log | What it was for |
 |---|---|---|
+| 2026-12-03 | [READY_LOOP.md](READY_LOOP.md) | **Run before pointing anyone at a release.** Can a newcomer download Dighouse and use it: every button by mouse, a first run, the download, the words they read, every link |
 | 2026-12-02 | [FRAME_LOOP.md](FRAME_LOOP.md) | **F1 to F3 done (2026-12-02); F4, Chris's try, waits.** On Windows, the window moves when its top is dragged, maximizes on a double click and resizes from every edge, as on the Mac, and icon buttons answer a mouse click. Comes before a longer test of the Windows app |
 | 2026-12-01 | [DEMO_LOOP.md](DEMO_LOOP.md) | **Under way.** A demo that follows what the archaeologist asked for: the window reopens where it was left, slices open large with a stretch to choose, a height typed exactly, and a project for each place she asked about |
 | 2026-12-01 | [STUDY_LOOP.md](STUDY_LOOP.md) | **Planned.** A place you already know: heights above a named datum on slices, your own points, a height to follow, a known site opened without a search, coverage from a pin, and export for GIS |
