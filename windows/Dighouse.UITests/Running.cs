@@ -147,7 +147,7 @@ public sealed class Running : IDisposable
         for (var attempt = 0; ; attempt++)
         {
             try { Window.SetForeground(); return; }
-            catch (System.Runtime.InteropServices.COMException) when (attempt < 4) { Thread.Sleep(1000); }
+            catch (System.Runtime.InteropServices.COMException) when (attempt < 9) { Thread.Sleep(2000); }
         }
     }
 
@@ -219,6 +219,17 @@ public sealed class Running : IDisposable
         Directory.CreateDirectory(folder);
         using var cut = whole.Clone(crop, whole.PixelFormat);
         cut.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+    }
+
+    /// What a failing test can say about the app: whether it still runs, and what it wrote to crash.log.
+    public string State()
+    {
+        process.Refresh();
+        var state = process.HasExited ? $"The app had quit (exit code {process.ExitCode})." : process.Responding ? "The app was running." : "The app was running but not responding.";
+        var log = Path.Combine(Home, "AppData", "Local", "Dighouse", "crash.log");
+        if (!File.Exists(log)) return state + " No crash.log.";
+        var text = File.ReadAllText(log);
+        return state + " crash.log: " + text[..Math.Min(2000, text.Length)];
     }
 
     public void Dispose()

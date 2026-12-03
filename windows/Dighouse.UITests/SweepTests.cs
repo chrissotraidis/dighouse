@@ -106,6 +106,7 @@ public class SweepTests
         Assert.NotEmpty(targets);
         var away = new Point(frame.Right - 40, frame.Bottom - 40);
         var silent = new List<string>();
+        var clicked = new List<string>();
         foreach (var t in targets)
         {
             app.Front();
@@ -113,6 +114,7 @@ public class SweepTests
             Thread.Sleep(250);
             var (namesBefore, before, othersBefore) = (Read(app), Glance(window), Others(window));
             Click(new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2));
+            clicked.Add(t.Name);
             MoveTo(away.X, away.Y);
             Thread.Sleep(900);
             try
@@ -127,7 +129,7 @@ public class SweepTests
             }
             catch (Exception e) when (e is not Xunit.Sdk.XunitException)
             {
-                throw new Xunit.Sdk.XunitException($"After clicking \"{t.Name}\", the window stopped answering: {e.Message}");
+                throw new Xunit.Sdk.XunitException($"After clicking \"{t.Name}\", the window stopped answering: {e.Message} {app.State()} Clicked in turn: {string.Join(", ", clicked)}");
             }
             Return(app, open, t.Name);
         }
