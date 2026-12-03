@@ -87,7 +87,9 @@ public class WindowTests
         Assert.True(app.Shows("Projects"));
         Mouse.Click(Middle(app.Find("Show or hide the sidebar").BoundingRectangle));
         Assert.True(app.Gone("Projects"));
+        // The top bar is made again without the sidebar, and its button moves to the left.
+        Settle();
         Mouse.Click(Middle(app.Find("Show or hide the sidebar").BoundingRectangle));
-        Assert.True(app.Shows("Projects"));
+        Assert.True(app.Shows("Projects", 10));
     }
 }
