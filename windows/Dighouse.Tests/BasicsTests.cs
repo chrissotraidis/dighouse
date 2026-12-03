@@ -72,10 +72,11 @@ public class BasicsTests
     [Fact]
     public void AProblemReportIsANewIssueWithTheDetailsAndNoPlace()
     {
-        var link = ProblemReport.Link(["Dighouse 0.2.1 for Windows", "Stopped at 12.34567, -45.67891"]);
+        var link = ProblemReport.Link(["Dighouse 0.2.1 for Windows", ProblemReport.SystemLine(new Version(10, 0, 26200, 0)), "Stopped at 12.34567, -45.67891"]);
         Assert.StartsWith("https://github.com/chrissotraidis/dighouse/issues/new?title=&body=", link);
         var body = Uri.UnescapeDataString(link[(link.IndexOf("body=") + 5)..]);
         Assert.Contains("Dighouse 0.2.1 for Windows", body);
+        Assert.Contains("Windows 10.0 (build 26200)", body);
         Assert.Contains("Stopped at [removed], [removed]", body);
         Assert.DoesNotContain("12.34567", body);
     }

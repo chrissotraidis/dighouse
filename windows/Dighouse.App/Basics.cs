@@ -15,7 +15,7 @@ public static class Basics
         var details = new List<string>
         {
             $"Dighouse {Updates.Current} for Windows",
-            System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+            ProblemReport.SystemLine(Environment.OSVersion.Version),
             $"Engine: Codex {(app.Setup.CodexVersion.Length == 0 ? "not found" : app.Setup.CodexVersion)}",
             $"Search model: {app.ModelName}",
             $"Second opinions: {app.SecondOpinionModels.FirstOrDefault() ?? "none"}",

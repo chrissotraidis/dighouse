@@ -418,6 +418,7 @@ Swift changes made from Windows, to be checked in the running Mac app:
 
 ### Entries
 
+- **2026-12-02, 19:10 UTC. Report a problem, seen.** Branch `codex/report-windows-version`. With the stand-in engine, Settings, About, Report… opened Brave at GitHub's sign-in page, whose return address is a new issue on this repository with the details filled in. One fault: the Windows line read "Microsoft Windows 10.[removed]", because `ProblemReport.Clean` took the build number for a coordinate. `ProblemReport.SystemLine` now writes "Windows 10.0 (build 26300)", as the Mac writes "macOS 15.1.0", and a test keeps it. Seen again in the running app. Not seen: the issue form after signing in.
 - **2026-12-02, 18:00 UTC. One release, both apps.** Chris asked for a way to keep both apps the same without updating one and then the other. Branch `codex/one-release`.
   - **Parity now.** Every PARITY row is built on Windows, `words_parity.py` lists nothing missing, and the lists, colours, icons and twin files match. Five rows are not Works on both: signing in from a fresh install, Publish privately and the page Report a problem opens (each needs Chris), Settings (works in part: a real key not yet accepted), and the window reopening on a second screen (no second screen tried).
   - **What was missing.** The rules were in AGENTS.md, but nothing checked them: the version was written in two places, a pull request could change one app alone, and a release could hold one app's file (0.2.1 now does: its Windows file was built after its Mac file).
