@@ -18,6 +18,7 @@
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-30D158">
   <a href="LICENSE"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache%202.0-8E8E93"></a>
   <a href="https://discord.gg/xwHfUD2bxW"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white"></a>
+  <a href="https://x.com/chrissotraidis"><img alt="Follow on X" src="https://img.shields.io/badge/X-follow-000000?logo=x&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -324,6 +325,7 @@ A dig house is the building where an excavation team lives, works and keeps its 
 ## Get help and share ideas
 
 - **Discord.** Join [Kahris on Discord](https://discord.gg/xwHfUD2bxW), the maintainer's server for his open projects. When you join, pick **Dighouse (lidar archaeology)**, or add it later under **Channels & Roles**. That opens **dighouse-help** for setup and problems, **dighouse-chat** for what you tried and ideas, and **dighouse-news** for releases.
+- **Updates on X.** Follow [@chrissotraidis](https://x.com/chrissotraidis) for releases and write-ups. Start with [Can AI Uncover Lost History?](https://x.com/chrissotraidis/status/2128097270402834675), on why Dighouse was built.
 - **GitHub issues** for bugs and new data sources: [open an issue](https://github.com/chrissotraidis/dighouse/issues/new/choose). This needs a free GitHub account.
 - **A security problem or a site location that leaked:** report it privately, as [SECURITY.md](SECURITY.md) explains, never in public.
 
