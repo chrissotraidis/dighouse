@@ -74,6 +74,9 @@ public class WindowTests
         Settle();
         Assert.False(IsZoomed(window));
 
+        // Back in the corner, so the right edge is on a small screen.
+        SetWindowPos(window, IntPtr.Zero, 20, 20, 0, 0, 0x0001 | 0x0004);
+        Settle();
         var frame = Now(window);
         var edge = new Point(frame.Right - 3, (frame.Top + frame.Bottom) / 2);
         Drag(edge, 50, 0);
