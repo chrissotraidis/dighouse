@@ -24,7 +24,7 @@ public class SweepTests
     /// Keys pressed together and let go in turn, as a hand does.
     static void Chord(Running app, params byte[] keys)
     {
-        app.Window.SetForeground();
+        app.Front();
         Thread.Sleep(200);
         foreach (var k in keys) { keybd_event(k, 0, 0, UIntPtr.Zero); Thread.Sleep(30); }
         foreach (var k in keys.Reverse()) { keybd_event(k, 0, 2, UIntPtr.Zero); Thread.Sleep(30); }
@@ -108,7 +108,7 @@ public class SweepTests
         var silent = new List<string>();
         foreach (var t in targets)
         {
-            app.Window.SetForeground();
+            app.Front();
             MoveTo(away.X, away.Y);
             Thread.Sleep(250);
             var (namesBefore, before, othersBefore) = (Read(app), Glance(window), Others(window));

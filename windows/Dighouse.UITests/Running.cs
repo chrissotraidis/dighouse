@@ -133,18 +133,29 @@ public sealed class Running : IDisposable
     /// Press keys together, with the window in front and, when a box is named, the keyboard in that box.
     public void Keys(string? box, params FlaUI.Core.WindowsAPI.VirtualKeyShort[] keys)
     {
-        Window.SetForeground();
+        Front();
         if (box is not null) Find(box).Focus();
         Thread.Sleep(200);
         FlaUI.Core.Input.Keyboard.TypeSimultaneously(keys);
         Thread.Sleep(400);
     }
 
+    /// The window brought to the front. Just as a panel closes, UI Automation can fail to read the window for a moment
+    /// on a slow machine, so it is asked again; a window that stays silent still fails.
+    public void Front()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { Window.SetForeground(); return; }
+            catch (System.Runtime.InteropServices.COMException) when (attempt < 4) { Thread.Sleep(1000); }
+        }
+    }
+
     /// Drag the pointer across the window, or click when the two places are one. Places are fractions of the window:
     /// (0.5, 0.5) is its middle.
     public void Drag(double fromX, double fromY, double toX, double toY)
     {
-        Window.SetForeground();
+        Front();
         Thread.Sleep(200);
         var r = Window.BoundingRectangle;
         var (a, b) = (new Point((int)(r.X + r.Width * fromX), (int)(r.Y + r.Height * fromY)), new Point((int)(r.X + r.Width * toX), (int)(r.Y + r.Height * toY)));
@@ -156,7 +167,7 @@ public sealed class Running : IDisposable
     /// With no distance to go, it is one click there.
     public void DragBeside(string name, int startX, int startY, int byX = 0, int byY = 0)
     {
-        Window.SetForeground();
+        Front();
         Thread.Sleep(200);
         var r = Find(name).BoundingRectangle;
         var a = new Point(r.X + r.Width / 2 + startX, r.Y + r.Height / 2 + startY);
