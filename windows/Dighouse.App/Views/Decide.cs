@@ -177,8 +177,7 @@ public sealed class DecideView : View
         {
             var position = $"{index + 1} of {needs.Count}";
             if (card?.Tag as string != c.Id + position) card = new FindCard(c, position) { Tag = c.Id + position };
-            if (card.Parent is ScrollViewer before) before.Content = null;
-            return Ui.V(0, Ui.Scroll(card.Margin(24).MaxWidth(900)).Fill(), Pieces.Hairline(), DecisionBar(c).Margin(24, 12));
+            return Ui.V(0, Ui.Scroll(card.Loose().Margin(24).MaxWidth(900)).Fill(), Pieces.Hairline(), DecisionBar(c).Margin(24, 12));
         }
         if (shortSession is { } size)
         {

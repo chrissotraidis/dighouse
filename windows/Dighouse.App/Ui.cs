@@ -98,6 +98,20 @@ public static class Ui
     public static T Margin<T>(this T e, double horizontal, double vertical) where T : FrameworkElement => e.Margin(horizontal, vertical, horizontal, vertical);
     public static T Margin<T>(this T e, double all) where T : FrameworkElement => e.Margin(all, all, all, all);
 
+    /// A part kept between redraws, taken out of whatever held it last so it can be placed again. Its holder is not
+    /// always the one it was given to: a page scrolled while Windows moves the window can report another.
+    public static T Loose<T>(this T e) where T : FrameworkElement
+    {
+        switch (e.Parent ?? VisualTreeHelper.GetParent(e))
+        {
+            case ContentControl holder: holder.Content = null; break;
+            case ContentPresenter holder: holder.Content = null; break;
+            case Border holder: holder.Child = null; break;
+            case Panel holder: holder.Children.Remove(e); break;
+        }
+        return e;
+    }
+
     public static T Size<T>(this T e, double? width = null, double? height = null) where T : FrameworkElement
     {
         if (width is { } w) e.Width = w;
@@ -305,7 +319,7 @@ public abstract class View : UserControl
     {
         if (pending) return;
         pending = true;
-        DispatcherQueue.TryEnqueue(() => { pending = false; if (IsLoaded) Redraw(); });
+        DispatcherQueue.TryEnqueue(() => { pending = false; try { if (IsLoaded) Redraw(); } catch (Exception e) { App.Crashed(e); throw; } });
     }
 
     public void Redraw()

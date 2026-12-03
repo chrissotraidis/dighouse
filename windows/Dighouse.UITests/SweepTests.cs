@@ -20,6 +20,7 @@ public class SweepTests
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern uint GetDpiForSystem();
 
     /// Keys pressed together and let go in turn, as a hand does.
     static void Chord(Running app, params byte[] keys)
@@ -154,9 +155,17 @@ public class SweepTests
         }
     }
 
+    /// The size asked for, in points, made to fit the screen: a button past the screen's edge cannot be clicked (the
+    /// mouse stops at the edge and clicks what is there). GitHub's Windows machines have a screen 1024 by 768.
+    static string Fitting(int width, int height)
+    {
+        var scale = GetDpiForSystem() / 96.0;
+        return $"{Math.Min(width, (int)(GetSystemMetrics(0) / scale))}x{Math.Min(height, (int)(GetSystemMetrics(1) / scale) - 8)}";
+    }
+
     static Running App(out Rectangle page)
     {
-        var app = new Running(null, "-windowSize", "1200x760", "-onboarded", "YES", "-openProject", Running.FixtureProject("north-field"));
+        var app = new Running(null, "-windowSize", Fitting(1200, 760), "-onboarded", "YES", "-openProject", Running.FixtureProject("north-field"));
         Assert.True(app.Shows("Show or hide the sidebar", 30));
         Assert.True(app.Says("What was found", 30));
         // The page is right of the sidebar and below the top bar; the sidebar's button sits where both begin.
@@ -209,6 +218,33 @@ public class SweepTests
     {
         if (!app.Shows("Account and models", 1)) app.Press("Settings", 8);
         Open(app, part);
+    }
+
+    /// A click at the top of a window wider than the screen, with Decide open, once closed the app at once: Windows
+    /// moved the window, Decide drew its find again, and the find's card was still held by the page before.
+    [Fact]
+    public void DecideSurvivesAClickAtTheTopOfAWindowWiderThanTheScreen()
+    {
+        var scale = GetDpiForSystem() / 96.0;
+        using var app = new Running(null, "-windowSize", $"{(int)(GetSystemMetrics(0) / scale) + 300}x{Math.Min(900, (int)(GetSystemMetrics(1) / scale) - 8)}",
+            "-onboarded", "YES", "-openProject", Running.FixtureProject("north-field"));
+        Assert.True(app.Says("What was found", 30));
+        Thread.Sleep(1500);
+        var count = app.Window.FindAllDescendants(cf => cf.ByControlType(ControlType.Button)).Select(NameOf).First(n => n.Contains("need you"));
+        var frame = app.Window.BoundingRectangle;
+        for (var round = 0; round < 3; round++)
+        {
+            app.Press(count, 10);
+            Thread.Sleep(900);
+            app.Front();
+            var close = app.Find("Close Decide").BoundingRectangle;
+            Click(new Point(close.X + close.Width / 2, close.Y + close.Height / 2));   // past the edge: the mouse stops there
+            MoveTo(frame.Left + 300, frame.Bottom - 40);
+            Thread.Sleep(3000);
+            Assert.True(app.State().StartsWith("The app was running"), $"Round {round}: {app.State()}");
+            app.Keys(null, VirtualKeyShort.ESCAPE);
+            Thread.Sleep(500);
+        }
     }
 
     [Fact]

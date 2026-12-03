@@ -31,7 +31,7 @@ public partial class App : Application
 
     public static string CrashLog => Path.Combine(Paths.Support, "crash.log");
 
-    static void Crashed(Exception? error)
+    public static void Crashed(Exception? error)
     {
         if (error is null) return;
         try
@@ -120,7 +120,7 @@ public partial class App : Application
         {
             if (pending) return;
             pending = true;
-            root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { pending = false; DragRegions(root); });
+            root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { pending = false; try { DragRegions(root); } catch (Exception e) { Crashed(e); throw; } });
         };
     }
 
@@ -211,7 +211,10 @@ public partial class App : Application
             var screen = DisplayArea.GetFromPoint(middle, DisplayAreaFallback.None);
             if (screen is not null)
             {
-                window.MoveAndResize(new RectInt32(kept[0], kept[1], kept[2], kept[3]));
+                // A frame kept on a larger screen, or before a remote desktop's smaller one, is fitted to this screen.
+                var fit = screen.WorkArea;
+                var (width, height) = (Math.Min(kept[2], fit.Width), Math.Min(kept[3], fit.Height));
+                window.MoveAndResize(new RectInt32(Math.Clamp(kept[0], fit.X, fit.X + fit.Width - width), Math.Clamp(kept[1], fit.Y, fit.Y + fit.Height - height), width, height));
                 if (Settings.Shared.Bool("windowMaximized") && window.Presenter is OverlappedPresenter presenter) presenter.Maximize();
                 return;
             }
