@@ -1,8 +1,9 @@
 name: Release
 
-# A tag v0.3.0 builds the Windows installer from that commit and puts it on a draft release. The Mac's disk image is
+# scripts/release.py start v0.3.0 makes a draft release under the name of the person who runs it and pushes the tag.
+# The tag runs this: it builds the Windows installer from that commit and adds it to the draft. The Mac's disk image is
 # signed on a Mac and added to the same draft, and scripts/release.py publish publishes the two together
-# (docs/PARITY.md, Before a release). Nothing here publishes.
+# (docs/PARITY.md, Before a release). Only people are credited, so nothing here makes or publishes a release.
 on:
   push:
     tags: ["v*"]
@@ -37,7 +38,7 @@ jobs:
         shell: pwsh
       - run: windows/scripts/package.ps1 -Out dist
         shell: pwsh
-      - name: Onto the draft release
+      - name: Onto the draft release a person made
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run python scripts/release.py draft "$env:GITHUB_REF_NAME" dist/DighouseApp-win-Setup.exe
