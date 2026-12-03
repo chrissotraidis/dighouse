@@ -97,3 +97,19 @@ def test_every_icon_the_mac_uses_has_its_windows_twin():
     known = set(re.findall(r'\["([a-z0-9.]+)"\] = \(0x', (ROOT / "windows" / "Dighouse.App" / "Controls" / "Icons.Data.cs").read_text(encoding="utf-8")))
     missing = sorted(name for name in used if not name.startswith("dig.") and name not in known)
     assert not missing, f"Add these to ICONS in windows/scripts/make_icons.py and run it: {missing}"
+
+def test_every_shortcut_the_windows_app_lists_is_wired():
+    """Commands.cs holds the shortcuts /help lists on Windows, and App.xaml.cs wires them. A letter or number that is
+    listed but not wired fails here: Ctrl+R, Ctrl+Shift+R and Ctrl+Shift+E once were."""
+    listed_code = (ROOT / "windows" / "Dighouse.Core" / "Commands.cs").read_text(encoding="utf-8")
+    block = listed_code.split("Shortcuts =", 1)[1].split("];", 1)[0]
+    listed = {(mods.rstrip("+"), key) for mods, key in re.findall(r"Ctrl\+((?:Shift\+|Alt\+)?)([A-Z0-9])\b", block)}
+    wired = set()
+    for line in (ROOT / "windows" / "Dighouse.App" / "App.xaml.cs").read_text(encoding="utf-8").splitlines():
+        if m := re.search(r"Add\(VirtualKey\.(\w+),", line):
+            key = m.group(1).removeprefix("Number")
+            mods = "Shift" if "VirtualKeyModifiers.Shift" in line else "Alt" if "VirtualKeyModifiers.Menu" in line else ""
+            wired.add((mods, key))
+    assert listed, "no shortcuts read from Commands.cs"
+    assert not listed - wired, f"Listed in /help but not wired in App.xaml.cs: {sorted(listed - wired)}"
+

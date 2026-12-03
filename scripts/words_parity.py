@@ -28,6 +28,7 @@ WORDS = [
 ]
 MENU = "The Mac's menu bar. Windows has no menu bar: these are buttons on the page, Ctrl keys and Ctrl+K."
 PERF = "A line of perf.log, the Mac's timing log for checks by agents. Windows has the stall watcher (Perf.cs) without the scripted tour."
+PICKER = "The message line of the Mac's file dialog. Windows' file picker has none; the words beside its button say the same."
 MAPS = "The Mac's maps are Apple's. Windows uses OpenStreetMap and says so in its own words (PARITY.md, allowed differences)."
 # Text that belongs to the Mac alone: the start of the text, and why Windows has no twin for it.
 ALLOWED: dict[str, str] = {
@@ -76,6 +77,11 @@ ALLOWED: dict[str, str] = {
     "Opens Apple Maps at the middle of this": MAPS,
     "its map is Apple's": MAPS,
     "Clear the search": "Windows' text boxes have their own clear button.",
+    "Images, video, audio, or any file the agent should read.": PICKER,
+    "A ground model (GeoTIFF) or a point cloud (LAS or LAZ).": PICKER,
+    "A CSV with columns name, lat and lon": PICKER,
+    "Library/Application Support": "The Mac's folder for app data. Windows uses %LOCALAPPDATA%.",
+    "Apple Maps": MAPS,
 }
 # Swift files that belong to the Mac alone.
 MAC_ONLY_FILES = {"Perf": PERF}
@@ -158,8 +164,26 @@ def as_windows(text: str) -> str:
     return text
 
 
+def without_comments(source: str) -> str:
+    """C# with its comments taken out, so a word in a comment does not count as a word the Windows app shows. A // inside
+    a string is kept: it is the comment's start only where the quotes before it on the line are even."""
+    kept = []
+    for line in source.split("\n"):
+        if line.lstrip().startswith("//"):
+            continue
+        at, quotes = 0, 0
+        while (at := line.find("//", at)) != -1:
+            quotes = len(re.findall(r'(?<!\\)"', line[:at]))
+            if quotes % 2 == 0:
+                line = line[:at]
+                break
+            at += 2
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def missing() -> dict[str, list[str]]:
-    corpus = "\n".join(f.read_text(encoding="utf-8") for f in WINDOWS.rglob("*.cs") if "obj" not in f.parts and "bin" not in f.parts)
+    corpus = "\n".join(without_comments(f.read_text(encoding="utf-8")) for f in WINDOWS.rglob("*.cs") if "obj" not in f.parts and "bin" not in f.parts)
     corpus = corpus.replace('\\"', '"').replace("\\n", "\n")
     out: dict[str, list[str]] = {}
     for f in sorted(SWIFT.glob("*.swift")):

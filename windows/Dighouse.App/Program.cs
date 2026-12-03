@@ -11,6 +11,9 @@ public static class Program
     static void Main(string[] args)
     {
         Velopack.VelopackApp.Build().Run();
+        // The app starts in its own folder, which the installer of a new version replaces. Moved to Dighouse's folder, so
+        // no program it opens (the engine, the tools, a browser) holds the old one and stops the update.
+        try { Environment.CurrentDirectory = Paths.Support; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(started =>
         {

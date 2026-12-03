@@ -133,18 +133,29 @@ public sealed class Running : IDisposable
     /// Press keys together, with the window in front and, when a box is named, the keyboard in that box.
     public void Keys(string? box, params FlaUI.Core.WindowsAPI.VirtualKeyShort[] keys)
     {
-        Window.SetForeground();
+        Front();
         if (box is not null) Find(box).Focus();
         Thread.Sleep(200);
         FlaUI.Core.Input.Keyboard.TypeSimultaneously(keys);
         Thread.Sleep(400);
     }
 
+    /// The window brought to the front. Just as a panel closes, UI Automation can fail to read the window for a moment
+    /// on a slow machine, so it is asked again; a window that stays silent still fails.
+    public void Front()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { Window.SetForeground(); return; }
+            catch (System.Runtime.InteropServices.COMException) when (attempt < 9) { Thread.Sleep(2000); }
+        }
+    }
+
     /// Drag the pointer across the window, or click when the two places are one. Places are fractions of the window:
     /// (0.5, 0.5) is its middle.
     public void Drag(double fromX, double fromY, double toX, double toY)
     {
-        Window.SetForeground();
+        Front();
         Thread.Sleep(200);
         var r = Window.BoundingRectangle;
         var (a, b) = (new Point((int)(r.X + r.Width * fromX), (int)(r.Y + r.Height * fromY)), new Point((int)(r.X + r.Width * toX), (int)(r.Y + r.Height * toY)));
@@ -156,7 +167,7 @@ public sealed class Running : IDisposable
     /// With no distance to go, it is one click there.
     public void DragBeside(string name, int startX, int startY, int byX = 0, int byY = 0)
     {
-        Window.SetForeground();
+        Front();
         Thread.Sleep(200);
         var r = Find(name).BoundingRectangle;
         var a = new Point(r.X + r.Width / 2 + startX, r.Y + r.Height / 2 + startY);
@@ -208,6 +219,17 @@ public sealed class Running : IDisposable
         Directory.CreateDirectory(folder);
         using var cut = whole.Clone(crop, whole.PixelFormat);
         cut.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+    }
+
+    /// What a failing test can say about the app: whether it still runs, and what it wrote to crash.log.
+    public string State()
+    {
+        process.Refresh();
+        var state = process.HasExited ? $"The app had quit (exit code {process.ExitCode})." : process.Responding ? "The app was running." : "The app was running but not responding.";
+        var log = Path.Combine(Home, "AppData", "Local", "Dighouse", "crash.log");
+        if (!File.Exists(log)) return state + " No crash.log.";
+        var text = File.ReadAllText(log);
+        return state + " crash.log: " + text[..Math.Min(2000, text.Length)];
     }
 
     public void Dispose()

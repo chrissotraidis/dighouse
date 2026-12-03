@@ -74,6 +74,14 @@ public sealed partial class AppState
         if (Layout == PaneLayout.Chat) Layout = PaneLayout.Split;
     }
 
+    /// The project's Data tab, beside its chat.
+    public void ShowData()
+    {
+        Tab = WorkTab.Data;
+        Route = Route.Chat;
+        if (Layout == PaneLayout.Chat) Layout = PaneLayout.Split;
+    }
+
     /// Open the Toolbox on its walk through one real search.
     public void ShowHow(int? stage = null)
     {

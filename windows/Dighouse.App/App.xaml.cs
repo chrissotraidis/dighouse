@@ -31,7 +31,7 @@ public partial class App : Application
 
     public static string CrashLog => Path.Combine(Paths.Support, "crash.log");
 
-    static void Crashed(Exception? error)
+    public static void Crashed(Exception? error)
     {
         if (error is null) return;
         try
@@ -120,7 +120,7 @@ public partial class App : Application
         {
             if (pending) return;
             pending = true;
-            root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { pending = false; DragRegions(root); });
+            root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { pending = false; try { DragRegions(root); } catch (Exception e) { Crashed(e); throw; } });
         };
     }
 
@@ -211,7 +211,10 @@ public partial class App : Application
             var screen = DisplayArea.GetFromPoint(middle, DisplayAreaFallback.None);
             if (screen is not null)
             {
-                window.MoveAndResize(new RectInt32(kept[0], kept[1], kept[2], kept[3]));
+                // A frame kept on a larger screen, or before a remote desktop's smaller one, is fitted to this screen.
+                var fit = screen.WorkArea;
+                var (width, height) = (Math.Min(kept[2], fit.Width), Math.Min(kept[3], fit.Height));
+                window.MoveAndResize(new RectInt32(Math.Clamp(kept[0], fit.X, fit.X + fit.Width - width), Math.Clamp(kept[1], fit.Y, fit.Y + fit.Height - height), width, height));
                 if (Settings.Shared.Bool("windowMaximized") && window.Presenter is OverlappedPresenter presenter) presenter.Maximize();
                 return;
             }
@@ -295,6 +298,11 @@ public partial class App : Application
         Add(VirtualKey.Number1, () => State.Layout = PaneLayout.Chat);
         Add(VirtualKey.Number2, () => State.Layout = PaneLayout.Split);
         Add(VirtualKey.Number3, () => State.Layout = PaneLayout.Workspace);
+        // The Mac's menu items with these keys: Decide, the research record, and Export Project, which on Windows runs on
+        // the project's Data tab, where it says how it went.
+        Add(VirtualKey.R, () => { if (Ready() && State.Store.Candidates.Count > 0) State.OpenDecide(); });
+        Add(VirtualKey.R, () => { if (Ready() && State.Store.Current is not null) State.ShowNotes("record"); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        Add(VirtualKey.E, () => { if (Ready() && State.Store.Current is not null) { State.ShowData(); DataView.Export(); } }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
         Add((VirtualKey)187, () => State.StepTextSize(1));                                          // Ctrl+= and Ctrl++
         Add(VirtualKey.Add, () => State.StepTextSize(1));
         Add((VirtualKey)189, () => State.StepTextSize(-1));                                         // Ctrl+−

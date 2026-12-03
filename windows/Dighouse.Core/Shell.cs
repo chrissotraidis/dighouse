@@ -45,7 +45,9 @@ public static class Shell
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var a in args) start.ArgumentList.Add(a);
-        if (folder is not null) start.WorkingDirectory = folder;
+        // In Dighouse's own folder unless told otherwise, never in the app's: a program left running in the app's folder
+        // keeps the installer of a new version from replacing it (QA.md, the update check in READY_LOOP).
+        start.WorkingDirectory = folder ?? Paths.Support;
         if (env is not null)
         {
             start.Environment.Clear();

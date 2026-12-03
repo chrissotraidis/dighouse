@@ -1122,6 +1122,12 @@ def test_who_to_tell_names_the_office_and_whether_its_record_is_open():
 def test_points_are_kept_once_and_the_cache_drops_only_what_no_project_holds(tmp_path, monkeypatch):
     """A project's points are a link to the cache's copy; trimming the cache never takes a project's points."""
     import os
+    probe = tmp_path / "probe"
+    probe.touch()
+    try:
+        os.link(probe, tmp_path / "probe.link")
+    except OSError:
+        pytest.skip("this drive holds no hard links (exFAT); the app keeps a copy there instead")
     monkeypatch.setenv("DIGHOUSE_CACHE", str(tmp_path / "cache"))
     pts = sources.Points(np.arange(5000.0), np.arange(5000.0), np.ones(5000), np.full(5000, 2, np.uint8), 32617)
     held, old, new = ([0, 0, 1, 1], 0.35), ([2, 2, 3, 3], 0.35), ([4, 4, 5, 5], 0.35)
@@ -1129,7 +1135,7 @@ def test_points_are_kept_once_and_the_cache_drops_only_what_no_project_holds(tmp
         f = sources.kept_points("usgs:x", box, spacing)
         f.parent.mkdir(parents=True, exist_ok=True)
         pts.save(f)
-        os.utime(f, (1000 + i, 1000 + i))
+        os.utime(f, (1_700_000_000 + 10 * i,) * 2)  # after 1980: exFAT drives hold no earlier date
     dest = tmp_path / "proj" / "data" / "points" / "a.npz"
     sources.keep_in_project(pts, "usgs:x", *held, dest)
     assert os.path.samefile(dest, sources.kept_points("usgs:x", *held))

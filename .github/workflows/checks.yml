@@ -123,7 +123,7 @@ jobs:
       - run: dotnet test windows/Dighouse.Tests
       # The app itself, and its interface tests in the running app with the stand-in engine.
       - run: dotnet build windows/Dighouse.App
-      - run: dotnet test windows/Dighouse.UITests
+      - run: dotnet test windows/Dighouse.UITests --filter "FullyQualifiedName!~SweepTests"
       # The installer and SHA256SUMS, made as a release would make them and kept for a week. Never published from here.
       - run: |
           dotnet tool install --global vpk --version 1.2.161
@@ -138,3 +138,27 @@ jobs:
             dist/DighouseApp-win-Setup.exe
             dist/SHA256SUMS
           retention-days: 7
+
+  windows-sweep:
+    # Every button on the main screens clicked with the mouse itself, which pressing through UI Automation does not
+    # show (docs/QA.md). Its own job, beside the one above, so neither waits for the other.
+    name: Every button on Windows answers the mouse
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - run: uv sync --locked
+      - run: dotnet build windows/Dighouse.App
+      - run: dotnet test windows/Dighouse.UITests --filter "FullyQualifiedName~SweepTests"
+      - name: What Windows recorded if the app quit
+        if: failure()
+        shell: pwsh
+        run: Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026 } -MaxEvents 6 -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message

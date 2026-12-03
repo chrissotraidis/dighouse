@@ -305,7 +305,7 @@ public abstract class View : UserControl
     {
         if (pending) return;
         pending = true;
-        DispatcherQueue.TryEnqueue(() => { pending = false; if (IsLoaded) Redraw(); });
+        DispatcherQueue.TryEnqueue(() => { pending = false; try { if (IsLoaded) Redraw(); } catch (Exception e) { App.Crashed(e); throw; } });
     }
 
     public void Redraw()
