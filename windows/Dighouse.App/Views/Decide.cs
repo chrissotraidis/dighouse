@@ -255,7 +255,7 @@ public sealed class DecideView : View
         if (suggestion is not null && Choices.FirstOrDefault(d => d.status == suggestion.Status) is { status: not null } agreed)
         {
             buttons.Add(Coach.Ring(new PrimaryButton($"Agree: {agreed.title.ToLowerInvariant()}", "return", action: () => _ = Record(c, suggestion.Status, suggestion.Reason)) { IsEnabled = !busy }
-                .Tip(OpenItems(c, suggestion.Status) ?? "Records the suggestion and its reason, with your name. Return."), Tutorial.Target.Record));
+                .Tip(OpenItems(c, suggestion.Status) ?? "Records the suggestion and its reason, with your name. Enter."), Tutorial.Target.Record));
         }
         foreach (var d in Choices.Where(d => d.status != suggestion?.Status))
         {

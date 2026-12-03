@@ -4,7 +4,7 @@ Dighouse helps you look for earthworks and other remains that may not be on reco
 
 ## What you need
 
-- A Mac with Apple silicon (M1 or later) and macOS 14 or later.
+- A Mac with Apple silicon (M1 or later) and macOS 14 or later, or a 64-bit PC with Windows 10 or 11.
 - A ChatGPT account that can use Codex. Searches use your account's models and its usage.
 - An internet connection. A search downloads a few megabytes of ground for each square km.
 
@@ -21,7 +21,13 @@ Dighouse watches the account it searches with: second opinions wait while less t
 
 ## Install it
 
-Download `Dighouse-<version>.dmg` from the [releases page](https://github.com/chrissotraidis/dighouse/releases), open it and drag Dighouse to Applications. It is signed and notarized by Apple, so it opens like any app you download.
+**On a Mac.** Download `Dighouse-<version>.dmg` from the [latest release](https://github.com/chrissotraidis/dighouse/releases/latest), open it and drag Dighouse to Applications. It is signed and notarized by Apple, so it opens like any app you download.
+
+**On Windows.** Download `DighouseApp-win-Setup.exe` from the [latest release](https://github.com/chrissotraidis/dighouse/releases/latest) and open it.
+
+1. The file is not signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+2. Dighouse installs for you alone and opens. It is in the Start menu as **Dighouse** from then on.
+3. To remove it, open Settings, Apps, Installed apps, and uninstall **Dighouse**. Your projects and settings stay.
 
 To build it yourself instead, see [SETUP.md](SETUP.md).
 
@@ -29,7 +35,7 @@ To build it yourself instead, see [SETUP.md](SETUP.md).
 
 Dighouse opens on a guide of three steps:
 
-1. **Welcome.** What Dighouse does. While you read, it fetches what it runs on: OpenAI's Codex engine from its GitHub releases, into Dighouse's own folder, if your Mac has none, and its archaeology tools, about a minute the first time. A downloaded Dighouse carries everything the tools need.
+1. **Welcome.** What Dighouse does. While you read, it fetches what it runs on: OpenAI's Codex engine from its GitHub releases, into Dighouse's own folder, if your computer has none, and its archaeology tools. The first time takes a few minutes: on a Windows PC with nothing installed it downloaded about 330 MB and took about five minutes. Get started can be pressed while it works. A downloaded Dighouse carries everything the tools need.
 2. **Set up.** Give it a model to think with. Press **Sign in with ChatGPT** and sign in in your browser (Dighouse never sees your password), or paste an OpenAI API key. Then pick the model that runs the search. It must be able to read images. With a Claude plan and Claude Code, press **Use Claude Code** instead: Claude Code gets Dighouse's tools and runs the search, and you decide the finds in the app.
 3. **First search.** **Start the guided search** takes you through one real search at Serpent Mound, a step at a time.
 
@@ -50,7 +56,7 @@ At the top of every project, a line says what a search there can do:
 
 What needs you waits on Home under **Waiting for you**, across every project. Press **Decide**:
 
-- **Needs you** shows one find at a time: where it is, a close view, the whole tile, a slice through the ground, and what the agent and a second model think. Return agrees; a letter picks another decision and asks for your reason. **Ask the agent about it** puts a question about the find in a new chat for you to send.
+- **Needs you** shows one find at a time: where it is, a close view, the whole tile, a slice through the ground, and what the agent and a second model think. Return (Enter on Windows) agrees; a letter picks another decision and asks for your reason. **Ask the agent about it** puts a question about the find in a new chat for you to send.
 - **Agree in bulk** shows routine finds as a grid; untick any that look wrong.
 - **Done** lists what you decided, with Undo.
 
@@ -64,18 +70,18 @@ On the Map, the pin-and-circle button marks what you see yourself: click a spot 
 - Mark it **Worth reporting** in Decide.
 - In the project's Data tab, **A question for the records office** drafts a short letter asking whether it is already recorded, where the official record is closed. It holds the location, so it is kept under `private/`. **A report for the heritage authority** drafts a report to the body Dighouse names for that country. You read both and send them yourself.
 
-## What stays on your Mac
+## What stays on your computer
 
-- Every project is a folder of Markdown records with its own history. Locations live only under its `private/` folder, which never leaves your Mac or goes into its history.
+- Every project is a folder of Markdown records with its own history, in the `Dighouse` folder in your home folder (`~/Dighouse` on a Mac, `%USERPROFILE%\Dighouse` on Windows). Locations live only under its `private/` folder, which never leaves your computer or goes into its history.
 - The models see pictures of the ground and the project's records, through your ChatGPT account (and through Claude Code or the OpenCodex router, if you use them).
-- Downloads are kept in `~/.cache/dighouse`, so a second look at the same ground is quick. Laser points no project uses are kept up to 10 GB, oldest dropped first; a project's own points are never dropped.
-- **Publish to GitHub** checks that no location would leave your Mac before it makes a private repository.
+- Downloads are kept in `~/.cache/dighouse` on a Mac and `%LOCALAPPDATA%\Dighouse\cache` on Windows, so a second look at the same ground is quick. Laser points no project uses are kept up to 10 GB, oldest dropped first; a project's own points are never dropped.
+- **Publish to GitHub** checks that no location would leave your computer before it makes a private repository.
 - **New versions.** Once a day Dighouse asks GitHub for the number of its latest release and says on Home when a newer one is out. Nothing is downloaded. Turn it off in Settings, About.
 - **Space.** Settings, Data and keys, shows what takes the space, part by part and project by project, and clears the downloads that can be fetched again.
 
 ## When something goes wrong
 
-- **The Mac and sleep.** While a search or second opinions run, Dighouse keeps the Mac from going to sleep on its own; the screen can still turn off. Closing the lid on battery still puts it to sleep. Dighouse sends a notification when a search reports back, a session ends or second opinions are in, if you let it.
+- **Sleep.** While a search or second opinions run, Dighouse keeps the computer from going to sleep on its own; the screen can still turn off. On a Mac, closing the lid on battery still puts it to sleep. Dighouse sends a notification when a search reports back, a session ends or second opinions are in, if you let it.
 - **A search is slow.** Looking at tiles in bulk needs a direct line to a model, through the [OpenCodex](https://github.com/lidge-jun/opencodex) router. Without it the agent looks at every tile itself, which takes a few times longer.
 - **Second opinions from the same maker.** By default the second opinion is GPT-6 Luna on your ChatGPT account, the lowest-cost choice, and the record says when it comes from the same maker as the agent. With Claude Code or OpenCodex you can choose Claude Sonnet in Settings, Account and models, which finds more of the known features and uses your Claude account instead.
 - **Second opinions wait.** They pause while less than 20% of your account's usage is left and carry on when it resets; a search closes, saving its record, below 10%.

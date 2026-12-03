@@ -157,7 +157,7 @@ public sealed class MoreTools : View
                 new CardButton(Ui.H(8, Ui.Text($"“{k.addon.TryIt}”", 12.5, wrap: true).Fill(),
                     Ui.H(4, Ui.Text("Try in a chat", 12, Ui.Medium, Theme.Tan), Glyph.Make("arrow.right", 10 * Theme.Scale, medium: true, Theme.Tan))).Margin(10, 8), 9,
                     () => App.Draft(k.addon.TryIt, $"A request to try with {k.addon.Title}"))
-                    .Tip("Opens a new chat with this request in the message box. Nothing is sent until you press Return.").Named($"Try in a chat: {k.addon.TryIt}")).Margin(12), radius: 12))])
+                    .Tip("Opens a new chat with this request in the message box. Nothing is sent until you press Enter.").Named($"Try in a chat: {k.addon.TryIt}")).Margin(12), radius: 12))])
                 { Least = 300, Gap = 10 });
         }
         foreach (var server in App.ToolServers)

@@ -191,7 +191,7 @@ public sealed class CommandPalette : View
             }
         };
         Match();
-        var foot = Ui.H(14, Ui.Text("↑↓ to move · Return to open · Esc to close", 11.5, color: Theme.Faint), Ui.Spacer(), new SecondaryButton("Close", action: Close)).Margin(14, 8);
+        var foot = Ui.H(14, Ui.Text("↑↓ to move · Enter to open · Esc to close", 11.5, color: Theme.Faint), Ui.Spacer(), new SecondaryButton("Close", action: Close)).Margin(14, 8);
         return Finder.Frame(field, null, Ui.Scroll(list), foot);
     }
 

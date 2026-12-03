@@ -56,7 +56,7 @@ public static partial class SlashCommands
     {
         get
         {
-            var lines = new List<string> { "**Commands.** Type / in the message box, then a few letters. Return runs the highlighted one; Escape closes the list." };
+            var lines = new List<string> { "**Commands.** Type / in the message box, then a few letters. Enter runs the highlighted one; Escape closes the list." };
             foreach (var group in new[] { SlashCommand.Groups.Search, SlashCommand.Groups.Chat })
             {
                 lines.Add("");

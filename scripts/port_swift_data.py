@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # Words in the Mac app's lists that read differently on Windows.
-WORDS = [(r"\bMac\b", "PC")]
+WORDS = [(r"\bMac\b", "PC"), (r"\bReturn\b", "Enter")]
 
 PORTS = [
     {

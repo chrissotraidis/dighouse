@@ -36,7 +36,7 @@ struct WelcomeView: View {
                 if page == 0, setup.engineBusy || setup.toolsBusy {
                     DigIndicator(size: 13)
                     Text(setup.engineBusy ? "Getting ready: downloading the Codex engine from OpenAI's releases on GitHub."
-                         : "Getting ready: preparing the archaeology tools, about a minute.")
+                         : "Getting ready: preparing the archaeology tools, a few minutes.")
                         .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -242,8 +242,8 @@ struct SetupChecklist: View {
                      setup.toolsReady ? "\(ToolGuide.toolCount) tools that fetch lidar, check finds and keep records."
                      : setup.toolsSource == nil ? "The tools are missing from this copy of Dighouse."
                      : setup.uv == nil ? "Needs uv, a small program that runs the tools. A downloaded Dighouse carries it; this copy does not, so install it, then check again."
-                     : setup.toolsBusy ? "Preparing \(ToolGuide.toolCount) tools. This takes about a minute the first time."
-                     : (setup.toolsProblem ?? "\(ToolGuide.toolCount) tools that fetch lidar, check finds and keep records. Preparing them takes about a minute."),
+                     : setup.toolsBusy ? "Preparing \(ToolGuide.toolCount) tools. This takes a few minutes the first time."
+                     : (setup.toolsProblem ?? "\(ToolGuide.toolCount) tools that fetch lidar, check finds and keep records. Preparing them takes a few minutes the first time."),
                      link: setup.uv == nil ? ("Get uv", "https://docs.astral.sh/uv/getting-started/installation/") : nil) {
                     if !setup.toolsReady, !setup.toolsBusy, setup.uv != nil, setup.toolsSource != nil {
                         Button(setup.toolsProblem == nil ? "Prepare them" : "Try again") { Task { await setup.prepareTools(); await app.boot() } }

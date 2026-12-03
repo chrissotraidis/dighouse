@@ -99,7 +99,7 @@ public sealed class PageHost : View
         {
             parts.Add(new DigIndicator().Left());
             if (setup.ToolsBusy)
-                parts.Add(Ui.Text("Preparing the archaeology tools. This takes about a minute the first time and after an update.", 13, color: Theme.Dim, wrap: true));
+                parts.Add(Ui.Text("Preparing the archaeology tools. This can take a few minutes the first time and after an update.", 13, color: Theme.Dim, wrap: true));
         }
         else parts.Add(new SetupChecklist());
         return Ui.Scroll(Ui.V(16, parts.ToArray()).Margin(24).MaxWidth(640));

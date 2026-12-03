@@ -320,7 +320,7 @@ public sealed class Composer : View
         var choose = new SecondaryButton("Choose the area", action: () => { Chat.Draft = ""; App.StartProjectAt(place); }) { IsEnabled = !busy }
             .Tip($"Open the New project page at {place}, to set the area and the question yourself.");
         var find = new PrimaryButton("Find and report back", "dig.trowel", action: () => App.Investigate(place)) { IsEnabled = !busy }
-            .Tip($"Starts a project at {place} and runs the whole search: the ground, every tile, the checks and what is published. It ends with a report. Return asks the agent instead.");
+            .Tip($"Starts a project at {place} and runs the whole search: the ground, every tile, the checks and what is published. It ends with a report. Enter asks the agent instead.");
         var buttons = Ui.H(8, what, choose, find);
         UIElement row = wide ? Ui.H(8, mark, words.Fill(), buttons) : Ui.V(6, Ui.H(8, mark, words.Fill()), buttons.Left());
         return Ui.Box(row, Theme.Ink(0.06), 10, new Thickness(10, 4, 4, 4));
@@ -419,7 +419,7 @@ public sealed class Composer : View
         if (Chat.Example is not { } shown) { example.Child = null; example.Visibility = Visibility.Collapsed; return; }
         // A request placed here from a card: say what it is, and that nothing has been sent.
         example.Child = Ui.Box(Ui.H(8, Glyph.Make("lightbulb", 11.5 * Theme.Scale, color: Theme.Tan),
-            Ui.Text($"{shown.about}. Change it if you like, then press Return to send it.", 12.5, color: Theme.Dim, wrap: true).Fill(),
+            Ui.Text($"{shown.about}. Change it if you like, then press Enter to send it.", 12.5, color: Theme.Dim, wrap: true).Fill(),
             new SecondaryButton("Clear", action: () => { Chat.Draft = ""; Chat.Example = null; })), Theme.Brush("tan", 0.08), 10, new Thickness(10, 4, 4, 4));
         example.Visibility = Visibility.Visible;
     }

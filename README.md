@@ -14,7 +14,7 @@
   <img alt="macOS 14 or later on Apple silicon" src="https://img.shields.io/badge/macOS%2014%2B-Apple%20silicon-0A84FF?logo=apple">
   <img alt="68 tools over the Model Context Protocol" src="https://img.shields.io/badge/MCP-68%20tools-8B5E3C">
   <img alt="Free to use" src="https://img.shields.io/badge/price-free-30D158">
-  <img alt="Site locations stay on your Mac" src="https://img.shields.io/badge/site%20locations-stay%20on%20your%20Mac-30D158">
+  <img alt="Site locations stay on your computer" src="https://img.shields.io/badge/site%20locations-stay%20on%20your%20computer-30D158">
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-30D158">
   <a href="LICENSE"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache%202.0-8E8E93"></a>
   <a href="https://discord.gg/xwHfUD2bxW"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white"></a>
@@ -70,7 +70,7 @@ You don't need a GitHub account, Terminal or any coding to use Dighouse.
 2. Open the downloaded file. It is not signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 3. Dighouse installs for you alone and opens. To remove it, use Settings, Apps, Installed apps; your projects stay.
 
-On the first launch a guide of three steps does the setting up. While you read the first, Dighouse puts OpenAI's Codex engine in its own folder and prepares the archaeology tools, in about a minute. Then you sign in with ChatGPT in your browser (Dighouse never sees your password), paste an OpenAI API key, or choose a Claude account through Claude Code. You pick a model that can read images and take a guided first search.
+On the first launch a guide of three steps does the setting up. While you read the first, Dighouse puts OpenAI's Codex engine in its own folder and prepares the archaeology tools, which takes a few minutes the first time. Then you sign in with ChatGPT in your browser (Dighouse never sees your password), paste an OpenAI API key, or choose a Claude account through Claude Code. You pick a model that can read images and take a guided first search.
 
 **Good first steps**, all on Home:
 
@@ -80,7 +80,7 @@ On the first launch a guide of three steps does the setting up. While you read t
 - **What is this?** Type a place and see its ground in two views, and what is on record nearby, in about a minute.
 - **Find something.** Choose how long (an hour is a good start). The agent picks a region with open lidar and little on record, searches it on its own, and brings back what needs your decision.
 
-[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) covers the first hour in more detail: deciding, what to do if something looks real, what stays on your Mac, and fixes for when something goes wrong.
+[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) covers the first hour in more detail: deciding, what to do if something looks real, what stays on your computer, and fixes for when something goes wrong.
 
 ## How a search works
 
@@ -148,7 +148,7 @@ These live in the tools, so they hold whichever model is running.
 - **Not sure what it is?** **Ask the agent about it** puts a question about the find in a new chat for you to send.
 - **Agree in bulk** shows the routine finds as a grid. Untick any that look wrong and agree with the rest in one press. **Done** lists what you decided, with Undo.
 
-**Settings** shows your ChatGPT and Claude accounts side by side, what Dighouse keeps on disk part by part with a way to clear it, and what leaves your Mac.
+**Settings** shows your ChatGPT and Claude accounts side by side, what Dighouse keeps on disk part by part with a way to clear it, and what leaves your computer.
 
 **Also in the app:** a chat with `/` commands, `@` mentions and ⌘K, any model through the [OpenCodex](https://github.com/lidge-jun/opencodex) router, and Claude through Claude Code (so a different maker's model can give the second opinion), three colour looks and five text sizes.
 
@@ -277,7 +277,7 @@ On thirteen known sites, searched blind, it found 67 of 105 published features. 
 <details>
 <summary><b>Where does my data go?</b></summary>
 
-Each project is a folder on your Mac. Site locations stay in the project's `private/` folder, which never goes into its history or anything it shares. The AI models see pictures of the ground and the project's records, through your ChatGPT account. The public data services see the area you download, as any map website would. The app has no analytics or tracking.
+Each project is a folder on your computer, in the `Dighouse` folder in your home folder. Site locations stay in the project's `private/` folder, which never goes into its history or anything it shares. The AI models see pictures of the ground and the project's records, through your ChatGPT account. The public data services see the area you download, as any map website would. The app has no analytics or tracking.
 </details>
 
 <details>
@@ -307,7 +307,7 @@ Yes. Give the agent a ground model (GeoTIFF) or a point cloud (LAS or LAZ) with 
 <details>
 <summary><b>Can archaeologists, students or teachers use it?</b></summary>
 
-Yes. A project is a folder of plain Markdown records with pictures, so it can be read without the app and handed to someone else. **File › Export Project** makes a zip without the locations, and **Carry on** picks up the work on another Mac.
+Yes. A project is a folder of plain Markdown records with pictures, so it can be read without the app and handed to someone else. **File › Export Project** on a Mac, or **Export project…** in a project's Data tab on Windows, makes a zip without the locations, and **Carry on** picks up the work on another computer.
 </details>
 
 <details>

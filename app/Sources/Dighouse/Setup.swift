@@ -128,7 +128,7 @@ final class Setup: ObservableObject {
         }
     }
 
-    /// Build the tools' private Python environment. Needs uv; takes about a minute the first time.
+    /// Build the tools' private Python environment. Needs uv; takes a few minutes the first time.
     func prepareTools() async {
         guard let uv, let toolsSource else { return }
         toolsBusy = true

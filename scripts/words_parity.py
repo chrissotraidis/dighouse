@@ -24,7 +24,7 @@ WORDS = [
     ("Show in Finder", "Show in File Explorer"), (r"\bin the Finder\b", "in File Explorer"), (r"\bin Finder\b", "in File Explorer"),
     ("In Terminal", "In PowerShell"), (r"\bin Terminal\b", "in PowerShell"), (r"⌘\+ and ⌘−", "Ctrl and + or −"), ("⌘", "Ctrl+"),
     ("iCloud", "OneDrive"), ("the Trash", "the Recycle Bin"), ("VoiceOver", "Narrator"),
-    ("Move to Trash", "Move to the Recycle Bin"),
+    ("Move to Trash", "Move to the Recycle Bin"), (r"\bReturn\b", "Enter"),
 ]
 MENU = "The Mac's menu bar. Windows has no menu bar: these are buttons on the page, Ctrl keys and Ctrl+K."
 PERF = "A line of perf.log, the Mac's timing log for checks by agents. Windows has the stall watcher (Perf.cs) without the scripted tour."
