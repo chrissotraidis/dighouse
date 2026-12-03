@@ -33,7 +33,14 @@ public class ResizeTests
         Size(app, 1500, 940);
         var count = app.Names().First(n => n.Contains("need you"));
         var names = new[] { count, "Chat only", "Chat and workspace", "Workspace only" };
-        var whole = names.ToDictionary(n => n, n => app.Find(n).BoundingRectangle.Width);
+        // Read once the bar has finished drawing: a control read while it is drawn again has no width yet.
+        var whole = new Dictionary<string, int>();
+        FlaUI.Core.Tools.Retry.WhileFalse(() =>
+        {
+            whole = names.ToDictionary(n => n, n => { try { return app.Find(n, 2).BoundingRectangle.Width; } catch { return 0; } });
+            return whole.Values.All(w => w > 0);
+        }, TimeSpan.FromSeconds(10));
+        Assert.True(whole.Values.All(w => w > 0), "The top bar's controls did not appear: " + string.Join(", ", whole.Select(kv => $"{kv.Key} {kv.Value}")));
         foreach (var (w, h) in new[] { (1280, 800), (1000, 700), (760, 600), (560, 520) })
         {
             Size(app, w, h);
@@ -58,6 +65,8 @@ public class ResizeTests
         var window = app.Window.BoundingRectangle;
         foreach (var name in new[] { "Close Decide", "Skip", "Show on the map" })
         {
+            // The find's card scrolls on a short window, as a person would scroll it to the button.
+            if (name == "Show on the map") app.ScrollTo(name);
             var e = app.Find(name);
             Assert.True(Shown(e) && window.Contains(e.BoundingRectangle), $"At 560 by 520, \"{name}\" is not inside the window: {e.BoundingRectangle} in {window}");
         }
