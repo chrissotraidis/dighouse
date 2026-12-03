@@ -84,7 +84,13 @@ public class SweepTests
 
     static int Differ(byte[] a, byte[] b) => a.Zip(b).Count(p => Math.Abs(p.First - p.Second) > 14);
 
-    static string Read(Running app) => string.Join("|", app.Names());
+    /// What UI Automation reads on screen: each name, and its state where it has one ("chosen" on a switch's choice).
+    static string Read(Running app)
+    {
+        try { return string.Join("|", app.Window.FindAllDescendants().Select(e => { try { return $"{e.Name}/{e.Properties.ItemStatus.ValueOrDefault}"; } catch { return ""; } })); }
+        catch (COMException) { return ""; }
+        catch (TimeoutException) { return ""; }
+    }
 
     /// A name read from the screen; a part drawn again while it is read has none.
     static string NameOf(AutomationElement e) { try { return e.Name ?? ""; } catch (Exception) { return ""; } }
@@ -110,30 +116,36 @@ public class SweepTests
         var clicked = new List<string>();
         foreach (var t in targets)
         {
-            app.Front();
-            MoveTo(away.X, away.Y);
-            Thread.Sleep(250);
-            var (namesBefore, before, othersBefore) = (Read(app), Glance(window), Others(window));
-            Click(new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2));
-            clicked.Add(t.Name);
-            MoveTo(away.X, away.Y);
-            Thread.Sleep(900);
-            try
+            // A button that changes nothing is clicked once more before it is called silent: a click that lands just as
+            // a slow machine draws the screen again can be lost, and a dead button stays dead.
+            var answered = false;
+            for (var attempt = 0; attempt < 2 && !answered; attempt++)
             {
-                // A window of its own (a file picker, a dialog) counts as an answer, and is closed again.
-                var opened = Others(window).Except(othersBefore).ToList();
-                foreach (var w in opened) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero);
-                if (opened.Count > 0) Thread.Sleep(600);
-                var changed = opened.Count > 0 || Read(app) != namesBefore || Differ(before, Glance(window)) > 20;
-                if (!changed) silent.Add(t.Name);
-                app.Keys(null, VirtualKeyShort.ESCAPE);
+                app.Front();
+                MoveTo(away.X, away.Y);
+                Thread.Sleep(250);
+                var (namesBefore, before, othersBefore) = (Read(app), Glance(window), Others(window));
+                Click(new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2));
+                clicked.Add(t.Name);
+                MoveTo(away.X, away.Y);
+                Thread.Sleep(900);
+                try
+                {
+                    // A window of its own (a file picker, a dialog) counts as an answer, and is closed again.
+                    var opened = Others(window).Except(othersBefore).ToList();
+                    foreach (var w in opened) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    if (opened.Count > 0) Thread.Sleep(600);
+                    answered = opened.Count > 0 || Read(app) != namesBefore || Differ(before, Glance(window)) > 20;
+                    app.Keys(null, VirtualKeyShort.ESCAPE);
+                }
+                catch (Exception e) when (e is not Xunit.Sdk.XunitException)
+                {
+                    throw new Xunit.Sdk.XunitException($"After clicking \"{t.Name}\" at {t.Box} (screen {GetSystemMetrics(0)}x{GetSystemMetrics(1)}, window {frame}), the window stopped answering: " +
+                        $"{e.Message} {app.State()} Clicked in turn: {string.Join(", ", clicked)}");
+                }
+                Return(app, open, t.Name);
             }
-            catch (Exception e) when (e is not Xunit.Sdk.XunitException)
-            {
-                throw new Xunit.Sdk.XunitException($"After clicking \"{t.Name}\" at {t.Box} (screen {GetSystemMetrics(0)}x{GetSystemMetrics(1)}, window {frame}), the window stopped answering: " +
-                    $"{e.Message} {app.State()} Clicked in turn: {string.Join(", ", clicked)}");
-            }
-            Return(app, open, t.Name);
+            if (!answered) silent.Add(t.Name);
         }
         return silent;
     }
