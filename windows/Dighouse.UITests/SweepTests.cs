@@ -258,10 +258,20 @@ public class SweepTests
         // Decide, opened from the count in the top bar: only the buttons Decide brings.
         Open(app, "Shared fixture", "Map");
         var under = app.Window.FindAllDescendants(cf => cf.ByControlType(ControlType.Button)).Select(NameOf).ToHashSet();
-        var countName = under.First(n => n.Contains("need you"));
-        silent.AddRange(Sweep(app, () => Open(app, "Shared fixture", countName), t => !under.Contains(t.Name))
+        silent.AddRange(Sweep(app, () => OpenDecide(app), t => !under.Contains(t.Name))
             .Select(n => $"Decide: {n}"));
         Assert.True(silent.Count == 0, "Clicked, and nothing changed: " + string.Join("; ", silent));
+    }
+
+    /// Decide, from the count in the project's top bar. The sweep presses decisions too, so the count is found by its
+    /// words each time: "5 need you" becomes "4 need you".
+    static void OpenDecide(Running app)
+    {
+        Open(app, "Shared fixture");
+        var count = FlaUI.Core.Tools.Retry.WhileNull(() => app.Window.FindAllDescendants(cf => cf.ByControlType(ControlType.Button)).Select(NameOf).FirstOrDefault(n => n.Contains("need you")),
+            TimeSpan.FromSeconds(8)).Result ?? throw new Xunit.Sdk.XunitException("The project's top bar has no count of finds that need you.");
+        app.Press(count, 8);
+        Thread.Sleep(500);
     }
     /// The Mac's menu keys that Windows lists in /help: Ctrl+R opens Decide, Ctrl+Shift+R the research record, and
     /// Ctrl+Shift+E the export, on the project's Data tab. All three once did nothing on Windows.
