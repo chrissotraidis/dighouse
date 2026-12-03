@@ -77,13 +77,14 @@ public static class Ui
 
     public static readonly FontWeight Regular = FontWeights.Normal, Medium = FontWeights.Medium, Semibold = FontWeights.SemiBold, Bold = FontWeights.Bold;
 
-    /// Words at a size in points, multiplied by the text size the person chose. One line unless wrap is set.
+    /// Words at a size in points, multiplied by the text size the person chose. They wrap when the room runs out, as the
+    /// Mac's Text does, rather than being cut off; lines: 1 keeps them to one line, ending in an ellipsis.
     public static TextBlock Text(string text, double size = 13, FontWeight? weight = null, Brush? color = null, bool wrap = false, int lines = 0)
     {
         var block = new TextBlock
         {
             Text = text, FontSize = size * Theme.Scale, FontWeight = weight ?? Regular, Foreground = color ?? Theme.Text,
-            TextWrapping = wrap || lines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextWrapping = lines == 1 ? TextWrapping.NoWrap : TextWrapping.Wrap,
         };
         if (lines > 0) { block.MaxLines = lines; block.TextTrimming = TextTrimming.CharacterEllipsis; }
         return block;
@@ -254,6 +255,88 @@ public sealed class Flow : Panel
     }
 }
 
+/// One line that gives way when the window narrows, as a SwiftUI row with one line of text does: the first child is
+/// shortened with an ellipsis, a later one that does not fit whole is left out, and what follows a Spacer sits at the
+/// right end and is kept. Nothing is drawn past the row's edge.
+public sealed class FitRow : Panel
+{
+    public double Gap = 8;
+    readonly List<UIElement> left = [], right = [];
+    readonly HashSet<UIElement> shown = [];
+    double firstWidth;
+
+    public FitRow(double gap, params UIElement?[] children)
+    {
+        Gap = gap;
+        var after = false;
+        foreach (var child in children)
+        {
+            if (child is null) continue;
+            if (child is Ui.Space) { after = true; continue; }
+            (after ? right : left).Add(child);
+            if (child is FrameworkElement f) f.VerticalAlignment = VerticalAlignment.Center;
+            Children.Add(child);
+        }
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> optional = [];
+
+    /// A piece left out first when the row is short of room, before anything is taken from its end.
+    public static T Optional<T>(T e) where T : UIElement
+    {
+        optional.AddOrUpdate(e, true);
+        return e;
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        var infinite = new Windows.Foundation.Size(double.PositiveInfinity, available.Height);
+        foreach (var child in Children) child.Measure(infinite);
+        var width = double.IsInfinity(available.Width) ? Children.Sum(c => c.DesiredSize.Width + Gap) : available.Width;
+        var room = width - right.Sum(c => c.DesiredSize.Width + Gap);
+        double Need(List<UIElement> pieces) => pieces.Sum(c => c.DesiredSize.Width) + Gap * Math.Max(0, pieces.Count - 1);
+        // The optional pieces go first, then pieces from the end; the first piece stays, shortened if it must be.
+        var keep = left.ToList();
+        while (keep.Count > 1 && Need(keep) > room && keep.Skip(1).LastOrDefault(c => optional.TryGetValue(c, out _)) is { } spare) keep.Remove(spare);
+        while (keep.Count > 1 && Need(keep) > room) keep.RemoveAt(keep.Count - 1);
+        shown.Clear();
+        foreach (var child in right) shown.Add(child);
+        foreach (var child in keep) shown.Add(child);
+        if (keep.Count > 0)
+        {
+            var need = keep[0].DesiredSize.Width;
+            // Measured again only when it has to be shortened: words given exactly their own width can wrap.
+            firstWidth = Math.Max(0, Math.Min(Math.Ceiling(need), room - (Need(keep) - need)));
+            if (firstWidth < need) keep[0].Measure(new Windows.Foundation.Size(firstWidth, available.Height));
+        }
+        var used = Math.Min(room, Need(keep)) + (width - room);
+        var height = Children.Where(shown.Contains).Select(c => c.DesiredSize.Height).DefaultIfEmpty(0).Max();
+        return new Windows.Foundation.Size(Math.Min(width, used), height);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        double x = 0;
+        for (var i = 0; i < left.Count; i++)
+        {
+            // Left out: placed far beyond the row, where it is neither drawn nor clicked.
+            if (!shown.Contains(left[i])) { left[i].Arrange(new Windows.Foundation.Rect(-100000, 0, left[i].DesiredSize.Width, left[i].DesiredSize.Height)); continue; }
+            var w = i == 0 ? firstWidth : left[i].DesiredSize.Width;
+            left[i].Arrange(new Windows.Foundation.Rect(x, (final.Height - left[i].DesiredSize.Height) / 2, w, left[i].DesiredSize.Height));
+            x += w + Gap;
+        }
+        var end = final.Width;
+        for (var i = right.Count - 1; i >= 0; i--)
+        {
+            var w = right[i].DesiredSize.Width;
+            end -= w;
+            right[i].Arrange(new Windows.Foundation.Rect(end, (final.Height - right[i].DesiredSize.Height) / 2, w, right[i].DesiredSize.Height));
+            end -= Gap;
+        }
+        return final;
+    }
+}
+
 /// A part of the window that draws itself from the app's state and draws itself again when that state changes, as a
 /// SwiftUI view does. Build makes the whole part; Watch names what it depends on. Several changes at once make one redraw.
 public abstract class View : UserControl
@@ -272,10 +355,21 @@ public abstract class View : UserControl
             Theme.ScaleChanged -= Redraw;
             foreach (var (source, handler, _) in watched) source.PropertyChanged -= handler;
             watched.Clear();
+            if (onWindow is not null) { App.Window.SizeChanged -= onWindow; onWindow = null; }
         };
     }
 
     protected abstract UIElement Build();
+
+    Windows.Foundation.TypedEventHandler<object, WindowSizeChangedEventArgs>? onWindow;
+
+    /// Draw again when the window changes size: for a sheet whose size is worked out from the window's.
+    protected void FollowWindow()
+    {
+        if (onWindow is not null) return;
+        onWindow = (_, _) => Later();
+        App.Window.SizeChanged += onWindow;
+    }
 
     /// Draw again when this changes: any of its properties, or only the ones named.
     protected void Watch(System.ComponentModel.INotifyPropertyChanged source, params string[] names)

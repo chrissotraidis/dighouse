@@ -159,22 +159,38 @@ public sealed class TopBar(bool narrow) : View
         }
         // A new text size is named for a moment, since the change itself can be small.
         var note = App.SizeNote is { } said ? Pieces.Badge(said, "tan") : null;
-        var bar = Ui.H(8, toggle, Ui.Text(Title, 14, Ui.Semibold, lines: 1), InProject && ActualWidth > 640 ? Stats(s) : null, Ui.Spacer(8), note, extra, right);
+        // The title and the run's state give way as the window narrows (the Mac's top bar drops the same pieces at the
+        // same widths), so nothing runs under the window's own buttons.
+        var middle = new List<UIElement?> { Ui.Text(Title, 14, Ui.Semibold, lines: 1) };
+        if (InProject && ActualWidth > 640) middle.AddRange(Stats(s));
+        var bar = Ui.H(8, toggle, new FitRow(8, middle.ToArray()).Fill(), note, extra, right);
         bar.Margin = new Thickness(10, 0, 12 + Dighouse.App.CaptionButtons, 0);
         var line = Pieces.Hairline().Bottom();
-        UIElement? progress = null;
+        done = null;
         if (InProject && s.Progress > 0)
         {
-            var done = new Border { Background = Theme.Accent, Height = 2, HorizontalAlignment = HorizontalAlignment.Left }.Bottom();
-            void Size() => done.Width = Math.Max(0, ActualWidth * s.Progress);
-            SizeChanged += (_, _) => Size();
-            Size();
-            progress = done;
+            done = new Border { Background = Theme.Accent, Height = 2, HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, ActualWidth * s.Progress) }.Bottom();
+            progress = s.Progress;
         }
-        return new Grid { Height = 48, Children = { bar, line, progress ?? new Border() } };
+        if (!sized)
+        {
+            // Drawn again when the width crosses where the Mac's top bar shows or hides a piece.
+            sized = true;
+            SizeChanged += (_, e) =>
+            {
+                static int Band(double w) => w > 900 ? 2 : w > 640 ? 1 : 0;
+                if (Band(e.PreviousSize.Width) != Band(e.NewSize.Width)) Later();
+                if (done is not null) done.Width = Math.Max(0, e.NewSize.Width * progress);
+            };
+        }
+        return new Grid { Height = 48, Children = { bar, line, done ?? new Border() } };
     }
 
-    UIElement Stats(RunStatus s)
+    Border? done;
+    double progress;
+    bool sized;
+
+    List<UIElement?> Stats(RunStatus s)
     {
         var pieces = new List<UIElement?>();
         void Piece(string text) => pieces.Add(Ui.H(8, Ui.Text("·", 12.5, color: Theme.Faint), Ui.Text(text, 12.5, color: Theme.Dim)));
@@ -214,8 +230,9 @@ public sealed class TopBar(bool narrow) : View
         else
         {
             Piece($"{s.Screened} of {s.Readable} tiles looked at");
-            if (s.Unreadable > 0 && ActualWidth > 900) Piece($"{s.Unreadable} unreadable");
-            if (s.Controls > 0 && ActualWidth > 900) Piece($"{s.ControlsFound} of {s.Controls} known sites found again");
+            // As on the Mac, these two go first when room is short: before the finds and the next step.
+            if (s.Unreadable > 0 && ActualWidth > 900) { Piece($"{s.Unreadable} unreadable"); pieces[^1] = FitRow.Optional(pieces[^1]!); }
+            if (s.Controls > 0 && ActualWidth > 900) { Piece($"{s.ControlsFound} of {s.Controls} known sites found again"); pieces[^1] = FitRow.Optional(pieces[^1]!); }
         }
         Piece($"{s.Candidates} find{(s.Candidates == 1 ? "" : "s")}");
         if (App.NextStep is { } next && App.Store.Downloading is null)
@@ -224,7 +241,7 @@ public sealed class TopBar(bool narrow) : View
                 () => App.Run(next)).Tip(next.Summary).Named($"Next: {next.Title}");
             pieces.Add(next.Id == "screen" ? Coach.Ring(button, Tutorial.Target.Screen, 8).Margin(6, 0, 0, 0) : button.Margin(6, 0, 0, 0));
         }
-        return Ui.H(8, pieces.ToArray());
+        return pieces;
     }
 
     /// Chat only, chat beside the workspace, or the workspace only.

@@ -322,9 +322,15 @@ public sealed class FindWhere(Candidate c) : View
         };
         if (!spot.IsEmpty) buttons.Add(new SecondaryButton("Open in Maps", "arrow.up.right", action: () => Dighouse.App.OpenPage(spot.MapLink()))
             .Tip("Opens OpenStreetMap at the middle of this area, in your browser. OpenStreetMap then sees where you look."));
+        // On a narrow sheet the buttons go under the words, which would otherwise be left no room at all.
+        // Compared with what was drawn: the first drawing comes before the panel has a width at all.
+        if (!sized) { sized = true; SizeChanged += (_, e) => { if (e.NewSize.Width < 640 != narrow) Later(); }; }
+        narrow = ActualWidth > 0 && ActualWidth < 640;
         return Pieces.Panel(Ui.H(12,
             spot.IsEmpty ? null : new Locator(spot.Lon, spot.Lat).Size(112, 60).Tip("Where this area is. Drawn by Dighouse, so no map service is asked."),
             neighbours.Count > 1 ? new TileGrid(neighbours, c.Tile, c.X, c.Y).Size(76, 60).Tip("The tiles of this area. The find's tile is tan, and the dot is the find.") : null,
-            words, Ui.H(6, buttons.ToArray())).Margin(8), radius: 12);
+            narrow ? Ui.V(8, words, new Flow(buttons.ToArray())).Fill() : words, narrow ? null : Ui.H(6, buttons.ToArray())).Margin(8), radius: 12);
     }
+
+    bool sized, narrow;
 }

@@ -11,7 +11,7 @@ public static class Pieces
     /// A short coloured status label.
     public static Border Badge(string text, string color = "dim")
     {
-        var label = Ui.Text(text, 11.5, Ui.Medium, Theme.Brush(color));
+        var label = Ui.Text(text, 11.5, Ui.Medium, Theme.Brush(color), lines: 1);
         label.VerticalAlignment = VerticalAlignment.Center;
         return new Border { Child = label, Padding = new Thickness(8, 0, 8, 0), Height = 22, CornerRadius = new CornerRadius(11), Background = Theme.Brush(color, 0.14) };
     }
