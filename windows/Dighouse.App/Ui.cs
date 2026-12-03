@@ -233,7 +233,8 @@ public sealed class Flow : Panel
         foreach (var child in Children)
         {
             var size = child.DesiredSize;
-            if (x > 0 && x + size.Width > width) { x = 0; y += line + Gap; line = 0; }
+            // Half a point of give: the width it is placed in is the one measured, rounded, and must not wrap again.
+            if (x > 0 && x + size.Width > width + 0.5) { x = 0; y += line + Gap; line = 0; }
             yield return (child, new Windows.Foundation.Rect(x, y, size.Width, size.Height));
             x += size.Width + Gap;
             line = Math.Max(line, size.Height);

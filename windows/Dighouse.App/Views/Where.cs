@@ -238,7 +238,7 @@ public sealed class WherePanel : View
         var details = Ui.V(4, Ui.Text("Where", 12, Ui.Semibold, Theme.Faint), Ui.Text(named.Length == 0 ? "Its own ground" : named, 16, Ui.Semibold, wrap: true),
             place.Near is { } near ? Ui.Text($"Near {near}", 13, Ui.Medium, wrap: true) : null,
             Ui.Text(size, 12.5, color: Theme.Dim, wrap: true),
-            Ui.H(6, Glyph.Make("lock", 11 * Theme.Scale, color: Theme.Faint), Ui.Text("Shown on this PC only", 11.5, color: Theme.Faint)).Left()).Fill();
+            Ui.H(6, Glyph.Make("lock", 11 * Theme.Scale, color: Theme.Faint), Ui.Text("Shown on this PC only", 11.5, color: Theme.Faint).Fill())).Fill();
         var actions = new List<UIElement?>();
         // Offered only while the map is out of sight: beside the map it would change nothing.
         if (App.Layout == PaneLayout.Chat || App.Tab != WorkTab.Map)
