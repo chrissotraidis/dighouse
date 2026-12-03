@@ -36,7 +36,8 @@ public sealed class WelcomeView : View
             _ => App.ModelReady || !App.SearchesFromClaude ? First() : FirstFromClaude(),
         };
         // Each page sits in the middle of the window, and scrolls only when the window is shorter than the page.
-        var scroll = Ui.Scroll(new Border { Child = body, Width = Column, Padding = new Thickness(0, 24, 0, 24), VerticalAlignment = VerticalAlignment.Center });
+        // As wide as the column, or as the window allows on a narrow one.
+        var scroll = Ui.Scroll(new Border { Child = body, MaxWidth = Column, Margin = new Thickness(24, 0, 24, 0), Padding = new Thickness(0, 24, 0, 24), VerticalAlignment = VerticalAlignment.Center });
 
         var foot = new List<UIElement?>();
         if (page > 0) foot.Add(new SecondaryButton("Back", action: () => Go(page - 1)));
@@ -60,7 +61,7 @@ public sealed class WelcomeView : View
         {
             Background = Theme.Bg,
             Child = Ui.V(0, Steps().Centre().Margin(0, 48, 0, 0), scroll.Fill(), Pieces.Hairline(),
-                            Ui.H(10, foot.ToArray()).Size(width: Column).Margin(0, 16)),
+                            Ui.H(10, foot.ToArray()).MaxWidth(Column).Margin(24, 16)),
         };
     }
 

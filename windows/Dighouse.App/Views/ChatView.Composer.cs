@@ -165,6 +165,11 @@ public sealed class Composer : View
         box.Named("Message");
         box.TextChanged += (_, _) => { if (!syncing) Chat.Draft = Lines(box.Text); };
         box.PreviewKeyDown += Keys;
+        // The page scrolls to the box only while you type in it, as on the Mac. Windows also asks for it whenever the box
+        // takes the keyboard or the window is resized, which opened Home on a narrow window scrolled past its heading.
+        var typed = DateTime.MinValue;
+        box.TextChanged += (_, _) => typed = DateTime.Now;
+        box.BringIntoViewRequested += (_, e) => { if (DateTime.Now - typed > TimeSpan.FromSeconds(1)) e.Handled = true; };
         box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
 
         Watch(Chat, "draft", DraftChanged, nameof(ChatModel.Draft));

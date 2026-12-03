@@ -154,15 +154,16 @@ public sealed class RecordsView : View
     {
         var mono = Ui.Text($"candidates/{c.Id}.md", 11.5, color: Theme.Faint);
         mono.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas");
+        mono.TextTrimming = TextTrimming.CharacterEllipsis;
         var parts = new List<UIElement?>
         {
-            Ui.H(8, mono, Ui.Spacer(), Glyph.Make("lock", 11.5 * Theme.Scale, color: Theme.Faint), Ui.Text("Location kept on this PC", 11.5, color: Theme.Faint)),
+            new FitRow(8, mono, Ui.Spacer(), Glyph.Make("lock", 11.5 * Theme.Scale, color: Theme.Faint), Ui.Text("Location kept on this PC", 11.5, color: Theme.Faint)),
         };
         var decide = Store.IsBlindTest ? null
             : Coach.Ring(new SecondaryButton("Decide", action: () => App.OpenDecide(c.Id)).Tip("Decide this find, then the others that wait for you"), Tutorial.Target.Review);
         // On a line of its own, so a narrow pane wraps it rather than cutting it to "Marke…".
         var marked = $"Marked {c.FlaggedOn}" + (c.FlaggedBy.StartsWith("seen in bulk") || c.FlaggedBy.StartsWith("measured") ? ", " : " by ") + c.FlaggedBy;
-        parts.Add(Ui.V(8, Ui.Text($"{c.Id} {c.Name}", 24, Ui.Bold, wrap: true), Ui.H(8, Pieces.Badge(c.StatusLabel, c.StatusColor), Ui.Spacer(8), decide), Words(marked, 12.5)));
+        parts.Add(Ui.V(8, Ui.Text($"{c.Id} {c.Name}", 24, Ui.Bold, wrap: true), new FitRow(8, Pieces.Badge(c.StatusLabel, c.StatusColor), Ui.Spacer(), decide), Words(marked, 12.5)));
         var figures = new[] { Figure(c.Relief, "Bare-ground relief"), Figure(c.Section, "Slice through the feature") }.Where(f => f is not null).ToArray();
         if (figures.Length > 0) parts.Add(new CardGrid(figures) { Count = 2 });
         parts.Add(Summary(c));

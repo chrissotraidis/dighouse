@@ -101,7 +101,7 @@ public sealed class FindCard : View
         else head.Add(Pieces.Badge(Candidate.Labels.GetValueOrDefault(c.Status) ?? c.Status, c.StatusColor));
         head.Add(Ui.Spacer());
         if (position.Length > 0) head.Add(Ui.Text(position, 12.5, color: Theme.Faint));
-        parts.Add(Ui.H(10, head.ToArray()));
+        parts.Add(new FitRow(10, head.ToArray()));
         parts.Add(new FindWhere(c));
         parts.Add(Verdict(c));
         if (c.Likely is { } s)

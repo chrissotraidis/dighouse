@@ -24,7 +24,8 @@ struct WelcomeView: View {
                         }
                     }
                     .id(page).arrives()
-                    .frame(width: Self.column, alignment: .leading).padding(.vertical, 24)
+                    // As wide as the column, or as the window allows on a narrow one.
+                    .frame(width: min(Self.column, max(0, geo.size.width - 48)), alignment: .leading).padding(.vertical, 24)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height)
                 }
             }
@@ -59,7 +60,7 @@ struct WelcomeView: View {
                         .keyboardShortcut(.defaultAction)
                 }
             }
-            .frame(width: Self.column).padding(.vertical, 16)
+            .frame(maxWidth: Self.column).padding(.horizontal, 24).padding(.vertical, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // On a first run the engine and the tools are fetched while the person reads the first page.

@@ -42,7 +42,7 @@ Signing in with ChatGPT in the browser, a real API key, Claude Code, Publish pri
 | Offline tests of the tools | `tests/` | Every pull request, on macOS, Linux, Windows and Windows on ARM |
 | The Mac app builds, and its tests | `app/Tests` | Every pull request, on a Mac |
 | The Windows app's logic | `windows/Dighouse.Tests` | Every pull request, on Windows |
-| The Windows app's interface | `windows/Dighouse.UITests` | Every pull request, on Windows: the screens through UI Automation, the window with the mouse (`WindowTests`) |
+| The Windows app's interface | `windows/Dighouse.UITests` | Every pull request, on Windows: the screens through UI Automation, the window with the mouse (`WindowTests`), and every screen kept whole as the window is resized from 560 to 1500 points wide (`ResizeTests`) |
 | Every button answers the mouse | `windows/Dighouse.UITests/SweepTests.cs` | Every pull request, on Windows, as its own job |
 | Both apps the same | `tests/test_windows_parity.py`: the version, the words (`words_parity.py`), the lists (`port_swift_data.py`), the colours, the icons, a twin for every file of logic | Every pull request |
 | Both apps change together | `scripts/check_both_apps.sh` | Every pull request |

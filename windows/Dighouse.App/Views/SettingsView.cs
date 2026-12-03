@@ -195,7 +195,7 @@ public sealed class AccountSettings : View
         var (engine, setup, chat) = (App.Engine, App.Setup, App.Chat);
         var mark = Ui.Box(Glyph.Make(WithKey ? "key" : "bubble.left.and.text.bubble.right", 16 * Theme.Scale, medium: true, Theme.Tan).Centre().Middle(), Theme.Brush("tan", 0.13), 21).Size(42, 42);
         UIElement who = engine.Account is { } account
-            ? Ui.H(6, Glyph.Make("checkmark.seal.fill", 12.5 * Theme.Scale, color: Theme.Green), Ui.Text(WithKey ? "Signed in with a key" : $"Signed in as {account}", 12.5, Ui.Medium, Theme.Green)).Left()
+            ? Ui.H(6, Glyph.Make("checkmark.seal.fill", 12.5 * Theme.Scale, color: Theme.Green), Ui.Text(WithKey ? "Signed in with a key" : $"Signed in as {account}", 12.5, Ui.Medium, Theme.Green).Fill())
             : Ui.Text("Not signed in", 12.5, Ui.Medium, Theme.Faint);
         var about = signInProblem ?? (engine.Account is not null
             ? WithKey ? "Runs the search and second opinions. Each request is billed to the key, and Dighouse keeps no copy of it."

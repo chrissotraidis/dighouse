@@ -118,7 +118,7 @@ public sealed class DataView : View
             ? Ui.H(6, Glyph.Make(k ? "lock.fill" : "checkmark.shield", 11.5 * Theme.Scale, color: k ? Theme.Tan : Theme.Green),
                 Ui.Text(k ? "Holds locations, so it is saved under private/ and stays on this PC" : "Holds no locations", 11.5, Ui.Medium, k ? Theme.Tan : Theme.Green, wrap: true).Fill())
             : null;
-        var words = Ui.V(4, Ui.Text(title, 13.5, Ui.Medium), Ui.Text(text, 12.5, color: Theme.Dim, wrap: true), holds).Fill();
+        var words = Ui.V(4, Ui.Text(title, 13.5, Ui.Medium, wrap: true), Ui.Text(text, 12.5, color: Theme.Dim, wrap: true), holds).Fill();
         // The words wrap, so the button always sits at the right, on every row alike.
         return Ui.H(12, words, id.Length > 0 && busy == id ? new DigIndicator() : null,
             new SecondaryButton(button, action: action) { IsEnabled = !disabled && busy is null }).Margin(14, 10);
@@ -127,7 +127,7 @@ public sealed class DataView : View
     /// A ground model or a point cloud of the person's own, dropped on the row or chosen.
     UIElement OwnFile()
     {
-        var words = Ui.V(4, Ui.Text(busy == "import" ? "Reading the file…" : "Add a file of your own", 13.5, Ui.Medium),
+        var words = Ui.V(4, Ui.Text(busy == "import" ? "Reading the file…" : "Add a file of your own", 13.5, Ui.Medium, wrap: true),
             Ui.Text("Drop a ground model (GeoTIFF) or a point cloud (LAS or LAZ) here. It needs a coordinate system in metres, such as UTM. The file stays where it is.", 12.5, color: Theme.Dim, wrap: true)).Fill();
         var row = Ui.Box(Ui.H(12, words, new SecondaryButton("Choose a file…", action: () => _ = Choose()) { IsEnabled = busy is null }), Theme.Clear, 10, new Thickness(14, 10, 14, 10), Theme.Clear);
         row.AllowDrop = true;

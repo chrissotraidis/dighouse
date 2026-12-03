@@ -525,8 +525,9 @@ public sealed class MapView : View
     {
         static UIElement Key(Brush color, string label) =>
             Ui.H(4, new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), BorderBrush = color, BorderThickness = new Thickness(1.5) }, Ui.Text(label, 11.5, color: Theme.Dim));
-        var legend = Ui.Box(Ui.H(12, Key(Theme.Green, "Looks built"), Key(Theme.Amber, "Possible"), Key(Theme.Faint, "Not looked at")).Middle(), Theme.Brush("bg", 0.92), 9, new Thickness(10, 0, 10, 0), Theme.Line);
-        legend.Height = 28;
+        // The keys go onto a second line when even the narrow layout has no room for them, as at the largest text size.
+        var legend = Ui.Box(new Flow(Key(Theme.Green, "Looks built"), Key(Theme.Amber, "Possible"), Key(Theme.Faint, "Not looked at")) { Gap = 10 }.Middle(), Theme.Brush("bg", 0.92), 9, new Thickness(10, 4, 10, 4), Theme.Line);
+        legend.MinHeight = 28;
         return legend;
     }
 

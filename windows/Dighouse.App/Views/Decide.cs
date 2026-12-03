@@ -111,10 +111,12 @@ public sealed class DecideView : View
         Watch(Store, nameof(ProjectStore.Candidates));
         Watch(App, nameof(AppState.SecondLookBusy));
         if (!started) { started = true; Start(); }
+        FollowWindow();
         var bounds = Dighouse.App.Window.Bounds;
         UIElement body = Store.IsBlindTest ? Message("A blind test is scored against the published features, so none of its finds needs a decision.")
             : step switch { Steps.Needs => NeedsStep(), Steps.Bulk => BulkStep(), _ => DoneStep() };
-        return Ui.V(0, Header(), Pieces.Hairline(), ((FrameworkElement)body).Fill()).Size(Math.Max(640, bounds.Width - 40), Math.Max(520, bounds.Height - SheetLayer.BelowTop - 40));
+        // As large as the window allows, and never larger: at the narrowest window Close is still on screen.
+        return Ui.V(0, Header(), Pieces.Hairline(), ((FrameworkElement)body).Fill()).Size(Math.Max(300, bounds.Width - 40), Math.Max(300, bounds.Height - SheetLayer.BelowTop - 40));
     }
 
     // MARK: header
@@ -160,8 +162,11 @@ public sealed class DecideView : View
                     Ui.Text(done ? "Every find has a second opinion" : state.note, 12.5, color: done ? Theme.Dim : Theme.Amber));
             }
         }
-        return Ui.H(14, Ui.Text("Decide", 17, Ui.Semibold), shortSession is { } n ? Ui.Text($"The strongest {n}", 12.5, color: Theme.Dim) : null, steps, Ui.Spacer(), second,
-            new SecondaryButton("Close", action: Close).Named("Close Decide").Tip("Escape")).Margin(24, 12);
+        // Close is always on screen. On a narrow window the second opinions follow the steps and show only if they fit.
+        var wide = Dighouse.App.Window.Bounds.Width >= 900;
+        var close = new SecondaryButton("Close", action: Close).Named("Close Decide").Tip("Escape");
+        return new FitRow(14, Ui.Text("Decide", 17, Ui.Semibold), shortSession is { } n ? Ui.Text($"The strongest {n}", 12.5, color: Theme.Dim) : null, steps,
+            wide ? null : second, Ui.Spacer(), wide ? second : null, close).Margin(24, 12);
     }
 
     static FrameworkElement Message(string text, (string title, Action action)? button = null)
@@ -267,13 +272,14 @@ public sealed class DecideView : View
             buttons.Add(face.Tip(OpenItems(c, d.status) ?? (d.status == "no_match_in_sources_read"
                 ? "Marks it as having no match in the sources read, ready for a report you send." : "Pick this, then give your reason.")));
         }
-        buttons.Add(Ui.Spacer());
-        buttons.Add(new IconButton("chevron.left", "The previous find", 30, action: () => Move(-1)) { IsEnabled = index > 0 });
+        // The choices wrap onto a second line on a narrow window; the way back, Skip and Undo keep their place.
+        var moves = new List<UIElement?> { new Flow(buttons.ToArray()) { Gap = 8 }.Fill() };
+        moves.Add(new IconButton("chevron.left", "The previous find", 30, action: () => Move(-1)) { IsEnabled = index > 0 });
         var skip = new SecondaryButton("Skip", action: () => Move(1));
         skip.Content = Ui.H(6, KeyCap("S"), Ui.Text("Skip", 13, Ui.Medium));
-        buttons.Add(skip.Tip("Leave it for later"));
-        if (made.Any(m => !m.Undone)) buttons.Add(new SecondaryButton("Undo", action: () => _ = UndoLast()) { IsEnabled = !busy }.Tip("Take back your last decision. Ctrl+Z"));
-        return Ui.V(8, Ui.H(8, buttons.ToArray()), suggestion is not null && OpenItems(c, suggestion.Status) is { } still ? Ui.Text(still, 11.5, color: Theme.Amber, wrap: true) : null, Footnote());
+        moves.Add(skip.Tip("Leave it for later"));
+        if (made.Any(m => !m.Undone)) moves.Add(new SecondaryButton("Undo", action: () => _ = UndoLast()) { IsEnabled = !busy }.Tip("Take back your last decision. Ctrl+Z"));
+        return Ui.V(8, Ui.H(8, moves.ToArray()), suggestion is not null && OpenItems(c, suggestion.Status) is { } still ? Ui.Text(still, 11.5, color: Theme.Amber, wrap: true) : null, Footnote());
     }
 
     /// The keys of the review: N, M, P and R choose, Return agrees, S skips, the left arrow goes back, Ctrl+Z undoes;
@@ -491,6 +497,7 @@ public sealed class ReportSheet(string file) : View
         string text;
         // The file's first line is its title, which the header already shows.
         try { text = string.Join("\n", File.ReadAllText(file).Split('\n').Select(l => l.TrimEnd('\r')).SkipWhile(l => l.StartsWith("# ") || l.Length == 0)); } catch (IOException) { text = ""; }
+        FollowWindow();
         var bounds = Dighouse.App.Window.Bounds;
         var head = Ui.H(12, Glyph.Make("dig.trowel", 16 * Theme.Scale, color: Theme.Tan), Ui.Text("Search report", 17, Ui.Semibold), Ui.Text(store.Current?.Name ?? "", 13, color: Theme.Dim, lines: 1).Fill(),
             new IconButton("folder", "Show the report's file in File Explorer", 28, action: () => Dighouse.App.RevealFile(file)), new SecondaryButton("Done", action: () => App.ReportShown = null)).Margin(24, 14);
