@@ -115,13 +115,20 @@ public class SweepTests
             Click(new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2));
             MoveTo(away.X, away.Y);
             Thread.Sleep(900);
-            // A window of its own (a file picker, a dialog) counts as an answer, and is closed again.
-            var opened = Others(window).Except(othersBefore).ToList();
-            foreach (var w in opened) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero);
-            if (opened.Count > 0) Thread.Sleep(600);
-            var changed = opened.Count > 0 || Read(app) != namesBefore || Differ(before, Glance(window)) > 20;
-            if (!changed) silent.Add(t.Name);
-            app.Keys(null, VirtualKeyShort.ESCAPE);
+            try
+            {
+                // A window of its own (a file picker, a dialog) counts as an answer, and is closed again.
+                var opened = Others(window).Except(othersBefore).ToList();
+                foreach (var w in opened) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                if (opened.Count > 0) Thread.Sleep(600);
+                var changed = opened.Count > 0 || Read(app) != namesBefore || Differ(before, Glance(window)) > 20;
+                if (!changed) silent.Add(t.Name);
+                app.Keys(null, VirtualKeyShort.ESCAPE);
+            }
+            catch (Exception e) when (e is not Xunit.Sdk.XunitException)
+            {
+                throw new Xunit.Sdk.XunitException($"After clicking \"{t.Name}\", the window stopped answering: {e.Message}");
+            }
             Return(app, open, t.Name);
         }
         return silent;
