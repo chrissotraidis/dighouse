@@ -64,7 +64,7 @@ One release holds both apps, built from one commit under one version. Both apps'
 
 1. Give both apps the new version in one pull request: `CFBundleShortVersionString` (and `CFBundleVersion` one higher) in `app/Info.plist`, and `<Version>` in `windows/Dighouse.App/Dighouse.App.csproj`. A test fails while they differ.
 2. Check every row on both systems in the running app, and put the date in the last column. Install each build on a new user account and finish the welcome guide.
-3. Tag the merged commit on `main` (`git tag v0.3.0`, then `git push origin v0.3.0`). The Release workflow builds the Windows installer from it and puts it on a draft release.
+3. `uv run python scripts/release.py start v0.3.0` makes a draft release for the tip of `main` under your name and pushes the tag. The Release workflow builds the Windows installer from it and adds it to the draft. `--dry-run` checks first.
 4. On the Mac, at the same tag: `DIGHOUSE_NOTARY_PROFILE=<name> app/scripts/release.sh`, then `uv run python scripts/release.py draft v0.3.0 app/build/Dighouse-0.3.0.dmg`.
 5. Write the notes on the draft, then `uv run python scripts/release.py publish v0.3.0`. It refuses until the draft holds both files, the notes are written, and every row says Works on both (`--known-gaps` only when Chris has said so in writing). It writes `SHA256SUMS` and publishes the release as the latest. `--dry-run` checks without publishing.
 

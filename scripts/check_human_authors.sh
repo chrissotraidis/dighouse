@@ -23,11 +23,26 @@ if [ -n "$trailers" ]; then
     failed=1
 fi
 
+# A link to an AI's session reads as credit too.
+sessions='chatgpt\.com/(codex|s/)|claude\.ai/(code|share|chat)'
+links=$(git log --format='%h %B' "$range" | grep -iE "$sessions")
+if [ -n "$links" ]; then
+    echo "These commits link to an AI's session. Take the link out:"
+    echo "$links"
+    failed=1
+fi
+
 if [ -n "${PR_BODY:-}" ]; then
     # Attribution lines only (they start with the phrase, perhaps after an emoji), so prose that mentions the rule passes.
     body=$(printf '%s\n' "$PR_BODY" | grep -iE "^[^[:alnum:]]*(co-authored-by:.*($ai)|generated (with|by) \[?[^]]*($ai))")
     if [ -n "$body" ]; then
         echo "The pull request description credits an AI. Say in words that you used one if you like, but do not credit it:"
+        echo "$body"
+        failed=1
+    fi
+    body=$(printf '%s\n' "$PR_BODY" | grep -iE "$sessions")
+    if [ -n "$body" ]; then
+        echo "The pull request description links to an AI's session. Take the link out:"
         echo "$body"
         failed=1
     fi

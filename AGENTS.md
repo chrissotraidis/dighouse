@@ -4,12 +4,13 @@ Instructions for AI coding agents working in this repository, and a short guide 
 
 ## Credit goes to people only
 
-- **Never list an AI as a contributor.** Do not add Claude, Codex, ChatGPT, Copilot, Gemini or any other AI tool or model as the author, committer or co-author of a commit.
-- **No AI attribution anywhere it would read as credit.** No `Co-authored-by:` trailers for an AI, no "Generated with ..." lines, no AI sign-offs in commits, pull request titles or descriptions, issues, release notes or the changelog.
+- **Only people are shown as contributors.** GitHub's contributor list, every commit, pull request, issue, comment and release shows people only. Do not add Claude, Codex, ChatGPT, Copilot, Gemini, any other AI tool or model, or a bot account as the author, committer or co-author of anything.
+- **No AI attribution anywhere it would read as credit.** No `Co-authored-by:` trailers for an AI, no "Generated with ..." lines, no AI sign-offs and no links to an AI's session in commits, pull request titles or descriptions, issues, release notes or the changelog.
+- **Automation works for a person.** A workflow never makes a commit, a pull request or a release. `scripts/release.py start` makes a release under the name of the person who runs it; the Release workflow only adds the Windows file to it.
 - **This holds for every pull request,** whether it comes from outside or from the maintainer, and for any pull request an agent opens on another project on the maintainer's behalf.
 - **People may use AI tools as they like.** The person who opens a pull request is its author and answers for it: they have read every line, run the checks, and can explain the change.
 - **Say so in words if you want to.** "I used an AI assistant to draft the tests" in the description is welcome. That is disclosure, not credit.
-- **It is checked.** `scripts/check_human_authors.sh` runs on every pull request and fails if a commit or the description credits an AI. Claude Code reads `.claude/settings.json`, which turns its attribution off. For any other tool, turn co-author trailers off before you commit.
+- **It is checked.** `scripts/check_human_authors.sh` runs on every pull request and fails if a commit or the description credits an AI or a bot, or links to an AI's session. Claude Code reads `.claude/settings.json`, which turns its attribution off. For any other tool, turn co-author trailers off before you commit.
 
 ## Rules the project keeps
 
