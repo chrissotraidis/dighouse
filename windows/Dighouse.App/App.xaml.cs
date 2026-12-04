@@ -229,6 +229,7 @@ public partial class App : Application
     {
         var window = Window.AppWindow;
         if (Settings.Shared.String("windowSize") is not null) return;   // a check's own size is not kept
+        if (window.Presenter.Kind == AppWindowPresenterKind.FullScreen) return;   // the frame from before full screen is kept
         var maximized = window.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
         Settings.Shared.Set("windowMaximized", maximized);
         if (maximized || window.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) return;
@@ -308,6 +309,16 @@ public partial class App : Application
         Add((VirtualKey)189, () => State.StepTextSize(-1));                                         // Ctrl+−
         Add(VirtualKey.Subtract, () => State.StepTextSize(-1));
         Add(VirtualKey.S, () => State.SidebarVisible = !State.SidebarVisible, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu);
+        // Full screen hides the taskbar, as the Mac's full screen (⌃⌘F, the green button) hides the Dock. F11 is
+        // Windows' key for it, and pressed again it goes back to the window as it was.
+        Add(VirtualKey.F11, ToggleFullScreen, VirtualKeyModifiers.None);
+    }
+
+    public static void ToggleFullScreen()
+    {
+        var window = Window.AppWindow;
+        if (window.Presenter.Kind == AppWindowPresenterKind.FullScreen) window.SetPresenter(AppWindowPresenterKind.Overlapped);
+        else { KeepFrame(); window.SetPresenter(AppWindowPresenterKind.FullScreen); }
     }
 
     // MARK: the system

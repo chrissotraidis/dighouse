@@ -78,6 +78,7 @@ public static partial class SlashCommands
         ("Ctrl+0", "Home"), ("Ctrl+T", "Toolbox"), ("Ctrl+,", "Settings"), ("Ctrl+Shift+F", "Find a chat by its words"),
         ("Ctrl+Alt+S", "Show or hide the sidebar"), ("Ctrl+1, Ctrl+2, Ctrl+3", "Chat only, chat and workspace, workspace only"),
         ("Ctrl++, Ctrl+−", "Bigger or smaller text"),
+        ("F11", "Full screen"),
         ("Ctrl+R", "Review the finds"), ("Ctrl+Shift+R", "The research record"),
         ("Ctrl+.", "Stop the run"), ("Ctrl+/", "This list"), ("/", "Commands, in the message box"), ("@", "Mention a find, tile, source or file"),
         ("1 to 4, ← →", "Decide and move between finds, in the review"),

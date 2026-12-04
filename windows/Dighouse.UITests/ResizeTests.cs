@@ -85,4 +85,29 @@ public class ResizeTests
             Assert.True(at < 0.5, $"At {w} by {h}, Home opened {at:F0}% of the way down, past its heading");
         }
     }
+
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Frame frame);
+    [StructLayout(LayoutKind.Sequential)] struct Frame { public int Left, Top, Right, Bottom; }
+
+    /// F11 fills the whole screen, over the taskbar, as the Mac's full screen hides the Dock; F11 again gives the
+    /// window back where it was.
+    [Fact]
+    public void F11FillsTheScreenAndGivesTheWindowBack()
+    {
+        using var app = new Running(null, "-windowSize", "1000x700", "-onboarded", "YES");
+        Assert.True(app.Shows("Message", 30));
+        var handle = app.Window.Properties.NativeWindowHandle.Value;
+        GetWindowRect(handle, out var before);
+        app.Keys(null, FlaUI.Core.WindowsAPI.VirtualKeyShort.F11);
+        Thread.Sleep(1500);
+        GetWindowRect(handle, out var full);
+        Assert.True(full.Left <= 0 && full.Top <= 0 && full.Right >= GetSystemMetrics(0) && full.Bottom >= GetSystemMetrics(1),
+            $"F11 left the window at {full.Left},{full.Top} to {full.Right},{full.Bottom} on a screen {GetSystemMetrics(0)} by {GetSystemMetrics(1)}");
+        app.Keys(null, FlaUI.Core.WindowsAPI.VirtualKeyShort.F11);
+        Thread.Sleep(1500);
+        GetWindowRect(handle, out var after);
+        Assert.True(Math.Abs(after.Right - after.Left - (before.Right - before.Left)) <= 2 && Math.Abs(after.Bottom - after.Top - (before.Bottom - before.Top)) <= 2,
+            $"F11 again gave back {after.Right - after.Left} by {after.Bottom - after.Top}, not {before.Right - before.Left} by {before.Bottom - before.Top}");
+    }
 }

@@ -89,6 +89,7 @@ enum SlashCommands {
         ("⌘0", "Home"), ("⌘T", "Toolbox"), ("⌘,", "Settings"), ("⇧⌘F", "Find a chat by its words"),
         ("⌃⌘S", "Show or hide the sidebar"), ("⌘1, ⌘2, ⌘3", "Chat only, chat and workspace, workspace only"),
         ("⌘+, ⌘−", "Bigger or smaller text"),
+        ("⌃⌘F", "Full screen"),
         ("⌘R", "Review the finds"), ("⇧⌘R", "The research record"),
         ("⌘.", "Stop the run"), ("⌘/", "This list"), ("/", "Commands, in the message box"), ("@", "Mention a find, tile, source or file"),
         ("1 to 4, ← →", "Decide and move between finds, in the review"),
