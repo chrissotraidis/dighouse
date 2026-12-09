@@ -5,6 +5,21 @@ namespace Dighouse.Tests;
 public class SafeHarnessTests
 {
     [Fact]
+    public void ADamagedClaudeChatIndexIsPreservedWhenStartingAnotherChat()
+    {
+        using var home = new Home();
+        var folder = Directory.CreateDirectory(Path.Combine(Paths.Support, "Claude")).FullName;
+        var index = Path.Combine(folder, "threads.json");
+        File.WriteAllText(index, "{incomplete");
+        var harness = new ClaudeHarness();
+        Assert.Empty(harness.Threads);
+        Assert.Equal("{incomplete", File.ReadAllText(index));
+        var thread = harness.Create(home.Folder, "Another chat", "claude/haiku");
+        Assert.Equal("{incomplete", File.ReadAllText(Assert.Single(Directory.GetFiles(folder, "threads.json.*.bak"))));
+        Assert.Equal(thread.Title, new ClaudeHarness().Find(thread.Id)!.Title);
+    }
+
+    [Fact]
     public async Task TheLocalToolsRunWithoutAnyCodexProcess()
     {
         using var home = new Home();

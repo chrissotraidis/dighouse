@@ -69,7 +69,6 @@ public sealed class ModelControl : View
     {
         Watch(App, nameof(AppState.ModelID), nameof(AppState.Effort), nameof(AppState.ModelName));
         Watch(App, nameof(AppState.Models));
-        Watch(App.Claude, nameof(ClaudeHarness.UsageLeft));
         Watch(App.Engine, nameof(Engine.Models), nameof(Engine.DefaultModel));
         Watch(App, "picker", Asked, nameof(AppState.PickerRequest));
         // The effort gives way first when the box is narrow, so the model's name stays whole.
@@ -177,7 +176,8 @@ public sealed class Composer : View
         Watch(Chat, "draft", DraftChanged, nameof(ChatModel.Draft));
         Watch(Chat, "chat", RefreshAll, nameof(ChatModel.Attachments), nameof(ChatModel.Example), nameof(ChatModel.Running), nameof(ChatModel.Active),
               nameof(ChatModel.Preparing), nameof(ChatModel.UsageLeft));
-        Watch(App, "app", RefreshAll, nameof(AppState.PlaceBusy), nameof(AppState.PlaceProblem), nameof(AppState.Route));
+        Watch(App.Claude, "usage", RefreshControls, nameof(ClaudeHarness.UsageLeft), nameof(ClaudeHarness.Ready));
+        Watch(App, "app", RefreshAll, nameof(AppState.ModelID), nameof(AppState.Models), nameof(AppState.PlaceBusy), nameof(AppState.PlaceProblem), nameof(AppState.Route));
         Watch(Store, "store", RefreshAll, nameof(ProjectStore.Current), nameof(ProjectStore.Projects), nameof(ProjectStore.SelectedTile), nameof(ProjectStore.SelectedCandidate));
 
         frame = new Border

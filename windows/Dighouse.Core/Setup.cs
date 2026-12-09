@@ -105,7 +105,7 @@ public sealed class Setup : Observable
             Codex = best?.path;
             CodexVersion = best?.version ?? "";
         }
-        Claude = Shell.Existing([Environment.GetEnvironmentVariable("DIGHOUSE_CLAUDE"), Shell.OnPath("claude", found),
+        Claude = ConfiguredClaude ?? Shell.Existing([Shell.OnPath("claude", found),
                                  System.IO.Path.Combine(home, ".local", "bin", "claude.exe"),
                                  System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "claude.cmd")]);
         ClaudeVersion = Claude is null ? "" : (await ClaudeCode.Run(Claude, ["--version"], found)).output.Trim();
@@ -126,17 +126,28 @@ public sealed class Setup : Observable
         return asked.code == 0 && !string.IsNullOrEmpty(folder) ? System.IO.Path.Combine(folder, "app", "resources", "codex.exe") : null;
     }
 
-    /// What the last full check found, if the engine it found is still there. A full check asks the system where things
-    /// are, which takes seconds; with this, the engine starts at once and the check runs after.
+    // Like DIGHOUSE_ENGINE, the explicit CLI override may name an executable and its arguments.
+    static string? ConfiguredClaude
+    {
+        get
+        {
+            var command = Environment.GetEnvironmentVariable("DIGHOUSE_CLAUDE");
+            return !string.IsNullOrWhiteSpace(command) && (File.Exists(command) || File.Exists(Engine.Words(command).FirstOrDefault())) ? command : null;
+        }
+    }
+
+    /// Reuse the saved setup when either of its harnesses is still installed.
     public bool Restore()
     {
-        if (Settings.Shared.Json_("setupFound") is not JsonObject found || found.Str("codex") is not { Length: > 0 } engine
-            || !(File.Exists(engine) || engine == Environment.GetEnvironmentVariable("DIGHOUSE_ENGINE")) || found.Str("path") is not { } saved) return false;
+        if (Settings.Shared.Json_("setupFound") is not JsonObject found || found.Str("path") is not { } saved) return false;
+        var engine = found.Str("codex");
+        var claude = found.Str("claude");
+        Codex = !string.IsNullOrEmpty(engine) && (File.Exists(engine) || engine == Environment.GetEnvironmentVariable("DIGHOUSE_ENGINE")) ? engine : null;
+        Claude = !string.IsNullOrEmpty(claude) && (File.Exists(claude) || claude == ConfiguredClaude) ? claude : null;
+        if (Codex is null && Claude is null) return false;
         Path = saved;
-        Codex = engine;
-        CodexVersion = found.Str("version") ?? "";
+        CodexVersion = Codex is null ? "" : found.Str("version") ?? "";
         Uv = found.Str("uv") is { Length: > 0 } u && File.Exists(u) ? u : null;
-        Claude = found.Str("claude") is { Length: > 0 } c && File.Exists(c) ? c : null;
         ClaudeVersion = Claude is null ? "" : found.Str("claudeVersion") ?? "";
         FindTools();
         return ToolsReady;

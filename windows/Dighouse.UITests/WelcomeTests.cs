@@ -2,6 +2,66 @@ namespace Dighouse.UITests;
 
 public class WelcomeTests
 {
+    [Fact]
+    public void ClaudeOnlyWelcomeAndChatShowUsageDuringTheTurn()
+    {
+        var home = Directory.CreateTempSubdirectory("dighouse-claude-ui-").FullName;
+        var cli = Path.Combine(home, "fixture.py");
+        var python = Path.Combine(Running.Root, ".venv", "Scripts", "python.exe");
+        File.WriteAllText(cli, """
+            import json, os, pathlib, sys, time
+            args = sys.argv[1:]
+            if args == ["--version"]:
+                print("Claude Code fixture")
+            elif args == ["auth", "status", "--json"]:
+                print(json.dumps({"loggedIn": True, "authMethod": "claude.ai"}))
+            elif "--print" in args:
+                assert json.loads(input())["message"]["role"] == "user"
+                print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"utilization": 0.25}}), flush=True)
+                finish = pathlib.Path(os.environ["DIGHOUSE_HOME"]) / "finish"
+                for _ in range(400):
+                    if finish.exists(): break
+                    time.sleep(0.1)
+                print(json.dumps({"type": "result", "result": "Claude fixture answered",
+                                  "usage": {"input_tokens": 20, "output_tokens": 4}, "modelUsage": {"haiku": {"contextWindow": 200}}}))
+            else:
+                sys.exit(1)
+            """);
+        string[] cliEnv = ["env:DIGHOUSE_ENGINE=", "env:DIGHOUSE_OWN_ENGINE=1", $"env:DIGHOUSE_CLAUDE=\"{python}\" \"{cli}\""];
+        using (var app = new Running(home, cliEnv))
+        {
+            app.Press("Get started");
+            Assert.True(app.Says("Signed in to Claude Code.", 30));
+            app.Press("Continue");
+            app.Press("Skip for now");
+            app.Type("Message", "Check the project");
+            app.Press("Send");
+            try { Assert.True(app.Says("75% of your Claude usage window is left", 20)); }
+            finally { File.WriteAllText(Path.Combine(home, "finish"), ""); }
+            Assert.True(app.Says("Claude fixture answered", 20));
+            Assert.True(app.Shows("Chat 12% full"));
+            using var settings = System.Text.Json.JsonDocument.Parse(app.Settings);
+            Assert.Equal("", settings.RootElement.GetProperty("setupFound").GetProperty("codex").GetString());
+            app.Press("Home");
+            app.Press("Cahokia");
+            app.Press("Create project");
+            Assert.True(app.Shows("Records", 60));
+            Assert.True(File.Exists(Path.Combine(home, "Dighouse", "cahokia", "PROJECT.md")));
+        }
+
+        var project = Running.FixtureProject("north-field");
+        using var reopened = new Running(home, [..cliEnv, "-windowSize", "1440x900", "-openProject", project]);
+        Assert.True(reopened.Says("What was found", 30));
+        reopened.Press("Map");
+        Assert.True(reopened.Shows("C-001"));
+        reopened.Press("Records, 9");
+        Assert.True(reopened.Says("candidates/C-001.md"));
+        reopened.Press("Data");
+        Assert.True(reopened.Says("Drop a ground model"));
+        reopened.Press(reopened.Names().First(n => n.Contains("need you")));
+        Assert.True(reopened.Shows("Close Decide"));
+    }
+
     /// A first run: the guide shows, the app finds its engine and tools, a model is ready, and the guide ends on Home.
     [Theory]
     [InlineData("1440x900")]

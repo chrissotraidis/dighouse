@@ -41,14 +41,26 @@ public sealed class ClaudeHarness : Observable
     }
 
     List<Thread>? threads;
-    public List<Thread> Threads => threads ??= File.Exists(Store) ? JsonSerializer.Deserialize<List<Thread>>(File.ReadAllText(Store)) ?? [] : [];
+    bool unreadableIndex;
+    public List<Thread> Threads => threads ??= LoadThreads();
+    List<Thread> LoadThreads()
+    {
+        if (!File.Exists(Store)) return [];
+        try { return JsonSerializer.Deserialize<List<Thread>>(File.ReadAllText(Store)) ?? []; }
+        catch (JsonException) { unreadableIndex = true; return []; }
+    }
     public Thread? Find(string? id) => id?.StartsWith("claude-") == true ? Threads.FirstOrDefault(t => t.Id == id) : null;
     public void Save()
     {
         Directory.CreateDirectory(DirectoryPath);
         var temp = Store + "." + Guid.NewGuid() + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(Threads));
-        File.Move(temp, Store, true);
+        if (unreadableIndex)
+        {
+            File.Replace(temp, Store, Store + "." + Guid.NewGuid() + ".bak");
+            unreadableIndex = false;
+        }
+        else File.Move(temp, Store, true);
     }
     public Thread Create(string folder, string title, string model)
     {
@@ -186,6 +198,8 @@ public sealed class ClaudeHarness : Observable
         var messageId = Guid.NewGuid().ToString();
         var tools = new Dictionary<string, JsonObject>();
         int lastStep = 0, window = 200000;
+        static int Tokens(JsonObject? usage) => (usage.Int("input_tokens") ?? 0) + (usage.Int("output_tokens") ?? 0)
+            + (usage.Int("cache_creation_input_tokens") ?? 0) + (usage.Int("cache_read_input_tokens") ?? 0);
         bool streamed = false, resultSeen = false;
         void Emit(string name, JsonObject data)
         {
@@ -256,8 +270,8 @@ public sealed class ClaudeHarness : Observable
                         break;
                     case "assistant":
                         var message = obj.Obj("message");
-                        if (message.Obj("usage") is { } use)
-                            lastStep = new[] { "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens" }.Sum(k => use.Int(k) ?? 0);
+                        var step = Tokens(message.Obj("usage"));
+                        if (step > 0) lastStep = step;
                         foreach (var block in message.Objs("content"))
                         {
                             if (block.Str("type") != "tool_use" || block.Str("name") is not { } name || name == "ToolSearch" || block.Str("id") is not { } id) continue;
@@ -282,6 +296,7 @@ public sealed class ClaudeHarness : Observable
                         break;
                     case "result":
                         resultSeen = true;
+                        if (lastStep == 0) lastStep = Tokens(obj.Obj("usage"));
                         final = obj.Str("result");
                         if (obj.Bool("is_error") == true) error = final ?? "Claude Code reported an error.";
                         window = obj.Obj("modelUsage")?.FirstOrDefault().Value.Int("contextWindow") ?? window;

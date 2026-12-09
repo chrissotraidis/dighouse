@@ -70,7 +70,7 @@ You don't need a GitHub account, Terminal or any coding to use Dighouse.
 2. Open the downloaded file. It is not signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 3. Dighouse installs for you alone and opens. To remove it, use Settings, Apps, Installed apps; your projects stay.
 
-In the 0.3.0 Windows build, Dighouse keeps its ChatGPT sign-in separate from the desktop Codex app. You can also sign in to Claude Code and use the local archaeology tools without starting Codex. The optional API keys in Settings pay for screening and second opinions. To run **Find something** unattended, sign in to Codex with an OpenAI API key.
+In the 0.3.0 Windows build, Dighouse keeps its ChatGPT sign-in separate from the desktop Codex app. You can also sign in to Claude Code and use the local archaeology tools without starting Codex. In chat, the usage dial shows how much of the active account’s usage window is left. The optional API keys in Settings pay for screening and second opinions. To run **Find something** unattended, sign in to Codex with an OpenAI API key.
 
 On the first launch a guide of three steps does the setting up. While you read the first, Dighouse puts OpenAI's Codex engine in its own folder and prepares the archaeology tools, which takes a few minutes the first time. Then you sign in with ChatGPT in your browser (Dighouse never sees your password), paste an OpenAI API key, or choose a Claude account through Claude Code. You pick a model that can read images and take a guided first search.
 

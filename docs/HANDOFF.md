@@ -4,7 +4,7 @@ Rewritten 2026-11-14, when the fifth loop (R1 to R7 in [REFINE_LOOP.md](loops/RE
 
 ## Windows 0.3.0 on 2026-12-09
 
-The Windows build now has isolated ChatGPT sign-in, native Claude Code chat and a local tools server for Claude-only projects. Find something requires Codex to be signed in with an OpenAI API key. Settings exposes direct API keys, a local vision model and the project spend limit. The four source comparisons and PC check results are in [SAFE_LOOP.md](loops/SAFE_LOOP.md). Windows account sign-in and a live turn with each provider remain unchecked at Chris’s request. See [PARITY.md](PARITY.md) for the evidence before a release.
+The Windows build now has isolated ChatGPT sign-in, native Claude Code chat and a local tools server for Claude-only projects. Find something requires Codex to be signed in with an OpenAI API key. Settings exposes direct API keys, a local vision model and the project spend limit. The four source comparisons and PC check results are in [SAFE_LOOP.md](loops/SAFE_LOOP.md). A running Windows UI test covered Welcome, chat and project work with Codex absent, a fixture Claude CLI and the real local tools. Windows account sign-in and a live turn with each provider remain unchecked at Chris’s request. See [PARITY.md](PARITY.md) for the evidence before a release.
 
 ## Your brief
 

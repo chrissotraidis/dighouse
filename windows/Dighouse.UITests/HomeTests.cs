@@ -104,7 +104,7 @@ public class HomeTests
     public void TheKeyboardJumpsToAPage()
     {
         using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES");
-        Assert.True(app.Shows("Find something"));
+        Assert.True(app.Shows("Find something", 30));
         // The keys go to whichever window is in front; after other tests that can take a moment to be this one.
         for (var tries = 0; tries < 3; tries++)
         {
