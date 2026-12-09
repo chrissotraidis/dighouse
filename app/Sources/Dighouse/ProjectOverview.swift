@@ -28,6 +28,16 @@ struct ProjectOverview: View {
         return (kind, words)
     }
 
+    /// Recorded direct API spend for this project (from private/state/spend.json), or nil when none yet.
+    private var projectSpend: (usd: Double, calls: Int)? {
+        guard let root = store.current?.path,
+              let data = FileManager.default.contents(atPath: root + "/private/state/spend.json"),
+              let info = (try? JSONSerialization.jsonObject(with: data)) as? JSON,
+              let calls = info["calls"] as? Int, calls > 0 else { return nil }
+        let usd = (info["usd"] as? Double) ?? 0
+        return (usd, calls)
+    }
+
     /// The newest run summary's first paragraph under "What was done", or its first lines.
     private var lastRun: (date: String, text: String)? {
         guard let root = store.current?.path,
@@ -224,6 +234,21 @@ struct ProjectOverview: View {
                             .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(shade.kind == "find_and_check" ? Theme.green : Theme.dim)
                             .fixedSize(horizontal: false, vertical: true)
                             .help("Where a site register is open, each find is checked against it. Elsewhere the open lists hold only part of what is known, so a find cannot be called unrecorded.")
+                    }
+                    if let spent = projectSpend {
+                        let atCap = app.spendCapUSD > 0 && spent.usd >= app.spendCapUSD
+                        let formatted = String(format: "$%.2f", spent.usd)
+                        let capText = app.spendCapUSD > 0 ? " of $\(Int(app.spendCapUSD)) limit" : ""
+                        HStack(spacing: 8) {
+                            Label(atCap ? "API spend cap reached (\(formatted)\(capText) · \(spent.calls) calls)"
+                                  : "API spend: \(formatted)\(capText) · \(spent.calls) call\(spent.calls == 1 ? "" : "s")",
+                                  systemImage: atCap ? "exclamationmark.triangle" : "gauge.medium")
+                                .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(atCap ? Theme.amber : Theme.faint)
+                            if atCap {
+                                Button("Raise limit") { app.settingsSection = .account; app.show(.settings) }
+                                    .buttonStyle(.plain).font(.system(size: 12.5 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.tan)
+                            }
+                        }
                     }
                 }
                 .arrives()

@@ -24,6 +24,7 @@ enum SettingsSection: String, CaseIterable {
 final class AppState: ObservableObject {
     let setup = Setup()
     let engine = Engine()
+    let claude = ClaudeHarness()
     let store = ProjectStore()
     let chat = ChatModel()
 
@@ -52,6 +53,34 @@ final class AppState: ObservableObject {
     /// Claude Code has Dighouse's tools, so a person with Claude alone can search from there and decide here.
     @Published var searchesFromClaude = UserDefaults.standard.bool(forKey: "searchesFromClaude") {
         didSet { UserDefaults.standard.set(searchesFromClaude, forKey: "searchesFromClaude") }
+    }
+    /// Official provider API keys kept in keys.json (mode 600), used for bulk tile screening and direct second opinions.
+    @Published var hasOpenAIKey = Keys.has("openai_api_key")
+    @Published var hasAnthropicKey = Keys.has("anthropic_api_key")
+    /// Optional local OpenAI-compatible vision server (Ollama, LM Studio, MLX) for free offline screening ($0 API spend).
+    @Published var localBaseURL = Keys.read("local_base_url")
+    @Published var localModel = Keys.read("local_model")
+    var hasLocalModel: Bool { Keys.allowedLocalURL(localBaseURL) != nil && !localModel.isEmpty }
+    /// Per-project dollar cap for direct API calls (bulk screening and second opinions); 0 means no cap (SAFE_LOOP S8).
+    @Published var spendCapUSD: Double = UserDefaults.standard.object(forKey: "spendCapUSD") as? Double ?? 5.0 {
+        didSet {
+            UserDefaults.standard.set(spendCapUSD, forKey: "spendCapUSD")
+            Keys.write("spend_cap_usd", spendCapUSD > 0 ? String(format: "%.2f", spendCapUSD) : "")
+        }
+    }
+    nonisolated static let spendCapChoices: [(value: Double, title: String)] = [
+        (1, "$1"), (2, "$2"), (5, "$5"), (10, "$10"), (25, "$25"), (0, "No cap"),
+    ]
+
+    func refreshAPIKeys() {
+        hasOpenAIKey = Keys.has("openai_api_key")
+        hasAnthropicKey = Keys.has("anthropic_api_key")
+        localBaseURL = Keys.read("local_base_url")
+        localModel = Keys.read("local_model")
+        if spendCapUSD > 0, !Keys.has("spend_cap_usd") {
+            Keys.write("spend_cap_usd", String(format: "%.2f", spendCapUSD))
+        }
+        reconcileModels()
     }
     /// Whole searches under way ("Find and report back"): the chat each runs in, and its project's folder.
     @Published var investigating: [String: String] = [:]
@@ -127,7 +156,10 @@ final class AppState: ObservableObject {
     @Published var modelID: String? = UserDefaults.standard.string(forKey: "model") {
         didSet {
             UserDefaults.standard.set(modelID, forKey: "model")
-            if let modelID { recentModels = Array(([modelID] + recentModels.filter { $0 != modelID }).prefix(5)) }
+            if let modelID {
+                recentModels = Array(([modelID] + recentModels.filter { $0 != modelID }).prefix(5))
+                if modelID != oldValue { modelNotice = nil }
+            }
         }
     }
     /// The last models picked, newest first, so switching back to a cheaper one is one click.
@@ -160,12 +192,12 @@ final class AppState: ObservableObject {
     @Published var modelCheck: [String: (ok: Bool, text: String)] = [:]
     private var checkJobs: [String: String] = [:]
 
-    /// Ask a model what one lidar picture shows, in a throwaway chat, to see that it answers and can read images.
+    /// Ask a model what one lidar picture shows, to see that it answers and can read images.
     func checkModel(_ id: String) {
         guard let picture = Bundle.main.resourceURL?.appendingPathComponent("starts/borre.jpg").path else { return }
-        if ModelInfo.viaClaudeCode(id), let claude = setup.claude {
+        if ModelInfo.viaDirectAPI(id) {
             modelCheck[id] = (true, "Asking…")
-            Task { @MainActor in modelCheck[id] = await ClaudeCode.describe(claude, model: id, picture: picture) }
+            Task { @MainActor in modelCheck[id] = await DirectAPI.describe(model: id, picture: picture) }
             return
         }
         guard engine.ready else { return }
@@ -184,10 +216,14 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// The models a second opinion is asked of, in order: the person's choice, then Dighouse's order, keeping only
-    /// models on offer that read images and have not failed this run.
-    /// Every model a second opinion can be asked of: the engine's that read images, and Claude through Claude Code.
-    var opinionChoices: [ModelInfo] { engine.models.filter(\.readsImages) + (setup.claude != nil ? ModelInfo.claudeCode : []) }
+    /// Every model a second opinion can be asked of: official direct API models for keys saved in Settings, a
+    /// configured local vision model, plus the engine's own OpenAI models that read images (only when signed in).
+    var opinionChoices: [ModelInfo] {
+        (hasAnthropicKey ? ModelInfo.anthropicAPI : [])
+            + (hasOpenAIKey ? ModelInfo.openAIAPI : [])
+            + (hasLocalModel ? [ModelInfo.localModel(localModel)] : [])
+            + (engine.account != nil ? engine.models.filter(\.readsImages) : [])
+    }
 
     var secondOpinionModels: [String] {
         let offered = Set(opinionChoices.map(\.id))
@@ -195,8 +231,9 @@ final class AppState: ObservableObject {
         let chosen = ([secondModelID].compactMap { $0 } + ModelInfo.secondOpinionOrder)
             .filter { offered.contains($0) && secondFailed[$0] == nil && seen.insert($0).inserted }
         if !chosen.isEmpty { return chosen }
-        // With only a ChatGPT sign-in (no OpenCodex), every model comes from one maker: ask a different one than the
-        // agent's, and say on the record that it is from the same maker.
+        // With only a ChatGPT sign-in (no Anthropic API key), every model comes from one maker: ask a different one than
+        // the agent's, and say on the record that it is from the same maker.
+        guard engine.account != nil else { return [] }
         return engine.models.filter { $0.readsImages && $0.id != (modelID ?? engine.defaultModel) && secondFailed[$0.id] == nil }
             .map(\.id).prefix(2).map { $0 }
     }
@@ -208,34 +245,29 @@ final class AppState: ObservableObject {
         return same ? name + " (same maker as the agent)" : name
     }
 
-    /// After the model list loads: a saved model that is no longer offered (Google's, for one) is replaced.
+    /// After the model list or API keys change: silently replace any saved model that is no longer offered or came
+    /// from a deprecated proxy or CLI wrapper (SAFE_LOOP S1, S2).
     func reconcileModels() {
-        guard !engine.models.isEmpty else { return }
-        let offered = Set(engine.models.map(\.id))
-        var notes: [String] = []
-        if let id = modelID, !offered.contains(id) || ModelInfo.unsupported(id) {
+        let offered = Set(availableModels.map(\.id))
+        let opinionIDs = Set(opinionChoices.map(\.id))
+        if !availableModels.isEmpty, let id = modelID, !offered.contains(id) || (!ModelInfo.viaClaudeHarness(id) && ModelInfo.unsupported(id)) {
             modelID = nil
-            notes.append("The agent model \(id) is no longer offered, so the default model runs searches now.")
         }
-        // Once, for those who had the old default (Sonnet, then GLM and Kimi): second opinions move to the economical model.
-        if !UserDefaults.standard.bool(forKey: "secondDefaultEase1") {
-            UserDefaults.standard.set(true, forKey: "secondDefaultEase1")
-            if let id = secondModelID, ["anthropic/claude-sonnet-5-5", "opencode-go-secondary/glm-5.3", "opencode-go/kimi-k3"].contains(id),
-               let next = ModelInfo.secondOpinionOrder.first(where: { id in engine.models.contains { $0.id == id && $0.readsImages } }) {
+        if let id = secondModelID, id.hasPrefix("claude-code/") || id.hasPrefix("primary/") || id.hasPrefix("opencode-go") {
+            let next = ModelInfo.secondOpinionOrder.first(where: { opinionIDs.contains($0) })
+                ?? opinionChoices.first(where: { $0.id != (model?.id ?? engine.defaultModel) })?.id
+            secondModelID = next
+        } else if secondModelID == nil || !opinionIDs.contains(secondModelID ?? "") {
+            if let next = ModelInfo.secondOpinionOrder.first(where: { opinionIDs.contains($0) })
+                ?? opinionChoices.first(where: { $0.id != (model?.id ?? engine.defaultModel) })?.id {
                 secondModelID = next
-                notes.append("Second opinions now use \(secondModelName) on your ChatGPT account, so testing does not use up another account. Sonnet finds more of the known features; you can choose it here.")
             }
         }
-        if secondModelID == nil || !opinionChoices.contains(where: { $0.id == secondModelID }) || ModelInfo.unsupported(secondModelID ?? "") {
-            let old = secondModelID
-            if let next = ModelInfo.secondOpinionOrder.first(where: { id in engine.models.contains { $0.id == id && $0.readsImages } }) {
-                secondModelID = next
-                // A first choice on a new Mac is the default, not news; only a model that went away is said.
-                if let old { notes.append("The second opinion model \(old) is no longer offered, so Dighouse chose \(secondModelName). You can change it here.") }
-            }
+        if !availableModels.isEmpty {
+            recentModels.removeAll { !offered.contains($0) || (!ModelInfo.viaClaudeHarness($0) && ModelInfo.unsupported($0)) }
         }
-        recentModels.removeAll { !offered.contains($0) || ModelInfo.unsupported($0) }
-        if !notes.isEmpty { modelNotice = notes.joined(separator: " ") }
+        // Clear any leftover migration notice — silently switching to an available official model needs no warning banner.
+        if modelNotice != nil { modelNotice = nil }
     }
     @Published var effort: String? = UserDefaults.standard.string(forKey: "effort") {
         didSet { UserDefaults.standard.set(effort, forKey: "effort") }
@@ -261,11 +293,21 @@ final class AppState: ObservableObject {
     private var secondLookOf: [String: SecondLookItem] = [:]
     @Published private(set) var secondLookQueue: [String] = []
 
+    /// Every interactive search model available right now, across whichever official harnesses are signed in
+    /// (OpenAI Codex and/or Anthropic Claude Code).
+    var availableModels: [ModelInfo] {
+        (engine.account != nil ? engine.models : []) + (claude.loggedIn ? ModelInfo.claudeHarness : [])
+    }
+
     var model: ModelInfo? {
-        let id = modelID ?? engine.defaultModel
-        return engine.models.first { $0.id == id }
+        let all = availableModels
+        if let id = modelID, let found = all.first(where: { $0.id == id }) { return found }
+        if let def = engine.defaultModel, let found = all.first(where: { $0.id == def }) { return found }
+        return all.first
     }
     var modelName: String { model?.name ?? modelID ?? engine.defaultModel ?? "Default model" }
+    /// The official harness running the currently selected search model ("Codex" or "Claude Code").
+    var activeHarnessName: String { ModelInfo.harnessName(model?.id ?? modelID ?? "") }
     var secondModelName: String { opinionChoices.first { $0.id == secondModelID }?.name ?? "Choose a model" }
     var activeEffort: String? {
         guard let model, !model.efforts.isEmpty else { return nil }
@@ -276,8 +318,13 @@ final class AppState: ObservableObject {
     init() {
         route = store.current == nil ? .home : .chat
         chat.engine = engine
+        chat.claude = claude
+        chat.claudeBinary = { [weak self] in self?.setup.claude }
+        chat.toolsBinary = { [weak self] in self?.setup.toolsBinary ?? "" }
+        chat.pathEnv = { [weak self] in self?.setup.path ?? "/usr/bin:/bin" }
         chat.model = { [weak self] in self?.model }
-        chat.modelID = { [weak self] in self?.modelID }
+        chat.modelID = { [weak self] in self?.model?.id ?? self?.modelID }
+        claude.onNotification = { [weak self] method, params in self?.chat.handle(method, params) }
         chat.onUntitled = { [weak self] chat, text in self?.nameLater(chat, text) }
         // A run that ends, however it ends, leaves the research record up to date. No model is used.
         // When the person stopped it, the record also says which stage it was on.
@@ -408,7 +455,7 @@ final class AppState: ObservableObject {
             }
         }
         store.fetchStatus = { [weak self] path in
-            guard let self, self.engine.ready, let text = try? await self.engine.callTool("run_status", ["project": path]) else { return nil }
+            guard let self, self.engine.toolsReady, let text = try? await self.engine.callTool("run_status", ["project": path]) else { return nil }
             return ProjectStore.status(from: text)
         }
         Task { await boot() }
@@ -442,8 +489,13 @@ final class AppState: ObservableObject {
         if !quick { await setup.detect() }
         // After an update the tools may need new parts. Fetch them without asking, since nothing else works until then.
         if onboarded, !setup.toolsReady, setup.uv != nil, setup.toolsSource != nil { await setup.prepareTools() }
+        await claude.refreshAuth(claude: setup.claude)
+        if setup.toolsReady {
+            await engine.startTools(toolsBinary: setup.toolsBinary, path: setup.path)
+        }
         if let codex = setup.codex, setup.toolsReady {
-            await engine.start(codex: codex, toolsBinary: setup.toolsBinary, path: setup.path, extraServers: toolServers, claude: setup.claude)
+            await engine.start(codex: codex, toolsBinary: setup.toolsBinary, path: setup.path, extraServers: toolServers)
+            refreshAPIKeys()
             if engine.ready {
                 reconcileModels()
                 if let read = try? await engine.request("account/rateLimits/read"), let limits = read["rateLimits"] as? JSON {
@@ -512,9 +564,19 @@ final class AppState: ObservableObject {
                 }
             }
         }
+        if !engine.ready, engine.toolsReady, claude.ready || searchesFromClaude {
+            refreshAPIKeys()
+            reconcileModels()
+            await chat.open(project: store.current?.path)
+            if let project = store.current { store.open(project) }
+        }
         starting = false
         // Started from what the last check found: check again now, for the next start and for Settings.
-        if quick { await setup.detect() }
+        if quick {
+            await setup.detect()
+            await claude.refreshAuth(claude: setup.claude)
+            refreshAPIKeys()
+        }
     }
 
     // MARK: moving around
@@ -546,7 +608,7 @@ final class AppState: ObservableObject {
     func updateRecord(of path: String, stoppedDuring stage: String? = nil) async {
         var arguments: JSON = ["project": path]
         if let stage { arguments["stopped_during"] = stage }
-        guard engine.ready, let reply = try? await engine.callTool("document_project", arguments),
+        guard engine.toolsReady, let reply = try? await engine.callTool("document_project", arguments),
               let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON else { return }
         if store.current?.path == path {
             store.screenedBefore = info["handed_over"] as? Bool == true ? info["screened_before"] as? Int ?? 0 : nil
@@ -619,9 +681,16 @@ final class AppState: ObservableObject {
         if layout == .chat { layout = .split }
     }
 
-    /// Whether a model can answer: the engine runs, and someone is signed in or a router on this Mac offers models. The
-    /// engine lists models to a person who has not signed in, and none of them would answer.
-    var modelReady: Bool { engine.ready && (engine.account != nil || engine.models.contains { $0.id.contains("/") }) }
+    /// Whether the app's main workspace can open: either Codex is up or direct tools + Claude Code are ready.
+    var appReady: Bool { engine.ready || (engine.toolsReady && (claude.ready || searchesFromClaude)) }
+
+    /// Whether a model can answer: either Codex is signed in (ChatGPT or OpenAI API key) or Claude Code is signed in.
+    var modelReady: Bool { (engine.ready && engine.account != nil) || (claude.ready && setup.toolsReady) }
+
+    /// Unattended multi-hour sessions require an OpenAI API key so they do not risk a consumer ChatGPT subscription
+    /// (SAFE_LOOP S4).
+    nonisolated static func canRunTimedResearch(isAPIKey: Bool) -> Bool { isAPIKey }
+    var timedResearchAllowed: Bool { Self.canRunTimedResearch(isAPIKey: engine.isAPIKey) }
 
     /// On a first run, fetch what is missing without a press: the engine, then the tools, then start the engine so a
     /// sign-in can follow. A step that failed waits for its Try again in the checklist.
@@ -629,10 +698,10 @@ final class AppState: ObservableObject {
         // The check of this Mac at launch has to finish first: before it has, the engine only looks missing.
         while starting { try? await Task.sleep(for: .milliseconds(200)) }
         if setup.codex == nil, !setup.engineBusy, setup.engineProblem == nil { await setup.installEngine() }
-        if setup.codex != nil, !setup.toolsReady, !setup.toolsBusy, setup.uv != nil, setup.toolsSource != nil, setup.toolsProblem == nil {
+        if !setup.toolsReady, !setup.toolsBusy, setup.uv != nil, setup.toolsSource != nil, setup.toolsProblem == nil {
             await setup.prepareTools()
         }
-        if setup.codex != nil, setup.toolsReady, !engine.running, !starting { await boot() }
+        if setup.toolsReady, !starting, (!engine.directToolsReady || (setup.codex != nil && !engine.running)) { await boot() }
     }
 
     func finishOnboarding() {
@@ -823,7 +892,7 @@ final class AppState: ObservableObject {
         panel.allowedContentTypes = [.zip]
         panel.message = "The records, notes, sources and reports, without downloaded data or locations."
         guard panel.runModal() == .OK, let out = panel.url else { return nil }
-        if engine.ready { _ = try? await engine.callTool("document_project", ["project": project.path]) }
+        if engine.toolsReady { _ = try? await engine.callTool("document_project", ["project": project.path]) }
         try? FileManager.default.removeItem(at: out)
         // A picture of the ground can be matched to a place, so pictures of finds not on any published record stay here.
         let unpublished = project.path == store.current?.path
@@ -858,7 +927,7 @@ final class AppState: ObservableObject {
         let path = project.path
         publishing = (path, .checking)
         func set(_ step: PublishStep) { if publishing?.path == path { publishing = (path, step) } }
-        guard engine.ready, (try? await engine.callTool("document_project", ["project": path])) != nil,
+        guard engine.toolsReady, (try? await engine.callTool("document_project", ["project": path])) != nil,
               let reply = try? await engine.callTool("check_before_publishing", ["project": path]),
               let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON else {
             return set(.failed("Dighouse could not check the project first. Try again once the engine is running."))
@@ -917,7 +986,7 @@ final class AppState: ObservableObject {
     private var publishEnv: [String: String] { ProcessInfo.processInfo.environment.merging(["PATH": setup.path]) { _, new in new } }
 
     func loadSurveys() async {
-        guard engine.ready, !surveysLoading, surveys.isEmpty else { return }
+        guard engine.toolsReady, !surveysLoading, surveys.isEmpty else { return }
         surveysLoading = true
         surveysProblem = nil
         do {
@@ -1009,6 +1078,12 @@ final class AppState: ObservableObject {
     /// it chooses, with every area it searches added to it. Its chat lives in that project.
     func startTimedResearch(minutes: Int) {
         guard minutes > 0, let flow = ToolGuide.workflows.first(where: { $0.id == "timed-research" }) else { return }
+        guard timedResearchAllowed else {
+            previewing = nil
+            route = .chat
+            chat.note("Unattended timed searches need an OpenAI API key, so they do not put a ChatGPT plan at risk. Use Pick a place or a chat while you watch, or switch to an API key in Settings.")
+            return
+        }
         if let left = chat.usageLeft, left < TimedResearch.usageFloor {
             previewing = nil
             route = .chat
@@ -1162,7 +1237,7 @@ final class AppState: ObservableObject {
     /// Rebuild the search report from the project's records and show it, when its project is the one open.
     /// The agent's own advice in it is kept.
     func writeReport(_ path: String) async {
-        guard engine.ready, let reply = try? await engine.callTool("write_report", ["project": path]),
+        guard engine.toolsReady, let reply = try? await engine.callTool("write_report", ["project": path]),
               let info = (try? JSONSerialization.jsonObject(with: Data(reply.utf8))) as? JSON, let file = info["written"] as? String else { return }
         Notify.say("The search report is ready", store.projects.first { $0.path == path }?.name ?? "A project")
         store.reloadIfChanged()
@@ -1277,7 +1352,7 @@ final class AppState: ObservableObject {
     func ensureViews(_ c: Candidate) async {
         let root = (c.folder as NSString).deletingLastPathComponent
         let surface = root + "/data/views/\(c.id)-surface.json"
-        guard engine.ready, !FileManager.default.fileExists(atPath: FindCard.viewPath(c, FindCard.views.last!.style))
+        guard engine.toolsReady, !FileManager.default.fileExists(atPath: FindCard.viewPath(c, FindCard.views.last!.style))
                 || !FileManager.default.fileExists(atPath: surface),
               !drawingViews.contains(root + c.id) else { return }
         drawingViews.insert(root + c.id)
@@ -1289,7 +1364,7 @@ final class AppState: ObservableObject {
     /// card follows it.
     func compareFlights(_ c: Candidate) async {
         let root = (c.folder as NSString).deletingLastPathComponent
-        guard engine.ready, !drawingViews.contains(root + c.id + "-flights") else { return }
+        guard engine.toolsReady, !drawingViews.contains(root + c.id + "-flights") else { return }
         drawingViews.insert(root + c.id + "-flights")
         defer { drawingViews.remove(root + c.id + "-flights") }
         _ = try? await engine.callTool("compare_flights", ["project": root, "candidate": c.id])
@@ -1298,7 +1373,7 @@ final class AppState: ObservableObject {
     /// Cut the old maps and the ground beside them to one square (old_map_views), for the find card.
     func oldMapViews(_ c: Candidate) async {
         let root = (c.folder as NSString).deletingLastPathComponent
-        guard engine.ready else { return }
+        guard engine.toolsReady else { return }
         _ = try? await engine.callTool("old_map_views", ["project": root, "candidate": c.id])
     }
 
@@ -1327,7 +1402,8 @@ final class AppState: ObservableObject {
 
     /// Whether a model's opinions are billed to the account whose usage the engine reports: the engine's own models, and
     /// the router's "primary" account, which is the same sign-in.
-    func onThisAccount(_ model: String) -> Bool { !model.contains("/") || model.hasPrefix("primary/") }
+    /// Whether a model draws on the Codex sign-in (rather than a direct Anthropic or OpenAI API key in keys.json).
+    func onThisAccount(_ model: String) -> Bool { !ModelInfo.viaDirectAPI(model) }
 
     /// False, and second opinions wait, while the account they use has less than the floor left. Checked again every five
     /// minutes; they carry on by themselves once there is room.
@@ -1377,9 +1453,20 @@ final class AppState: ObservableObject {
     private func nextTitle() {
         guard titleJobs.isEmpty, !titleQueue.isEmpty else { return }
         let job = titleQueue.removeFirst()
+        // Never route Claude threads or Claude model IDs through Codex.
+        if ChatModel.isClaudeThread(job.chat) {
+            nextTitle()
+            return
+        }
         Task { @MainActor in
             for _ in 0..<60 where !engine.ready { try? await Task.sleep(for: .seconds(1)) }
-            guard let model = self.model else { return }
+            guard engine.ready, engine.account != nil,
+                  let model = engine.models.first(where: { $0.id == self.modelID })
+                    ?? engine.models.first(where: { $0.id == engine.defaultModel })
+                    ?? engine.models.first else {
+                nextTitle()
+                return
+            }
             do {
                 let started = try await engine.request("thread/start", [
                     "cwd": Paths.support.path, "ephemeral": true, "approvalPolicy": "never", "sandbox": "read-only", "model": model.id,
@@ -1445,15 +1532,14 @@ final class AppState: ObservableObject {
         if directOpinions { askDirect([look]) } else { ask(look) }
     }
 
-    /// Whether second opinions go straight to the model through the OpenCodex router (each find's ground 120 m around
-    /// it, the views the reviewer rating used), rather than through an agent chat per find: seconds instead of most of a
-    /// minute. Without the router, the chat is used as before.
+    /// Whether second opinions go straight over an official provider API (OpenAI or Anthropic API key), rather than
+    /// through an agent chat per find.
     private var directOpinions: Bool {
         // -chatOpinions YES keeps the agent chat, for comparing the two ways.
         !UserDefaults.standard.bool(forKey: "chatOpinions") && secondOpinionModels.first.map(askedDirectly) == true
     }
-    /// Whether a model is asked straight, without an agent chat: Claude through Claude Code, or a model through the router.
-    private func askedDirectly(_ id: String) -> Bool { ModelInfo.viaClaudeCode(id) || (setup.ocxRunning && id.contains("/")) }
+    /// Whether a model is asked straight over an official provider API, without an agent chat.
+    private func askedDirectly(_ id: String) -> Bool { ModelInfo.viaDirectAPI(id) }
     /// Finds in the batch being asked straight of the model.
     @Published private(set) var directLeft = 0
 
@@ -1490,8 +1576,8 @@ final class AppState: ObservableObject {
     }
 
     private func ask(_ look: SecondLookItem) {
-        // Claude Code's models are asked only straight, through the tools; an agent chat runs on the engine's own models.
-        guard let model = secondOpinionModels.first(where: { !ModelInfo.viaClaudeCode($0) }), secondLookBusy == nil else { return }
+        // Direct API models are asked straight through the tools; an agent chat runs on Codex's own models.
+        guard let model = secondOpinionModels.first(where: { !ModelInfo.viaDirectAPI($0) }), secondLookBusy == nil else { return }
         let modelName = secondOpinionLabel(model)
         secondLookBusy = look.id
         secondLookProblem[look.id] = nil
@@ -1566,8 +1652,10 @@ final class AppState: ObservableObject {
     }
 
     /// Queue a second opinion for every open find without one in these project folders, and start.
-    /// The folders are read in the background: a sweep's 8,065 finds took 1.4 s to read, which froze the window.
+    /// Consumer ChatGPT plans are not auto-flooded with background threads when no direct API key is configured
+    /// (SAFE_LOOP S4): the person can still ask for opinions explicitly or add an Anthropic or OpenAI API key.
     func askSecondOpinions(in folders: [String]) {
+        guard !engine.isChatGPTSubscription || directOpinions else { return }
         Task { @MainActor in
             let found: [(folder: String, finds: [Candidate], ids: [String])] = await Task.detached {
                 folders.map { folder in
@@ -1594,6 +1682,7 @@ extension View {
         self.environmentObject(app)
             .environmentObject(app.setup)
             .environmentObject(app.engine)
+            .environmentObject(app.claude)
             .environmentObject(app.store)
             .environmentObject(app.chat)
     }

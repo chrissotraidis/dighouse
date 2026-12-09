@@ -52,13 +52,147 @@ struct Connection: Identifiable {
     var id: String { name }
 }
 
+/// Direct stdio JSON-RPC 2.0 client to Dighouse's own local Python MCP server (`dighouse-tools`).
+///
+/// Running direct UI tool calls (Map, Decide, New project, Data, Records, second opinions) straight against
+/// `dighouse-tools` removes any dependency on `codex app-server` for Claude-only users and keeps direct tool
+/// calls fast and available even while Codex is stopped or signed out.
+@MainActor
+final class ToolsClient {
+    private(set) var ready = false
+    private(set) var toolCount = 0
+    private var process: Process?
+    private var input: FileHandle?
+    private var nextID = 0
+    private var waiting: [Int: CheckedContinuation<JSON, Error>] = [:]
+    private var lastBinary: String?
+    private var lastPath: String?
+    private var lastEnv: [String: String] = [:]
+
+    func start(toolsBinary: String, path: String, envOverrides: [String: String] = [:]) async {
+        stop()
+        lastBinary = toolsBinary
+        lastPath = path
+        lastEnv = envOverrides
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: toolsBinary)
+        p.arguments = []
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = path
+        env["DIGHOUSE_PROJECTS_HOME"] = Paths.projectsHome.path
+        env["DIGHOUSE_GITHUB_HOME"] = Paths.githubHome.path
+        env["DIGHOUSE_KEYS"] = Keys.file.path
+        for (k, v) in envOverrides { env[k] = v }
+        p.environment = env
+        let stdin = Pipe(), stdout = Pipe()
+        p.standardInput = stdin
+        p.standardOutput = stdout
+        p.standardError = FileHandle.nullDevice
+        let parser = LineParser()
+        stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { return }
+            let messages = parser.feed(data)
+            guard !messages.isEmpty else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { messages.forEach { self?.dispatch($0) } } }
+        }
+        p.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.ended() } }
+        }
+        do { try p.run() } catch { return }
+        process = p
+        input = stdin.fileHandleForWriting
+        do {
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"
+            _ = try await request("initialize", [
+                "protocolVersion": "2024-11-05",
+                "capabilities": [:] as JSON,
+                "clientInfo": ["name": "dighouse", "version": version],
+            ])
+            send(["jsonrpc": "2.0", "method": "notifications/initialized"])
+            ready = true
+            if let listed = try? await request("tools/list", [:]),
+               let tools = listed["tools"] as? [JSON] {
+                toolCount = tools.count
+            }
+        } catch {
+            stop()
+        }
+    }
+
+    func stop() {
+        process?.terminationHandler = nil
+        process?.terminate()
+        process = nil
+        input = nil
+        ready = false
+        let all = waiting
+        waiting = [:]
+        all.values.forEach { $0.resume(throwing: EngineError(message: "The Dighouse tools server stopped.")) }
+    }
+
+    func callTool(_ tool: String, _ arguments: JSON) async throws -> String {
+        if !ready, let bin = lastBinary, let path = lastPath {
+            await start(toolsBinary: bin, path: path, envOverrides: lastEnv)
+        }
+        guard ready else { throw EngineError(message: "The Dighouse tools server is not running.") }
+        let out = try await request("tools/call", ["name": tool, "arguments": arguments])
+        let texts = (out["content"] as? [JSON] ?? []).compactMap { $0["text"] as? String }
+        if out["isError"] as? Bool == true { throw EngineError(message: texts.joined(separator: "\n")) }
+        return texts.count > 1 ? "[" + texts.joined(separator: ",") + "]" : texts.first ?? ""
+    }
+
+    private func ended() {
+        ready = false
+        process = nil
+        input = nil
+        let all = waiting
+        waiting = [:]
+        all.values.forEach { $0.resume(throwing: EngineError(message: "The Dighouse tools server stopped.")) }
+    }
+
+    private func request(_ method: String, _ params: JSON = [:]) async throws -> JSON {
+        guard input != nil else { throw EngineError(message: "The Dighouse tools server is not running.") }
+        nextID += 1
+        let id = nextID
+        return try await withCheckedThrowingContinuation { waiter in
+            waiting[id] = waiter
+            send(["jsonrpc": "2.0", "id": id, "method": method, "params": params])
+        }
+    }
+
+    private func send(_ message: JSON) {
+        guard let input, var data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        data.append(0x0A)
+        try? input.write(contentsOf: data)
+    }
+
+    private func dispatch(_ message: JSON) {
+        guard let id = message["id"] as? Int, let waiter = waiting.removeValue(forKey: id) else { return }
+        if let error = message["error"] as? JSON {
+            waiter.resume(throwing: EngineError(message: error["message"] as? String ?? "The tools server reported an error."))
+        } else {
+            waiter.resume(returning: message["result"] as? JSON ?? [:])
+        }
+    }
+}
+
 /// The Codex engine, run as a child process and spoken to in JSON lines.
 @MainActor
 final class Engine: ObservableObject {
     @Published var ready = false
+    /// True when Dighouse's local MCP tools server is ready for direct UI tool calls (independent of Codex).
+    @Published var directToolsReady = false
+    /// True when direct tool calls can execute (either via direct `ToolsClient` or via Codex).
+    var toolsReady: Bool { directToolsReady || ready }
     @Published var problem: String?
     @Published var account: String?
+    @Published var accountType: String?
     @Published var plan: String?
+    /// True when the engine runs on a pay-as-you-go OpenAI API key rather than a consumer ChatGPT subscription.
+    var isAPIKey: Bool { accountType == "apiKey" || account == "an OpenAI API key" }
+    /// True when signed in with a consumer ChatGPT plan, which is limited to interactive human-in-the-loop work.
+    var isChatGPTSubscription: Bool { account != nil && !isAPIKey }
     @Published var models: [ModelInfo] = []
     @Published var defaultModel: String?
     @Published var connections: [Connection] = []
@@ -69,6 +203,7 @@ final class Engine: ObservableObject {
     var onServerRequest: ((Any, String, JSON) -> Void)?
 
     private var process: Process?
+    private let toolsClient = ToolsClient()
     /// Whether the engine process is up, so it can be asked to sign in before its models are listed.
     var running: Bool { process?.isRunning == true }
     private var input: FileHandle?
@@ -79,7 +214,19 @@ final class Engine: ObservableObject {
     /// True once the engine has said what else is connected, so a page can tell "none" from "not read yet".
     @Published private(set) var connectionsRead = false
 
-    func start(codex: String, toolsBinary: String, path: String, extraServers: [ToolServer], claude: String? = nil) async {
+    /// Start the direct local MCP tools server so Map, Decide, New project, Data and Records work without Codex.
+    func startTools(toolsBinary: String, path: String) async {
+        await toolsClient.start(toolsBinary: toolsBinary, path: path)
+        directToolsReady = toolsClient.ready
+        if toolsClient.toolCount > 0 { toolCount = toolsClient.toolCount }
+    }
+
+    func stopTools() {
+        toolsClient.stop()
+        directToolsReady = false
+    }
+
+    func start(codex: String, toolsBinary: String, path: String, extraServers: [ToolServer]) async {
         stop()
         problem = nil
         connectionsLoaded = false
@@ -99,12 +246,9 @@ final class Engine: ObservableObject {
             // Newer engines ask before every tool call. Dighouse's own tools are part of the app, so they are approved here;
             // tools the person adds still ask.
             "-c", "mcp_servers.dighouse.default_tools_approval_mode=\"approve\"",
-            // The engine starts tool servers with only a few of its own variables, so the folders go in the server's own
-            // settings: where init_project puts a project named without a folder, and the GitHub folder, used only when
-            // the person asks to work out of it.
-            // Claude Code's place too, when there is one, so second opinions can be asked of Claude through it.
-            "-c", "mcp_servers.dighouse.env={DIGHOUSE_PROJECTS_HOME=\(toml(Paths.projectsHome.path)),DIGHOUSE_GITHUB_HOME=\(toml(Paths.githubHome.path))"
-                + (claude.map { ",DIGHOUSE_CLAUDE=\(toml($0))" } ?? "") + "}",
+            // The engine starts tool servers with only a few of its own variables, so the folders and key file go in
+            // the server's own settings.
+            "-c", "mcp_servers.dighouse.env={DIGHOUSE_PROJECTS_HOME=\(toml(Paths.projectsHome.path)),DIGHOUSE_GITHUB_HOME=\(toml(Paths.githubHome.path)),DIGHOUSE_KEYS=\(toml(Keys.file.path))}",
         ]
         for server in extraServers {
             let parts = Self.words(server.command)
@@ -115,6 +259,7 @@ final class Engine: ObservableObject {
         p.arguments = arguments
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = path
+        env.removeValue(forKey: "OPENAI_BASE_URL")
         // The engine keeps its chats in Dighouse's own folder, so they do not appear in the Codex app.
         Paths.prepareCodexHome()
         env["CODEX_HOME"] = Paths.codexHome.path
@@ -148,7 +293,12 @@ final class Engine: ObservableObject {
             let who = try await request("account/read")
             if let acct = who["account"] as? JSON {
                 account = Self.who(acct)
+                accountType = acct["type"] as? String
                 plan = acct["planType"] as? String
+            } else {
+                account = nil
+                accountType = nil
+                plan = nil
             }
             try await loadModels()
             let service = try await request("thread/start", ["cwd": Paths.support.path, "ephemeral": true, "approvalPolicy": "never"])
@@ -236,6 +386,8 @@ final class Engine: ObservableObject {
             try await Task.sleep(for: .seconds(1))
             if let who = try? await request("account/read"), let acct = who["account"] as? JSON {
                 account = Self.who(acct)
+                accountType = acct["type"] as? String
+                plan = acct["planType"] as? String
                 return
             }
         }
@@ -257,8 +409,22 @@ final class Engine: ObservableObject {
         }
         _ = try await request("account/login/start", ["type": "apiKey", "apiKey": key])
         guard let acct = (try await request("account/read"))["account"] as? JSON else { throw EngineError(message: "The engine did not take the key.") }
+        // Save the key in Dighouse's mode-600 keys.json so bulk tile screening and direct second opinions work too.
+        Keys.write("openai_api_key", key)
         account = Self.who(acct)
+        accountType = acct["type"] as? String ?? "apiKey"
         plan = nil
+    }
+
+    /// Sign out of Dighouse's isolated Codex folder without touching ~/.codex/auth.json.
+    func signOut() {
+        stop()
+        let auth = Paths.codexHome.appendingPathComponent("auth.json")
+        try? FileManager.default.removeItem(at: auth)
+        account = nil
+        accountType = nil
+        plan = nil
+        models = []
     }
 
     /// The account in words: an email for a ChatGPT sign-in, or what kind of key it is.
@@ -286,7 +452,14 @@ final class Engine: ObservableObject {
     func refuse(_ id: Any, _ why: String) { send(["id": id, "error": ["code": -32601, "message": why]]) }
 
     /// Call one Dighouse tool directly, without an agent, and return its text.
+    /// Prefers the direct local `dighouse-tools` MCP process (so Claude-only users need zero Codex),
+    /// falling back to Codex's MCP bridge only when the direct tools server is unavailable.
     func callTool(_ tool: String, _ arguments: JSON) async throws -> String {
+        if toolsClient.ready || !ready {
+            let reply = try await toolsClient.callTool(tool, arguments)
+            directToolsReady = toolsClient.ready
+            return reply
+        }
         let out = try await request("mcpServer/tool/call", [
             "threadId": serviceThread ?? "", "server": "dighouse", "tool": tool, "arguments": arguments,
         ])

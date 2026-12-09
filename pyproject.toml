@@ -21,6 +21,7 @@ dependencies = [
 
 [project.scripts]
 dighouse-tools = "dighouse.server:main"
+dighouse-agent = "dighouse.agent:main"
 
 [dependency-groups]
 dev = ["pytest"]

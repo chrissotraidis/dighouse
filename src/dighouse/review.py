@@ -1,7 +1,9 @@
-"""Second opinions asked straight of a model: the whole tile a find is on, in composite and local relief, with the find
-ringed and the model asked to say what is in the ring before it judges (FIND_LOOP G3), sent through the OpenCodex router
-or Claude Code, a few finds at once. A model that fails is set aside and the
-next is asked about the same find. Each record names the model."""
+"""Second opinions and bulk vision requests asked straight of official provider APIs (OpenAI, Anthropic) or an
+explicitly configured local OpenAI-compatible server (SAFE_LOOP S2, S3).
+
+Each second opinion sends the whole tile a find is on, in composite and local relief, with the find ringed and the
+model asked to say what is in the ring before it judges (FIND_LOOP G3). Consumer subscriptions are never proxied
+through third-party routers or `claude -p` subprocesses."""
 
 from __future__ import annotations
 
@@ -9,18 +11,19 @@ import base64
 import io
 import json
 import os
-import shutil
-import subprocess
-import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
-from . import ledger, system
+from . import ledger, national, spend
 from .project import Project, today, without_coordinates
 
-ROUTER = os.environ.get("DIGHOUSE_ROUTER", "http://127.0.0.1:10100/v1/responses")
+OPENAI_API = "https://api.openai.com/v1/responses"
+ANTHROPIC_API = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_VERSION = "2023-06-01"
+
 QUESTION = ("You are giving an independent second opinion on a possible archaeological feature in lidar of bare ground. "
             "The two pictures show the same tile, north up: a composite view and a local relief view. The feature is inside "
             "the orange ring. Judge only what is inside the ring, not the rest of the tile. First say in a few words what is "
@@ -52,66 +55,203 @@ def crops(p: Project, cid: str) -> tuple[list[str], str]:
     return out, QUESTION
 
 
-CLAUDE_CODE = "claude-code/"   # second opinions asked through Claude Code on the person's own Claude plan (EASE_LOOP E5)
+def _api_key(name: str, env_var: str) -> str:
+    """Read an API key from Dighouse's keys.json (via national.access_key) or the standard environment variable."""
+    return national.access_key(name) or os.environ.get(env_var, "").strip()
 
 
-def claude_binary() -> str:
-    """Where Claude Code is: the path the app found, then the usual places."""
-    for found in (os.environ.get("DIGHOUSE_CLAUDE"), shutil.which("claude"), *system.claude_places()):
-        if found and Path(found).is_file():
-            return found
-    raise RuntimeError(f"Claude Code is not on this {system.COMPUTER}")
+def local_base_url() -> str:
+    """Base URL of a user-configured local OpenAI-compatible vision server (such as Ollama or LM Studio), or empty.
+    Never allows OpenCodex's default port (10100)."""
+    raw = (os.environ.get("DIGHOUSE_LOCAL_URL", "").strip() or national.access_key("local_base_url")).rstrip("/")
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if parsed.port == 10100:
+        raise RuntimeError("Port 10100 (OpenCodex) is blocked to protect your accounts. Point DIGHOUSE_LOCAL_URL at Ollama, LM Studio or MLX instead.")
+    return raw
 
 
-def ask_claude_code(model: str, images: list[str], question: str) -> str:
-    """The reply of a Claude model run through Claude Code, with no tools, no tool servers, no settings, hooks or memory
-    of the person's own and no saved session: it sees the pictures and the question and nothing else."""
-    content = [{"type": "text", "text": question}] + [
-        {"type": "image", "source": {"type": "base64", "media_type": u[5:u.index(";")], "data": u.split(",", 1)[1]}} for u in images]
-    alias = model.removeprefix(CLAUDE_CODE).removeprefix("claude-")
-    run = subprocess.run([claude_binary(), "-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-                          "--model", alias, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
-                         input=json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n",
-                         capture_output=True, text=True, timeout=240, cwd=tempfile.gettempdir(), encoding="utf-8", **system.QUIET)
-    result = None
-    for line in run.stdout.splitlines():
+def local_model_name() -> str:
+    """Configured local vision model name from DIGHOUSE_LOCAL_MODEL or keys.json (`local_model`), or empty."""
+    return os.environ.get("DIGHOUSE_LOCAL_MODEL", "").strip() or national.access_key("local_model")
+
+
+RETRY_STATUSES = frozenset({429, 500, 502, 503, 504, 529})
+
+
+def post_with_retry(
+    client: httpx.Client,
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict,
+    max_attempts: int = 4,
+    sleep_fn=time.sleep,
+) -> httpx.Response:
+    """POST JSON with bounded retries on HTTP 429 / 5xx and transient transport errors, honoring Retry-After."""
+    last_exc: Exception | None = None
+    for attempt in range(max_attempts):
         try:
-            d = json.loads(line)
-        except ValueError:
+            r = client.post(url, headers=headers, json=payload)
+        except httpx.TransportError as exc:
+            last_exc = exc
+            if attempt + 1 >= max_attempts:
+                raise RuntimeError(f"Network error calling {urlparse(url).hostname}: {exc}") from exc
+            sleep_fn(min(8.0, float(2 ** attempt)))
             continue
-        if d.get("type") == "result":
-            result = d
-    if not result or result.get("is_error"):
-        why = str((result or {}).get("result") or run.stderr.strip() or run.stdout.strip() or f"Claude Code stopped ({run.returncode})")
-        if "authenticat" in why.lower() or "log in" in why.lower() or "/login" in why:
-            why = f"Claude Code is not signed in: run claude in {system.TERMINAL} and sign in with /login"
-        raise RuntimeError(why[:300])
-    return str(result.get("result") or "")
+        if r.status_code not in RETRY_STATUSES or attempt + 1 >= max_attempts:
+            return r
+        retry_after = r.headers.get("retry-after", "").strip()
+        try:
+            delay = min(15.0, max(0.5, float(retry_after)))
+        except ValueError:
+            delay = min(8.0, float(2 ** attempt))
+        sleep_fn(delay)
+    raise RuntimeError(str(last_exc or "Request failed after retries"))
 
 
-def ask(model: str, images: list[str], question: str) -> tuple[bool, str]:
+def default_sort_model() -> str | None:
+    """The default vision model for bulk tile screening, chosen from the official API keys or local server configured."""
+    override = os.environ.get("DIGHOUSE_SORT_MODEL", "").strip()
+    if override:
+        if override.startswith("openai/") and _api_key("openai_api_key", "OPENAI_API_KEY"):
+            return override
+        if override.startswith("anthropic/") and _api_key("anthropic_api_key", "ANTHROPIC_API_KEY"):
+            return override
+        if override.startswith("local/") and local_base_url():
+            return override
+        if "/" not in override and _api_key("openai_api_key", "OPENAI_API_KEY"):
+            return "openai/" + override
+    if _api_key("openai_api_key", "OPENAI_API_KEY"):
+        return "openai/gpt-6.1-terra"
+    if _api_key("anthropic_api_key", "ANTHROPIC_API_KEY"):
+        return "anthropic/claude-haiku-5-5"
+    if local_base_url() and local_model_name():
+        return "local/" + local_model_name()
+    return None
+
+
+def direct_available() -> bool:
+    """Whether an official API key or a local vision server is configured for bulk screening."""
+    return default_sort_model() is not None
+
+
+def _error_text(response: httpx.Response) -> str:
+    try:
+        d = response.json()
+        err = d.get("error")
+        if isinstance(err, dict):
+            return str(err.get("message") or err)[:300]
+        if err:
+            return str(err)[:300]
+    except ValueError:
+        pass
+    return f"HTTP {response.status_code}"
+
+
+def _ask_openai(model: str, images: list[str], question: str, project: Project | None = None, system: str = "") -> str:
+    spend.check_cap(project, model="openai/" + model)
+    key = _api_key("openai_api_key", "OPENAI_API_KEY")
+    if not key:
+        raise RuntimeError("No OpenAI API key is set. Add one in Settings, Account and models.")
+    content = [{"type": "input_text", "text": question}] + [{"type": "input_image", "image_url": u} for u in images]
+    payload: dict = {"model": model, "input": [{"role": "user", "content": content}], "stream": False}
+    if system:
+        payload["instructions"] = system
+    r = post_with_retry(_client, OPENAI_API, headers={"Authorization": f"Bearer {key}"}, payload=payload)
+    if r.status_code >= 400:
+        raise RuntimeError(_error_text(r))
+    d = r.json()
+    in_tok, out_tok, c_read, c_write = spend.extract_usage(d)
+    spend.record("openai/" + model, in_tok, out_tok, project=project, cache_read_tokens=c_read, cache_write_tokens=c_write)
+    text = d.get("output_text") or "".join(
+        c.get("text", "") for o in d.get("output", []) for c in (o.get("content") or []) if isinstance(c, dict)
+    )
+    if not text:
+        raise RuntimeError(_error_text(r))
+    return text
+
+
+def _ask_anthropic(model: str, images: list[str], question: str, project: Project | None = None, system: str = "") -> str:
+    spend.check_cap(project, model="anthropic/" + model)
+    key = _api_key("anthropic_api_key", "ANTHROPIC_API_KEY")
+    if not key:
+        raise RuntimeError("No Anthropic API key is set. Add one in Settings, Account and models.")
+    content = [{"type": "text", "text": question}] + [
+        {"type": "image", "source": {"type": "base64", "media_type": u[5:u.index(";")], "data": u.split(",", 1)[1]}}
+        for u in images
+    ]
+    payload: dict = {"model": model, "max_tokens": 1024, "messages": [{"role": "user", "content": content}]}
+    if system:
+        # Prompt caching keeps the shared feature guide warm across tiles in a bulk sweep.
+        payload["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+    r = post_with_retry(
+        _client,
+        ANTHROPIC_API,
+        headers={"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION},
+        payload=payload,
+    )
+    if r.status_code >= 400:
+        raise RuntimeError(_error_text(r))
+    d = r.json()
+    in_tok, out_tok, c_read, c_write = spend.extract_usage(d)
+    spend.record("anthropic/" + model, in_tok, out_tok, project=project, cache_read_tokens=c_read, cache_write_tokens=c_write)
+    text = "".join(c.get("text", "") for c in d.get("content", []) if isinstance(c, dict) and c.get("type") == "text")
+    if not text:
+        raise RuntimeError(_error_text(r))
+    return text
+
+
+def _ask_local(model: str, images: list[str], question: str, project: Project | None = None, system: str = "") -> str:
+    base = local_base_url()
+    if not base:
+        raise RuntimeError("No local vision server is set (Settings, Account and models, or DIGHOUSE_LOCAL_URL).")
+    content = [{"type": "text", "text": question}] + [{"type": "image_url", "image_url": {"url": u}} for u in images]
+    headers = {}
+    if key := os.environ.get("DIGHOUSE_LOCAL_API_KEY", "").strip():
+        headers["Authorization"] = f"Bearer {key}"
+    messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
+    r = post_with_retry(
+        _client,
+        f"{base}/chat/completions",
+        headers=headers,
+        payload={"model": model, "messages": messages, "stream": False},
+    )
+    if r.status_code >= 400:
+        raise RuntimeError(_error_text(r))
+    d = r.json()
+    in_tok, out_tok, c_read, c_write = spend.extract_usage(d)
+    spend.record("local/" + model, in_tok, out_tok, project=project, cache_read_tokens=c_read, cache_write_tokens=c_write)
+    choices = d.get("choices") or []
+    msg = (choices[0].get("message") or {}) if choices else {}
+    text = msg.get("content") or ""
+    if not text:
+        raise RuntimeError(_error_text(r))
+    return str(text)
+
+
+def ask_raw(model: str, images: list[str], question: str, project: Project | None = None, system: str = "") -> str:
+    """Send images and a question to an official provider API (openai/..., anthropic/...) or local/... server."""
+    if model.startswith("anthropic/"):
+        return _ask_anthropic(model.removeprefix("anthropic/"), images, question, project=project, system=system)
+    if model.startswith("openai/"):
+        return _ask_openai(model.removeprefix("openai/"), images, question, project=project, system=system)
+    if model.startswith("local/"):
+        return _ask_local(model.removeprefix("local/"), images, question, project=project, system=system)
+    if "/" not in model:
+        return _ask_openai(model, images, question, project=project, system=system)
+    raise RuntimeError(
+        f"Unsupported model route '{model}'. Dighouse calls official OpenAI or Anthropic APIs (or a local server), "
+        "not third-party routers or consumer subscription wrappers."
+    )
+
+
+def ask(model: str, images: list[str], question: str, project: Project | None = None) -> tuple[bool, str]:
     """One model's verdict on the pictures: (looks built, one sentence). Raises with the provider's words when it fails."""
-    if model.startswith(CLAUDE_CODE):
-        text = ask_claude_code(model, images, question)
-        if not text:
-            raise RuntimeError("Claude Code gave no answer")
-    else:
-        content = [{"type": "input_text", "text": question}] + [{"type": "input_image", "image_url": u} for u in images]
-        r = _client.post(ROUTER, json={"model": model, "input": [{"role": "user", "content": content}], "stream": False})
-        d = r.json()
-        text = d.get("output_text") or "".join(c.get("text", "") for o in d.get("output", []) for c in (o.get("content") or [])
-                                               if isinstance(c, dict))
-        if not text:
-            raise RuntimeError(str(d.get("error") or f"HTTP {r.status_code}")[:300])
+    text = ask_raw(model, images, question, project=project)
     v = json.loads(text[text.find("{"): text.rfind("}") + 1])
     return bool(v["agrees"]), str(v.get("note", ""))[:300]
-
-
-def router_answers() -> bool:
-    try:
-        return _client.get(ROUTER.rsplit("/responses", 1)[0] + "/models", timeout=3).status_code == 200
-    except httpx.HTTPError:
-        return False
 
 
 def second_opinions(project: str, candidates: list[str], models: list[tuple[str, str]], at_once: int = 4) -> dict:
@@ -130,7 +270,11 @@ def second_opinions(project: str, candidates: list[str], models: list[tuple[str,
             if model in refused:
                 continue
             try:
-                agrees, note = ask(model, images, question)
+                agrees, note = ask(model, images, question, project=p)
+            except spend.SpendCapReached as exc:
+                last = str(exc)[:200]
+                refused[model] = last
+                break
             except (ValueError, KeyError) as exc:   # an answer that is not the JSON asked for: try the next model for this find
                 last = f"{name}: no usable answer ({str(exc)[:120]})"
                 continue
@@ -152,5 +296,4 @@ def second_opinions(project: str, candidates: list[str], models: list[tuple[str,
     answered = [r for r in rows if "model" in r]
     if answered:
         p.note(f"Second opinions on {len(answered)} finds, asked straight of the model: " + ", ".join(sorted({r['model'] for r in answered})))
-    return {"answered": answered, "failed": [r for r in rows if "failed" in r], "models_set_aside": refused}
-
+    return {"answered": answered, "failed": [r for r in rows if "failed" in r], "models_set_aside": refused, "spend": spend.summary(p)}

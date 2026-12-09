@@ -10,14 +10,16 @@ Dighouse helps you look for earthworks and other remains that may not be on reco
 
 ## Which account
 
-| You have | Searches in the app | Second opinions | What it costs |
+| You have | Searches in the app | Second opinions and bulk screening | What it costs |
 |---|---|---|---|
-| A ChatGPT plan that includes Codex | Yes | GPT-6 Luna on the same account, by default | Measured on a Pro plan only: about 1.6% of the account's usage an hour of searching. Not measured on other plans; expect a session to stop sooner where the plan allows less. |
-| An OpenAI API key | Yes: press **Use an OpenAI API key instead** at sign-in | The same models, billed to the key | Billed per use by OpenAI. Not measured. |
-| A Claude plan | From Claude Code: choose **A Claude account** in the welcome guide, then ask Claude Code to search. The chat inside the app runs through Codex, so it needs one of the two rows above | Yes, with Claude Code signed in (Settings, Account and models, Claude) | Uses your Claude plan's usage. |
-| Claude Code or Codex, without the app | The tools run in either, on any computer with Python ([SETUP.md](SETUP.md#if-you-use-claude)) | Ask the agent | Your plan's usage. |
+| A ChatGPT plan that includes Codex | Interactive searches while you watch (unattended multi-hour sessions need an API key, to protect your plan) | Interactive GPT-6 Luna in Codex when you ask; add an API key for fast bulk screening | Uses your ChatGPT plan's usage. |
+| An OpenAI API key | Interactive searches and unattended **Find something** sessions | Fast direct OpenAI API second opinions and bulk tile screening | Billed per use by OpenAI. Not measured yet. |
+| A Claude plan (with Claude Code) | Interactive searches right inside Dighouse on Anthropic's official Claude Code harness (or from Terminal Claude Code) | Add an Anthropic API key (or local model) for fast bulk screening and batch second opinions | Uses your Claude plan's usage. |
+| An Anthropic API key | Pair with ChatGPT, OpenAI or Claude Code | Fast direct Claude Sonnet 5.5 / Haiku 5.5 second opinions and bulk tile screening over Anthropic's official API (with prompt caching) | Billed per use by Anthropic (or bundled Max/Team API credits). |
+| A local vision model (Ollama, LM Studio, MLX) | Pair with ChatGPT, OpenAI or Claude Code | Free offline bulk tile screening and second opinions on this Mac (Settings, Account and models, Local vision model) | $0 API spend. |
+| Claude Code or Codex, without the app | The tools run in either, on any computer with Python ([SETUP.md](SETUP.md#if-you-use-claude)) | Ask the agent, or set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Your plan or API key. |
 
-Dighouse watches the account it searches with: second opinions wait while less than 20% of its usage is left, and a search closes, saving its record, below 10%. The [OpenCodex](https://github.com/lidge-jun/opencodex) router is optional; it adds other makers' models and lets every tile be looked at in bulk, which is a few times faster.
+To protect your accounts from provider restrictions, each subscription stays on its own official harness: ChatGPT runs only interactively in Codex, Claude plans run only in Claude Code, and Dighouse never routes through third-party proxies such as OpenCodex or spawns `claude -p` batches. For direct API keys, Settings lets you set a per-project **API spend limit** (default $5) so bulk screening and second opinions stop before spending past it. Dighouse also watches a ChatGPT plan's usage: interactive second opinions wait while less than 20% is left, and a running session closes below 10%.
 
 ## Install it
 
@@ -73,17 +75,17 @@ On the Map, the pin-and-circle button marks what you see yourself: click a spot 
 ## What stays on your computer
 
 - Every project is a folder of Markdown records with its own history, in the `Dighouse` folder in your home folder (`~/Dighouse` on a Mac, `%USERPROFILE%\Dighouse` on Windows). Locations live only under its `private/` folder, which never leaves your computer or goes into its history.
-- The models see pictures of the ground and the project's records, through your ChatGPT account (and through Claude Code or the OpenCodex router, if you use them).
+- The models see pictures of the ground and the project's records, sent directly to the official provider you chose (OpenAI or Anthropic, or a local vision server you set).
 - Downloads are kept in `~/.cache/dighouse` on a Mac and `%LOCALAPPDATA%\Dighouse\cache` on Windows, so a second look at the same ground is quick. Laser points no project uses are kept up to 10 GB, oldest dropped first; a project's own points are never dropped.
 - **Publish to GitHub** checks that no location would leave your computer before it makes a private repository.
-- **New versions.** Once a day Dighouse asks GitHub for the number of its latest release and says on Home when a newer one is out. Nothing is downloaded. Turn it off in Settings, About.
+- **New versions.** Once a day Dighouse asks GitHub for its latest release and shows an **Update now** button when a newer build is out. Updates download only when you press **Update now**, and on a Mac Dighouse checks the Apple code signature before installing. Turn daily checks off in Settings, About.
 - **Space.** Settings, Data and keys, shows what takes the space, part by part and project by project, and clears the downloads that can be fetched again.
 
 ## When something goes wrong
 
 - **Sleep.** While a search or second opinions run, Dighouse keeps the computer from going to sleep on its own; the screen can still turn off. On a Mac, closing the lid on battery still puts it to sleep. Dighouse sends a notification when a search reports back, a session ends or second opinions are in, if you let it.
-- **A search is slow.** Looking at tiles in bulk needs a direct line to a model, through the [OpenCodex](https://github.com/lidge-jun/opencodex) router. Without it the agent looks at every tile itself, which takes a few times longer.
-- **Second opinions from the same maker.** By default the second opinion is GPT-6 Luna on your ChatGPT account, the lowest-cost choice, and the record says when it comes from the same maker as the agent. With Claude Code or OpenCodex you can choose Claude Sonnet in Settings, Account and models, which finds more of the known features and uses your Claude account instead.
+- **A search is slow.** Looking at tiles in bulk needs a direct official API key (OpenAI or Anthropic, in Settings, Account and models) or a local OpenAI-compatible vision server (`DIGHOUSE_LOCAL_URL`). Without one the agent looks at every tile itself, which takes a few times longer.
+- **Second opinions from the same maker.** By default on a ChatGPT plan, the second opinion is GPT-6 Luna in Codex, and the record says it comes from the same maker as the agent. Add an Anthropic API key in Settings, Account and models, Claude to use Claude Sonnet 5.5 over Anthropic's official API, which finds more of the known features.
 - **Second opinions wait.** They pause while less than 20% of your account's usage is left and carry on when it resets; a search closes, saving its record, below 10%.
 - **Denmark's ground needs a token.** Get a free one from Dataforsyningen and paste it in Settings, Data and keys.
 - **A data service does not answer.** National services go down for a while now and then. The search says which, carries on with the rest, and the check can be run again later.

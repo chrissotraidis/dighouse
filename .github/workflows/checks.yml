@@ -68,6 +68,8 @@ jobs:
       - run: uv run pytest -q
       # pyproject allows Python 3.11, and the app's tools run on whatever Python a computer has, so the code must parse there.
       - run: uv run --python 3.11 --no-project python -m compileall -q src scripts
+      - name: Audit Python dependencies
+        run: uv run --with pip-audit pip-audit --desc off
 
   tools-arm:
     # A Windows PC on ARM. lazrs, which reads LAZ points, has no ARM build, so the tools run on an x64 Python under

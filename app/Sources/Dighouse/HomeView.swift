@@ -133,7 +133,7 @@ struct HomeView: View {
             .frame(maxWidth: 940, alignment: .leading).frame(maxWidth: .infinity)
         }
         .background(Theme.bg)
-        .task(id: engine.ready) { await app.loadSurveys() }
+        .task(id: engine.toolsReady) { await app.loadSurveys() }
     }
 
     /// For a person with Claude alone: where the search is asked for, and what stays off here until an account is added.
