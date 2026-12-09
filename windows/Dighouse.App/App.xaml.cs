@@ -304,7 +304,7 @@ public partial class App : Application
         // the project's Data tab, where it says how it went.
         Add(VirtualKey.R, () => { if (Ready() && State.Store.Candidates.Count > 0) State.OpenDecide(); });
         Add(VirtualKey.R, () => { if (Ready() && State.Store.Current is not null) State.ShowNotes("record"); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
-        Add(VirtualKey.E, () => { if (Ready() && State.Store.Current is not null) { State.ShowData(); DataView.Export(); } }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        Add(VirtualKey.E, () => { if (Ready()) DataView.Export(); }, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
         Add((VirtualKey)187, () => State.StepTextSize(1));                                          // Ctrl+= and Ctrl++
         Add(VirtualKey.Add, () => State.StepTextSize(1));
         Add((VirtualKey)189, () => State.StepTextSize(-1));                                         // Ctrl+−

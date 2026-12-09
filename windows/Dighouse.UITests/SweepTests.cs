@@ -306,10 +306,12 @@ public class SweepTests
         Assert.True(app.Says("RESEARCH", 10), "Ctrl+Shift+R did not open the research record");
         var before = Others(window);
         Chord(app, 0x11, 0x10, (byte)'E');   // Ctrl+Shift+E
-        Assert.True(app.Says("The project, to share", 10), "Ctrl+Shift+E did not open the Data tab");
         var dialog = Retry(() => Others(window).Except(before).ToList(), 10);
-        Assert.True(dialog.Count > 0, "Ctrl+Shift+E did not ask where to save the zip");
+        Assert.NotEmpty(dialog);
         foreach (var w in dialog) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        // A modal picker owns focus and can hide the parent from UI Automation until it closes.
+        Assert.True(app.Says("The project, to share", 10), "Ctrl+Shift+E did not leave the project on Data");
+        Assert.True(app.Shows("Export project…"));
     }
 
     static List<IntPtr> Retry(Func<List<IntPtr>> look, double seconds)

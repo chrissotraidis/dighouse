@@ -309,7 +309,7 @@ Yes. Give the agent a ground model (GeoTIFF) or a point cloud (LAS or LAZ) with 
 <details>
 <summary><b>Can archaeologists, students or teachers use it?</b></summary>
 
-Yes. A project is a folder of plain Markdown records with pictures, so it can be read without the app and handed to someone else. **File › Export Project** on a Mac, or **Export project…** in a project's Data tab on Windows, makes a zip without the locations, and **Carry on** picks up the work on another computer.
+Yes. A project is a folder of plain Markdown records with pictures, so it can be read without the app and handed to someone else. **File › Export Project** on a Mac, or **Export project…** in a project's Data tab on Windows, makes a zip without the locations, and **Carry on** picks up the work on another computer. On Windows, **Ctrl+Shift+E** opens the Data tab and asks where to save the zip.
 </details>
 
 <details>

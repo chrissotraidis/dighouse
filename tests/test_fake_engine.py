@@ -1,15 +1,18 @@
 """The stand-in engine (scripts/fake_engine.py): it answers as codex app-server does, replays a saved chat in which the
 agent calls a tool, and passes the app's own tool calls to the real tool server. No model and no network."""
 
+import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from fake_engine import Talk, settings  # noqa: E402
+from fake_engine import Engine, Talk, settings  # noqa: E402
 
 
 @pytest.fixture
@@ -57,6 +60,29 @@ def test_a_saved_chat_is_replayed_with_its_tool_call(engine, tmp_path):
     assert [t["id"] for t in listed] == [thread] and listed[0]["preview"].startswith("Where is")
     turns = engine.ask("thread/read", {"threadId": thread, "includeTurns": True})["thread"]["turns"]
     assert len(turns) == 1 and len(turns[0]["items"]) == 5
+
+
+def test_simultaneous_turns_each_deliver_completion(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("DIGHOUSE_FAKE_PAUSE", "0")
+    app = Engine([])
+    events = []
+    app.say = events.append
+    chats = [app.thread_start({"cwd": str(tmp_path), "ephemeral": i == 0})["thread"]["id"] for i in range(8)]
+    start = Barrier(len(chats))
+    reply = {"messages": [{"method": "turn/completed", "params": {
+        "threadId": "{thread}", "turn": {"id": "{turn}", "status": "completed"}}}]}
+
+    def finish(chat):
+        start.wait(timeout=10)
+        app.replay(app.threads[chat], {"id": chat}, "Done", reply)
+
+    with ThreadPoolExecutor(max_workers=len(chats)) as pool:
+        list(pool.map(finish, chats))
+    assert {e["params"]["threadId"] for e in events if e["method"] == "turn/completed"} == set(chats)
+    saved = json.loads(app.store.read_text(encoding="utf-8"))
+    assert set(saved) == set(chats[1:])
+    assert all(thread["turns"][0]["status"] == "completed" for thread in saved.values())
 
 
 def test_the_apps_own_tool_calls_reach_the_real_tools(engine):

@@ -143,6 +143,7 @@ class Engine:
         self.tools: Talk | None = None
         self.stopped: set[str] = set()
         self.writing = threading.Lock()
+        self.saving = threading.Lock()
 
     # -- talking to the app
 
@@ -171,10 +172,12 @@ class Engine:
             self.say({"id": message["id"], "error": {"code": -32601 if isinstance(exc, LookupError) else -32000, "message": str(exc)}})
 
     def save(self) -> None:
-        self.home.mkdir(parents=True, exist_ok=True)
-        tmp = self.store.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: v for k, v in self.threads.items() if not v.get("ephemeral")}, indent=1), encoding="utf-8")
-        os.replace(tmp, self.store)
+        # The title and the visible reply can finish together. Publish each snapshot before the next writer starts.
+        with self.saving:
+            self.home.mkdir(parents=True, exist_ok=True)
+            tmp = self.store.with_suffix(".tmp")
+            tmp.write_text(json.dumps({k: v for k, v in self.threads.items() if not v.get("ephemeral")}, indent=1), encoding="utf-8")
+            os.replace(tmp, self.store)
 
     # -- the account and what is offered
 
