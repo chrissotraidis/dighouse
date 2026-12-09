@@ -119,8 +119,9 @@ def test_missing_api_keys_disable_bulk_screening_cleanly(tmp_path, monkeypatch):
 def test_no_opencodex_router_or_claude_p_remains_in_source():
     root = Path(__file__).parent.parent
     files = list((root / "src" / "dighouse").glob("*.py")) + list((root / "app" / "Sources" / "Dighouse").glob("*.swift"))
+    files += [f for folder in ("Dighouse.Core", "Dighouse.App") for f in (root / "windows" / folder).rglob("*.cs") if not {"bin", "obj"}.intersection(f.parts)]
     for f in files:
-        text = f.read_text()
+        text = f.read_text(encoding="utf-8")
         assert "127.0.0.1:10100" not in text, f"{f.name} still references OpenCodex port 10100"
         assert "lidge-jun/opencodex" not in text, f"{f.name} still links to OpenCodex"
         assert '"-p", "--safe-mode"' not in text, f"{f.name} still spawns claude -p"

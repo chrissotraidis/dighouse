@@ -53,7 +53,7 @@ public sealed class FindCard : View
         surface = await Task.Run(() => Surface.Load(grid));
         Later();
         await Task.Delay(1200);
-        if (gone || !c.Waiting || c.InLayer || !App.Engine.Ready) return;
+        if (gone || !c.Waiting || c.InLayer || !App.Engine.ToolsReady) return;
         var datasets = Store.Terrains.Select(t => t.Dataset).ToList();
         if (C.Checks.At("flights") is null && datasets.Any(d => d.StartsWith("usgs:") || d.StartsWith("us:")) && !comparing)
         {
@@ -365,7 +365,7 @@ public sealed class FindCard : View
             await App.CompareFlights(c);
             comparing = false;
             Later();
-        }) { IsEnabled = !comparing && App.Engine.Ready }.Tip("Where two dated flights cover this find: was it there in both, or did it appear or go between them? About ten seconds."),
+        }) { IsEnabled = !comparing && App.Engine.ToolsReady }.Tip("Where two dated flights cover this find: was it there in both, or did it appear or go between them? About ten seconds."),
             comparing ? new DigIndicator(12) : null).Left();
     }
 
@@ -382,7 +382,7 @@ public sealed class FindCard : View
             await App.OldMapViews(c);
             cuttingMaps = false;
             Later();
-        }) { IsEnabled = !cuttingMaps && App.Engine.Ready }
+        }) { IsEnabled = !cuttingMaps && App.Engine.ToolsReady }
             .Tip("The oldest USGS sheets here (in France, the État-major map and the 1950s photographs), cut to the same 240 m as the ground, with a divider to slide between them."),
             cuttingMaps ? new DigIndicator(12) : null).Left();
     }

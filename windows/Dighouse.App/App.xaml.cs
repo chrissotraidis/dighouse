@@ -68,7 +68,8 @@ public partial class App : Application
             KeepFrame();
             Awake.Set(false);
             Notifications.Stop();
-            State.Engine.Stop();
+            State.Claude.Close();
+            State.Engine.Close();
         };
         Window.Activate();
         Notifications.Start();

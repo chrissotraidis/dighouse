@@ -9,7 +9,11 @@ public static class Shell
     public static async Task<(int code, string output)> Run(string exe, IEnumerable<string> args, IDictionary<string, string>? env = null,
                                                               string? folder = null, string? input = null)
     {
-        var start = Quiet(exe, args, env, folder);
+        return await Run(Quiet(exe, args, env, folder), input).ConfigureAwait(false);
+    }
+
+    public static async Task<(int code, string output)> Run(ProcessStartInfo start, string? input = null)
+    {
         start.RedirectStandardInput = input is not null;
         try
         {
@@ -64,6 +68,7 @@ public static class Shell
         foreach (System.Collections.DictionaryEntry e in Environment.GetEnvironmentVariables())
         {
             var key = (string)e.Key;
+            if (new[] { "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "BROWSER" }.Contains(key, StringComparer.OrdinalIgnoreCase)) continue;
             if (key.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)) continue;
             env[key] = (string?)e.Value ?? "";
         }

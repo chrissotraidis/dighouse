@@ -31,7 +31,17 @@ PERF = "A line of perf.log, the Mac's timing log for checks by agents. Windows h
 PICKER = "The message line of the Mac's file dialog. Windows' file picker has none; the words beside its button say the same."
 MAPS = "The Mac's maps are Apple's. Windows uses OpenStreetMap and says so in its own words (PARITY.md, allowed differences)."
 # Text that belongs to the Mac alone: the start of the text, and why Windows has no twin for it.
+WINDOWS_SETUP = "Windows verifies Setup.exe against the release SHA256SUMS and opens its folder. macOS verifies the signed .app and replaces it."
 ALLOWED: dict[str, str] = {
+    "Verifying signature…": WINDOWS_SETUP,
+    "Update failed signature verification": WINDOWS_SETUP,
+    "Could not open the downloaded disk image": WINDOWS_SETUP,
+    "The update disk image": WINDOWS_SETUP,
+    "Could not stage the new version": WINDOWS_SETUP,
+    "Installing and relaunching": WINDOWS_SETUP,
+    "Opened Dighouse-": WINDOWS_SETUP,
+    "If the browser": "CLI output substring parsed on Mac. Windows reports Claude's exit status.",
+    "paste code": "CLI output substring parsed on Mac. Windows offers the input throughout sign-in.",
     "New Chat": MENU,
     "New Project…": MENU,
     "Open Project Folder…": MENU,

@@ -12,25 +12,21 @@ public sealed record ModelInfo(string Id, string Name, bool ReadsImages, bool He
     /// What the model list says each thinking step is for, by step.
     public IReadOnlyDictionary<string, string> EffortNotes { get; init; } = new Dictionary<string, string>();
 
-    /// Google's models, through any route, no longer run through the router, so Dighouse never offers them.
-    public static bool Unsupported(string id)
-    {
-        id = id.ToLowerInvariant();
-        return new[] { "google", "gemini", "antigravity" }.Any(id.Contains);
-    }
+    public static bool Unsupported(string id) => id.Contains('/') ||
+        new[] { "gemini", "google", "antigravity" }.Any(s => id.Contains(s, StringComparison.OrdinalIgnoreCase));
 
-    /// Second opinions by default: GPT-6 Luna on the ChatGPT account (through OpenCodex's "primary", or the engine's own
-    /// list), the lowest-cost model there that reads images, with the account's usage watched (EASE_LOOP E1).
-    public static readonly string[] SecondOpinionOrder = ["primary/gpt-6-luna", "gpt-6-luna"];
-
-    /// Claude models asked through Claude Code, on the person's own Claude plan, for second opinions only: the agent runs
-    /// through Codex (EASE_LOOP E5).
-    public static readonly ModelInfo[] ClaudeCode =
-    [
-        new("claude-code/claude-sonnet", "Claude Sonnet, through Claude Code", true, false, false, [], null),
-        new("claude-code/claude-haiku", "Claude Haiku, through Claude Code", true, false, false, [], null),
+    public static readonly string[] SecondOpinionOrder = ["anthropic/claude-sonnet-5-5", "openai/gpt-6-luna", "gpt-6-luna"];
+    public static ModelInfo Vision(string id, string name) => new(id, name, true, false, false, [], null);
+    public static readonly ModelInfo[] ClaudeCode = [
+        ClaudeModel("sonnet", "Claude Sonnet 5.5", "medium", "Fast replies for quick checks.", "Balanced for everyday searches.", "Deeper reasoning on tricky ground."),
+        ClaudeModel("haiku", "Claude Haiku 5.5", "low", "Fastest and lightest on usage.", "Balanced.", "More thorough."),
+        ClaudeModel("opus", "Claude Opus 5.5", "medium", "Lighter Opus reasoning.", "Strongest reasoning on complex sites.", "Deepest analysis (uses plan quota fastest).")
     ];
-    public static bool ViaClaudeCode(string id) => id.StartsWith("claude-code/");
+    static ModelInfo ClaudeModel(string alias, string name, string effort, string low, string medium, string high) =>
+        new("claude/" + alias, name, true, false, alias == "sonnet", ["low", "medium", "high"], effort)
+        { EffortNotes = new Dictionary<string,string> { ["low"] = low, ["medium"] = medium, ["high"] = high } };
+    public static bool ViaClaudeCode(string id) => id.StartsWith("claude/");
+    public static bool Direct(string id) => id.StartsWith("openai/") || id.StartsWith("anthropic/") || id.StartsWith("local/");
 
     /// Who makes a model, from its id: "anthropic/claude-sonnet-5-5" and "primary/gpt-6-luna" give "claude" and "gpt".
     public static string Maker(string id) => id.Split('/').Last().Split('-').First().ToLowerInvariant();

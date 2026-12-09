@@ -64,11 +64,11 @@ public sealed class PageHost : View
 
     protected override UIElement Build()
     {
-        Watch(App, nameof(AppState.Route), nameof(AppState.Starting), nameof(AppState.DraftProject));
+        Watch(App, nameof(AppState.Route), nameof(AppState.Starting), nameof(AppState.ModelReady), nameof(AppState.DraftProject));
         Watch(App.Engine, nameof(Engine.Ready), nameof(Engine.Problem));
         Watch(App.Setup, nameof(Setup.ToolsBusy), nameof(Setup.Codex), nameof(Setup.ToolsReady));
         Watch(App.Store, nameof(ProjectStore.Current));
-        if (!App.Engine.Ready) return NotReady();
+        if (App.Route != Route.Settings && !App.Engine.Ready && !(App.Claude.Ready && App.Engine.ToolsReady)) return NotReady();
         return App.Route switch
         {
             Route.Home => new HomeView(),
@@ -86,11 +86,11 @@ public sealed class PageHost : View
         var stopped = !App.Starting && setup.Codex is not null && setup.ToolsReady && engine.Problem is not null;
         var parts = new List<UIElement?>
         {
-            Ui.Text(App.Starting ? "Starting Dighouse" : stopped ? "The Codex engine stopped" : "Dighouse needs a few things", 22, Ui.Semibold),
+            Ui.Text(App.Starting ? "Starting Dighouse" : stopped ? "The engine stopped" : "Dighouse needs a few things", 22, Ui.Semibold),
         };
         if (stopped)
         {
-            parts.Add(Ui.Text("Dighouse runs every chat through the Codex engine, and it is not running now. Your projects, records and chats are safe on this PC. Restart it to carry on; a run that was going will need to be started again.",
+            parts.Add(Ui.Text("The Codex engine is not running right now. Your projects, records and chats are safe on this PC. Restart it, or sign in with Claude Code in Settings.",
                               14, color: Theme.Dim, wrap: true));
             if (engine.Problem is { } problem && problem != "The Codex engine stopped.") parts.Add(Ui.Text(problem, 12.5, color: Theme.Faint, wrap: true));
             parts.Add(new PrimaryButton("Restart the engine", "arrow.clockwise", action: () => _ = App.Boot()).Left());
@@ -287,7 +287,7 @@ public sealed class Sidebar : View
         BlindTestRows(list);
 
         var bottom = new List<UIElement?> { Pieces.Hairline().Margin(0, 6) };
-        if (!engine.Ready)
+        if (!engine.Ready && !App.ModelReady)
         {
             bottom.Add(new RowButton(Ui.H(8, Glyph.Make("exclamationmark.triangle", 13, color: Theme.Amber), Ui.Text("Engine not running", 13, color: Theme.Amber)),
                                      action: () => { App.SettingsSection = SettingsSection.Account; App.Show(Route.Settings); }).Named("Engine not running"));

@@ -137,9 +137,10 @@ public sealed class AccountSettings : View
     static string OpinionCost()
     {
         if (App.SecondModelID is not { } id) return "";
-        if (ModelInfo.ViaClaudeCode(id)) return "It runs on your Claude account, through Claude Code.";
-        if (AppState.OnThisAccount(id)) return WithKey ? "It is billed to your API key." : $"It runs on your ChatGPT plan, and waits while under {AppState.OpinionFloor}% is left.";
-        return $"It runs on the {id.Split('/')[0]} account, through OpenCodex.";
+        if (id.StartsWith("anthropic/")) return "Billed to your Anthropic API key, over Anthropic's official API.";
+        if (id.StartsWith("openai/")) return "Billed to your OpenAI API key, over OpenAI's official API.";
+        if (id.StartsWith("local/")) return "Runs on your local vision server ($0 API cost).";
+        return WithKey ? "Billed to your OpenAI API key." : $"Runs interactively on your ChatGPT plan, and waits while under {AppState.OpinionFloor}% is left.";
     }
 
     /// "codex-cli 0.171.0-alpha.2" as "0.171.0".
@@ -148,7 +149,7 @@ public sealed class AccountSettings : View
     protected override UIElement Build()
     {
         var (engine, setup, chat) = (App.Engine, App.Setup, App.Chat);
-        Watch(App, nameof(AppState.ModelID), nameof(AppState.SecondModelID), nameof(AppState.Effort), nameof(AppState.ModelNotice), nameof(AppState.Starting), nameof(AppState.OpinionsWaiting),
+        Watch(App, nameof(AppState.Models), nameof(AppState.SpendCap), nameof(AppState.ModelID), nameof(AppState.SecondModelID), nameof(AppState.Effort), nameof(AppState.ModelNotice), nameof(AppState.Starting), nameof(AppState.OpinionsWaiting),
               nameof(AppState.SecondModelRefusal));
         Watch(engine, nameof(Engine.Ready), nameof(Engine.Account), nameof(Engine.Models), nameof(Engine.Problem), nameof(Engine.Plan));
         Watch(chat, nameof(ChatModel.UsageLeft));
@@ -161,7 +162,8 @@ public sealed class AccountSettings : View
         parts.Add(SettingsPage.GroupTitle("Your accounts", Ui.Text("Use either, or both", 12.5, color: Theme.Faint)));
         parts.Add(Account());
         parts.Add(new ClaudeAccount());
-        parts.Add(Ui.Text("The search inside Dighouse runs through Codex, so it needs ChatGPT, an OpenAI key, or a router such as OpenCodex. With Claude alone, search from Claude Code and decide the finds here.",
+        parts.Add(new LocalVision());
+        parts.Add(Ui.Text("Sign in to ChatGPT (Codex), Claude (Claude Code), or both. Each runs strictly on its own official harness — never proxied across providers.",
                           12.5, color: Theme.Faint, wrap: true));
         var name = Pieces.Field("Name", 13);
         name.Text = App.UserName;
@@ -170,12 +172,13 @@ public sealed class AccountSettings : View
         parts.Add(Pieces.Panel(SettingsPage.Row("Your name", "Signs your decisions.", name)));
 
         parts.Add(SettingsPage.GroupTitle("The search", Ui.H(10,
-            SettingsPage.StatusWord(engine.Ready ? true : App.Starting ? null : false, engine.Ready ? $"Codex {Version(setup.CodexVersion)} is running" : App.Starting ? "Starting"
-                : engine.Problem ?? (setup.Codex is null ? "Codex is not on this PC" : "The engine is not running")),
+            SettingsPage.StatusWord(App.ModelReady ? true : App.Starting ? null : false, App.Claude.Ready
+                ? engine.Account is not null ? "Codex & Claude Code ready" : "Claude Code ready"
+                : App.ModelReady ? $"Codex {Version(setup.CodexVersion)} is running" : App.Starting ? "Starting" : "Sign in to ChatGPT or Claude above"),
             !engine.Ready && !App.Starting && setup.Codex is not null ? new SecondaryButton("Restart", action: () => _ = App.Boot()) : null)));
         parts.Add(Pieces.Panel(Ui.V(0,
-            SettingsPage.Row("Model", "Runs the search and looks at every tile, so it must read images.",
-                ModelPicker.Pill(App.ModelName, engine.Models, App.Model?.Id, m => { App.ModelID = m.Id; App.ModelNotice = null; })),
+            SettingsPage.Row("Model", $"Runs on {App.ActiveHarnessName}. Must read images to look at tiles.",
+                ModelPicker.Pill(App.ModelName, App.Models, App.Model?.Id, m => { App.PickModel(m); App.ModelNotice = null; })),
             Pieces.Hairline(), EffortRow())));
 
         parts.Add(SettingsPage.GroupTitle("Second opinions", SettingsPage.StatusWord(App.SecondModelID is null ? false : App.OpinionsWaiting is null ? true : null,
@@ -183,13 +186,18 @@ public sealed class AccountSettings : View
         parts.Add(Pieces.Panel(Ui.V(0, SettingsPage.Row("Model", string.Join(" ", new[] { "Sees each find on its own, without the agent's verdict.", OpinionCost() }.Where(s => s.Length > 0)),
             ModelPicker.Pill(App.SecondModelName, App.OpinionChoices, App.SecondModelID, m => { App.SecondModelID = m.Id; App.ModelNotice = null; })), Pieces.Hairline(), new SecondOrder())));
 
-        parts.Add(Ui.Text(setup.OcxRunning || engine.Models.Any(m => m.Id.Contains('/'))
-            ? $"{engine.Models.Count} models, from your Codex sign-in and the OpenCodex router on this PC. The start of each name is the account it runs through."
-            : $"{engine.Models.Count} models, from your Codex sign-in. The OpenCodex router, if you want it, adds models from other makers. Dighouse does not need it.", 12.5, color: Theme.Faint, wrap: true));
+        parts.Add(Ui.Text($"{App.Models.Count} official search models across {Harnesses}. No third-party proxies.", 12.5, color: Theme.Faint, wrap: true));
+        parts.Add(SpendLimit());
         return Ui.V(14, parts.ToArray());
     }
 
     /// Who is signed in, said plainly, with the plan and how much of it is left as a dial.
+    static string Harnesses => App.Claude.Ready ? App.Engine.Account is null ? "Claude Code" : "Codex and Claude Code" : "Codex";
+    public static UIElement SpendLimit() => Pieces.Panel(Ui.V(6,
+        Ui.Text("API spend limit", 14, Ui.Semibold), Ui.Text(App.SpendCap == 0 ? "No cap" : $"Stops at ${App.SpendCap} per project", 12.5, color: Theme.Faint),
+        Ui.Text("Stops bulk tile screening and direct second opinions before spending past this limit.", 12.5, color: Theme.Dim, wrap: true),
+        Segmented.Make(new[] { 1, 2, 5, 10, 25, 0 }.Select(n => (n, n == 0 ? "No cap" : "$" + n)), App.SpendCap, App.SetSpendCap, compact: true).Named("Per-project cap")).Margin(14));
+
     UIElement Account()
     {
         var (engine, setup, chat) = (App.Engine, App.Setup, App.Chat);
@@ -198,19 +206,24 @@ public sealed class AccountSettings : View
             ? Ui.H(6, Glyph.Make("checkmark.seal.fill", 12.5 * Theme.Scale, color: Theme.Green), Ui.Text(WithKey ? "Signed in with a key" : $"Signed in as {account}", 12.5, Ui.Medium, Theme.Green).Fill())
             : Ui.Text("Not signed in", 12.5, Ui.Medium, Theme.Faint);
         var about = signInProblem ?? (engine.Account is not null
-            ? WithKey ? "Runs the search and second opinions. Each request is billed to the key, and Dighouse keeps no copy of it."
-                      : "Runs the search and second opinions. You signed in to Codex in your browser, and Dighouse never sees your password."
+            ? WithKey ? "Runs interactive and unattended searches, bulk tile screening and second opinions. Billed to your key."
+                      : "Runs interactive searches in Codex. Unattended multi-hour sessions and bulk screening need an API key to protect your ChatGPT plan."
             : setup.Codex is null ? "The search runs on Codex, OpenAI's free engine. The welcome guide installs it."
-            : "Sign in with a ChatGPT account, in your browser, or use an OpenAI API key.");
+            : "Sign in with ChatGPT for interactive searches, or use an OpenAI API key for unattended searches and bulk screening.");
         var words = Ui.V(2, Ui.Text(WithKey ? "OpenAI API key" : "ChatGPT", 15, Ui.Semibold), who, Ui.Text(about, 12.5, color: signInProblem is null ? Theme.Dim : Theme.Amber, wrap: true)).Fill();
         var right = new List<UIElement?>();
         if (engine.Account is not null)
         {
+            right.Add(new SecondaryButton("Sign out", action: async () => {
+                try { await engine.SignOut(); chat.UsageLeft = null; App.ReconcileModels(); }
+                catch (EngineError error) { signInProblem = error.Message; }
+                Later();
+            }).Tip("Signs out of Dighouse only, without touching your Codex CLI sign-in."));
             right.Add(Pieces.Badge(WithKey ? "Pay as you go" : engine.Plan is { Length: > 0 } plan ? $"ChatGPT {char.ToUpper(plan[0]) + plan[1..]}" : "ChatGPT", "tan"));
             if (!WithKey && chat.UsageLeft is { } left)
             {
                 right.Add(Ui.V(2, HorizontalAlignment.Center, UsageDial.Make(left, 46, number: true), Ui.Text("left", 11, color: Theme.Faint))
-                    .Tip($"{left}% of your plan's usage is left. Searches and second opinions on this account draw on it, and second opinions wait while under {AppState.OpinionFloor}% is left."));
+                    .Tip($"{left}% of your plan's usage is left. Interactive searches on this account draw on it, and second opinions wait while under {AppState.OpinionFloor}% is left."));
             }
         }
         else if (setup.Codex is null) right.Add(new SecondaryButton("Welcome guide", action: () => App.ShowWelcome = true));
@@ -228,7 +241,9 @@ public sealed class AccountSettings : View
         }
         var row = Ui.H(14, [mark, words, .. right]).Margin(14);
         var key = engine.Account is null && setup.Codex is not null && engine.Running && !signingIn ? new APIKeySignIn().Margin(70, 0, 14, 12) : null;   // aligns under the name
-        return Pieces.Panel(Ui.V(0, row, key));
+        return Pieces.Panel(Ui.V(0, row, key, Pieces.Hairline(),
+            new KeyRow("openai_api_key", "OpenAI", "OpenAI API key (optional)", "key", "Get a key",
+                "Adds fast bulk tile screening and direct OpenAI second opinions while keeping ChatGPT for interactive chats.", "https://platform.openai.com/api-keys")));
     }
 
     /// How long the model thinks. The steps, what each is for and the default all come from the model list.
@@ -296,7 +311,7 @@ public sealed class AboutSettings : View
 {
     protected override UIElement Build()
     {
-        Watch(Updates.Shared, nameof(Updates.Newer));
+        Watch(Updates.Shared, nameof(Updates.Newer), nameof(Updates.CheckedNote), nameof(Updates.Downloading));
         var (app, setup) = (App.State, App.State.Setup);
         var version = Engine.Version;
         var versions = $"Dighouse {version}, engine {(setup.CodexVersion.Length == 0 ? "not found" : setup.CodexVersion)}";
@@ -311,8 +326,8 @@ public sealed class AboutSettings : View
             Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
         }).Tip("Copy these to include when you report a problem.");
         var updates = new Switch(Updates.On, on => { Settings.Shared.Set("checkUpdates", on); _ = Updates.Shared.Check(); Later(); }, "Check for a new version once a day");
-        var newer = SettingsPage.Row("New versions", Updates.Shared.Newer is null ? "Asks GitHub once a day whether a newer version is out. Nothing is downloaded." : "",
-            Ui.H(10, UpdateLine.Make(), updates));
+        var newer = SettingsPage.Row("New versions", Updates.Shared.CheckedNote ?? "Asks GitHub once a day whether a newer version is out. Updates download only when you press Update now.",
+            Ui.H(10, UpdateLine.Make(), new SecondaryButton("Check now", action: () => _ = Updates.Shared.Check(true)), updates));
         return Ui.V(14, Pieces.Panel(Ui.V(0, top, Pieces.Hairline(), SettingsPage.Row("Versions", versions, copy), Pieces.Hairline(), newer)),
             SettingsPage.GroupTitle("Help"),
             Pieces.Panel(Ui.V(0,

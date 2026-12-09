@@ -31,7 +31,7 @@ def engine(tmp_path):
 def test_a_saved_chat_is_replayed_with_its_tool_call(engine, tmp_path):
     """A turn sends the saved messages in order: the agent's words in pieces, the tool call with its result, the end."""
     assert engine.ask("account/read")["account"]["type"] == "chatgpt"
-    assert any(m["id"] == "primary/gpt-6.1-terra" for m in engine.ask("model/list", {"limit": 100})["data"])
+    assert any(m["id"] == "gpt-6.1-terra" for m in engine.ask("model/list", {"limit": 100})["data"])
     started = engine.ask("thread/start", {"cwd": str(tmp_path), "approvalPolicy": "never", "sandbox": "workspace-write"})
     thread = started["thread"]["id"]
     assert started["sandbox"]["type"] == "workspaceWrite" and started["approvalPolicy"] == "never"

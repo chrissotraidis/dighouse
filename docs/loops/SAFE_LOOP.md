@@ -150,3 +150,14 @@ Each goal is done when its check passes. Record the date and what was checked in
 - **Still to check with real keys / live runs:**
   - Run `scripts/measure_api_cost.py` with live OpenAI and Anthropic API keys and record real $/km² in `docs/GETTING_STARTED.md` (S7).
   - Run `scripts/smoke_test.py` and the 13 blind tests through `dighouse-agent` and wire `agent.py` into `WINDOWS_LOOP` W1 (S9 completion).
+
+## Windows port review on 2026-12-09
+
+- **Accounts and routing.** Compared Codex startup, config migration, model selection, title generation and logout with Swift. Temporary-home tests check that Dighouse keeps its own sign-in and drops proxy routes. Unattended Find something requires Codex API-key authentication even if an optional key is saved on the ChatGPT card.
+- **Claude chat.** Compared official CLI authentication, code paste, stream events, context, tool labels and thread operations with ClaudeHarness.swift. A shared stream fixture exercises multi-step usage and hidden ToolSearch. Windows subprocess tests exercise the login pipe, native resume and saved conversation actions.
+- **Local tools.** Traced Welcome, Chat, Map, Decide, New project, Data and Records to their readiness checks and tool calls. The independent MCP client starts the shared Python server. A Windows test lists and calls a real local tool with Codex stopped.
+- **Project controls.** Compared direct API settings, loopback vision configuration, spend limits, the project ledger and update feedback against Swift. Windows offers the verified installer in its download folder. The person runs Setup. The checksum tests cover both a matching and a changed download.
+
+On the PC the Python suite passed 100 tests, with 2 skipped and 10 live tests deselected. All 7 Windows parity tests passed, the words check found zero differences outside its stated exceptions, and both apps report 0.3.0. The Windows logic suite passed 89 tests with the opt-in fresh-PC test skipped. All 41 Windows UI tests passed against the running app with a stand-in engine. They exercised Welcome, chat, project tabs, Settings, Ctrl+K and both sides of the timed-search guard, including changing the spend cap and reopening the sheet. The WinUI app built and the packaged Setup matched its SHA-256 manifest.
+
+The Windows app was opened signed out. Chris requested source comparison in place of signing in on this PC. Live ChatGPT and Claude turns, paid requests, a local vision model and an update from a published 0.3.0 release remain unchecked.

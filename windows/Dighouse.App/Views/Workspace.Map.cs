@@ -737,7 +737,7 @@ public sealed class MapView : View
         var note = Pieces.Field(area ? "Banks along the ridge, maybe an enclosure" : "A low round mound by the stream", 13);
         note.Text = markNote;
         var go = new PrimaryButton(area ? "Ask the agent to look" : "Mark it and check", action: () => { if (area) MarkArea(); else _ = MarkSpot(); });
-        void Ready() => go.IsEnabled = markBusy is null && !TooBig && markNote.Trim().Length > 0 && App.Engine.Ready;
+        void Ready() => go.IsEnabled = markBusy is null && !TooBig && markNote.Trim().Length > 0 && App.Engine.ToolsReady;
         note.TextChanged += (_, _) => { markNote = note.Text; Ready(); };
         note.KeyDown += (_, e) =>
         {
@@ -855,7 +855,7 @@ public sealed class MapView : View
             // the old maps and the two flights; 3D opens here.
             parts.Add(Ui.H(8, candidate.Waiting && !candidate.InLayer
                     ? new PrimaryButton("Look closely", action: () => App.OpenDecide(candidate.Id)).Tip("Decide on this find, with its close views, the old maps and the two flights beside it.") : null,
-                new SecondaryButton("3D", action: () => _ = Turn(candidate)) { IsEnabled = App.Engine.Ready }.Tip("The ground 120 m around the find in 3D, with a person for scale."),
+                new SecondaryButton("3D", action: () => _ = Turn(candidate)) { IsEnabled = App.Engine.ToolsReady }.Tip("The ground 120 m around the find in 3D, with a person for scale."),
                 new SecondaryButton("Record", action: () => App.ShowRecords(candidate.Id))).Left());
         }
         else if (tile is not null)

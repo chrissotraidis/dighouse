@@ -5,6 +5,19 @@ namespace Dighouse.UITests;
 
 public class HomeTests
 {
+    [Fact]
+    public void TheTimedSheetShowsTheChosenProjectSpendLimit()
+    {
+        using var app = new Running(null, "-onboarded", "YES", "env:DIGHOUSE_FAKE_ACCOUNT=apiKey");
+        app.Press("Find something");
+        Assert.True(app.Shows("Stops at $5 per project"));
+        app.Press("$10");
+        Assert.True(app.Shows("Stops at $10 per project"));
+        app.Press("Cancel");
+        app.Press("Find something");
+        Assert.True(app.Shows("Stops at $10 per project"));
+    }
+
     /// A first visit to Home: what Dighouse is, the one main action, the first project, and the ways to start.
     [Theory]
     [InlineData("1440x900")]
@@ -32,9 +45,9 @@ public class HomeTests
 
         // Find something says what it will do and asks how long, before anything starts.
         app.Press("Find something");
-        Assert.True(app.Says("How long"));
-        Assert.True(app.Shows("8 hours"));
-        Assert.True(app.Says("Starts at once in a project of its own. Stop it at any time."));
+        Assert.True(app.Says("Unattended multi-hour searches need an OpenAI API key"));
+        Assert.True(app.Shows("Open Settings"));
+        Assert.False(app.Shows("Start", 1));
         app.Picture($"home-find-something-{tag}");
         app.Press("Cancel");
         Assert.False(app.Shows("8 hours", 1));

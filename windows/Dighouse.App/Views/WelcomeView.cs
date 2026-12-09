@@ -176,14 +176,14 @@ public sealed class WelcomeView : View
 public sealed class SetupChecklist : View
 {
     static AppState App => Dighouse.App.State;
-    bool signingIn, claudeBusy;
-    string? signInProblem, claudeProblem;
+    bool signingIn;
+    string? signInProblem;
 
     /// A model in Dighouse, or Claude Code holding Dighouse's tools.
     static bool Thinks => App.ModelReady || App.SearchesFromClaude;
 
     /// The first step still to do: 0 the engine, 1 the tools, 2 the model, 3 nothing.
-    static int Current => App.Setup.Codex is null ? 0 : !App.Setup.ToolsReady ? 1 : !Thinks ? 2 : 3;
+    static int Current => App.Setup.Codex is null && App.Setup.Claude is null ? 0 : !App.Setup.ToolsReady ? 1 : !Thinks ? 2 : 3;
 
     protected override UIElement Build()
     {
@@ -193,12 +193,12 @@ public sealed class SetupChecklist : View
         Watch(engine, nameof(Engine.Ready), nameof(Engine.Account), nameof(Engine.Models), nameof(Engine.Problem));
 
         var version = setup.CodexVersion.Split(' ').LastOrDefault() ?? setup.CodexVersion;
-        UIElement? engineAction = setup.Codex is null && !setup.EngineBusy
-            ? new PrimaryButton(setup.EngineProblem is null ? "Install it" : "Try again", action: () => _ = Then(setup.InstallEngine())) : null;
-        var engineStep = Step(0, setup.Codex is not null, setup.EngineBusy, "The agent engine",
-            setup.Codex is not null ? $"Codex, {version}"
+        UIElement? engineAction = setup.Codex is null && setup.Claude is null && !setup.EngineBusy
+            ? new PrimaryButton(setup.EngineProblem is null ? "Install Codex" : "Try again", action: () => _ = Then(setup.InstallEngine())) : null;
+        var engineStep = Step(0, setup.Codex is not null || setup.Claude is not null, setup.EngineBusy, "The agent harness",
+            setup.Codex is not null ? (setup.Claude is null ? $"Codex, {version}" : $"Codex {version} and Claude Code") : setup.Claude is not null ? "Claude Code is ready on this PC."
             : setup.EngineBusy ? $"Downloading Codex from OpenAI's releases on GitHub. {(int)(setup.EngineProgress * 100)}% of about 220 MB."
-            : setup.EngineProblem ?? "Codex, OpenAI's free program that lets a model use tools. Dighouse keeps its own copy.", null, engineAction);
+            : setup.EngineProblem ?? "Codex (OpenAI) or Claude Code (Anthropic) lets a model use Dighouse's tools.", null, engineAction);
 
         var count = ToolGuide.ToolCount;
         UIElement? toolsAction = null;
@@ -220,21 +220,20 @@ public sealed class SetupChecklist : View
             : setup.ToolsBusy ? $"Preparing {count} tools. This takes a few minutes the first time."
             : setup.ToolsProblem ?? $"{count} tools that fetch lidar, check finds and keep records. Preparing them takes a few minutes the first time.", null, toolsAction);
 
-        var router = engine.Models.Any(m => m.Id.Contains('/'));
-        UIElement? modelAction = App.ModelReady ? ModelPicker.Pill(App.ModelName, engine.Models, App.Model?.Id, m => App.ModelID = m.Id) : null;
+        UIElement? modelAction = App.ModelReady ? ModelPicker.Pill(App.ModelName, App.Models, App.Model?.Id, m => App.PickModel(m)) : null;
         var modelStep = Step(2, Thinks, signingIn || (Current == 2 && App.Starting), "A model to think with",
             !App.ModelReady && App.SearchesFromClaude ? "Claude, through Claude Code. It runs the search with Dighouse's tools, and you decide the finds here."
-            : App.ModelReady ? $"{(engine.Account is { } who ? $"Signed in as {who}. " : "")}{engine.Models.Count} models, from Codex{(router ? " and the OpenCodex router" : "")}."
+            : App.ModelReady ? $"{(App.Claude.Ready ? "Signed in to Claude Code. " : $"Signed in as {engine.Account}. ")}{App.Models.Count} official models ready."
             : signingIn ? "Finish signing in in your browser. This page moves on by itself."
             : signInProblem ?? (engine.Account is not null ? engine.Problem ?? "Signed in. Reading the models."
-                : Current < 2 ? "ChatGPT, Claude or an OpenAI API key, once the first two are ready."
-                : "Dighouse runs on the AI you already have, and your work goes only to that provider. Choose one."), null, modelAction);
+                : Current < 2 ? "ChatGPT (Codex), Claude (Claude Code), or an OpenAI API key, once the first two are ready."
+                : "Dighouse runs each provider on its own official harness, and your work goes only to that provider. Choose one."), null, modelAction);
 
         var steps = new List<UIElement?> { engineStep, Pieces.Hairline(), toolsStep, Pieces.Hairline(), modelStep };
-        if (Current == 2 && engine.Account is null && engine.Running && !signingIn)
+        if (Current == 2 && !signingIn)
         {
-            steps.Add(Accounts());
-            steps.Add(ClaudeChoice());
+            if (engine.Running) steps.Add(Accounts());
+            steps.Add(new ClaudeLogin(welcome: true));
         }
 
         var below = new List<UIElement?> { new SecondaryButton("Check again", action: () => _ = App.Boot()) { IsEnabled = !App.Starting } };
@@ -248,34 +247,6 @@ public sealed class SetupChecklist : View
     {
         await first;
         await App.Boot();
-    }
-
-    /// Claude as the third account: Claude Code is given Dighouse's tools, and runs the search itself.
-    UIElement ClaudeChoice()
-    {
-        var setup = App.Setup;
-        UIElement action;
-        if (claudeBusy) action = new DigIndicator();
-        else if (setup.Claude is { } claude)
-        {
-            action = new SecondaryButton("Use Claude Code", action: async () =>
-            {
-                claudeBusy = true;
-                claudeProblem = null;
-                Redraw();
-                claudeProblem = await ClaudeCode.Connect(claude, setup.ToolsBinary, setup.Skill);
-                if (claudeProblem is null) App.SearchesFromClaude = true;
-                claudeBusy = false;
-                Redraw();
-            }).Tip("Adds Dighouse's tools and search guide to Claude Code. Settings can take them out again.");
-        }
-        else action = new SecondaryButton("Get Claude Code", "arrow.up.right", action: () => Dighouse.App.OpenPage("https://docs.claude.com/en/docs/claude-code/setup"));
-        var words = Ui.V(4, Ui.Text("A Claude account", 14.5, Ui.Semibold),
-            Ui.Text(claudeProblem ?? (setup.Claude is not null
-                ? "Claude Code is on this PC. It gets Dighouse's tools and runs the search on your Claude plan. You decide the finds here."
-                : "Needs Claude Code on this PC. It then gets Dighouse's tools and runs the search on your Claude plan."), 14, color: claudeProblem is null ? Theme.Dim : Theme.Amber, wrap: true)).Fill();
-        // The left margin lines it up under the step's name.
-        return Ui.Box(Ui.H(12, words, action), Theme.Ink(0.04), 10, new Thickness(14)).Margin(50, 0, 16, 16);
     }
 
     /// The two accounts the search can run on, side by side.
@@ -292,7 +263,7 @@ public sealed class SetupChecklist : View
             Redraw();
         });
         var chatgpt = Ui.Box(Ui.V(8, Ui.Text("A ChatGPT account", 14.5, Ui.Semibold),
-            Ui.Text("Uses your ChatGPT plan. You sign in in your browser, and Dighouse never sees the password.", 14, color: Theme.Dim, wrap: true).Fill(),
+            Ui.Text("Runs interactive searches on your ChatGPT plan in Codex. Dighouse never sees your password.", 14, color: Theme.Dim, wrap: true).Fill(),
             signIn.Left()), Theme.Ink(0.04), 10, new Thickness(14));
         var key = Ui.Box(Ui.V(8, Ui.Text("An OpenAI API key", 14.5, Ui.Semibold), new APIKeySignIn(alwaysOpen: true)), Theme.Ink(0.04), 10, new Thickness(14));
         // The left margin lines it up under the step's name.
@@ -340,8 +311,8 @@ public sealed class APIKeySignIn(bool alwaysOpen = false) : View
         }
         if (open || alwaysOpen)
         {
-            parts.Add(Ui.Text(problem ?? (alwaysOpen ? "Pay as you go, with no plan limit. The key is checked with OpenAI, then kept in a file only you can read."
-                : "Each request is billed to the key, so there is no plan limit to run into. The key is checked with OpenAI, then kept the way Codex keeps it, in a file only you can read."),
+            parts.Add(Ui.Text(problem ?? (alwaysOpen ? "Pay as you go, for interactive searches, unattended runs and fast bulk tile screening."
+                : "Each request is billed to the key, unlocking unattended runs and bulk screening. Kept in a file only you can read."),
                 alwaysOpen ? 13 : 12, color: problem is not null ? Theme.Amber : alwaysOpen ? Theme.Dim : Theme.Faint, wrap: true));
             var box = new PasswordBox
             {

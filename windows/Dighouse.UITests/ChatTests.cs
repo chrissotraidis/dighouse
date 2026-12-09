@@ -121,7 +121,7 @@ public class ChatTests
         app.Picture("chat-model-1440");
         app.Press("GPT-6 Luna");
         Assert.True(app.Shows("Model: GPT-6 Luna"));
-        Assert.Contains("\"model\": \"primary/gpt-6-luna\"", app.Settings);
+        Assert.Contains("\"model\": \"gpt-6-luna\"", app.Settings);
         app.Type("Message", "Is there open lidar over Poverty Point?");
         app.Keys("Message", VirtualKeyShort.ENTER);
         Assert.True(app.Shows("Looked up Poverty Point", 30));

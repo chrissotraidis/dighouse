@@ -5,10 +5,10 @@ using System.Text.Json.Nodes;
 
 namespace Dighouse;
 
-/// Finds what Dighouse needs on this PC: the Codex engine, a model router, and the tools' runtime.
+/// Finds what Dighouse needs on this PC: the official model harnesses and the tools' runtime.
 public sealed class Setup : Observable
 {
-    bool isChecked, ocxRunning, toolsReady, toolsBusy, engineBusy, uvBusy;
+    bool isChecked, toolsReady, toolsBusy, engineBusy, uvBusy;
     string path = "", codexVersion = "", claudeVersion = "";
     string? codex, uv, claude, toolsSource, toolsProblem, engineProblem, uvProblem;
     double engineProgress;
@@ -18,8 +18,7 @@ public sealed class Setup : Observable
     public string? Codex { get => codex; private set => Set(ref codex, value); }
     public string CodexVersion { get => codexVersion; private set => Set(ref codexVersion, value); }
     public string? Uv { get => uv; private set => Set(ref uv, value); }
-    public bool OcxRunning { get => ocxRunning; private set => Set(ref ocxRunning, value); }
-    /// Claude Code, when the person has it: second opinions can go to Claude through it, and its agent can use the tools.
+    /// The official CLI for interactive Claude chats.
     public string? Claude { get => claude; private set => Set(ref claude, value); }
     public string ClaudeVersion { get => claudeVersion; private set => Set(ref claudeVersion, value); }
     public string? ToolsSource { get => toolsSource; private set => Set(ref toolsSource, value); }
@@ -106,11 +105,10 @@ public sealed class Setup : Observable
             Codex = best?.path;
             CodexVersion = best?.version ?? "";
         }
-        OcxRunning = await RouterAnswers();
         Claude = Shell.Existing([Environment.GetEnvironmentVariable("DIGHOUSE_CLAUDE"), Shell.OnPath("claude", found),
                                  System.IO.Path.Combine(home, ".local", "bin", "claude.exe"),
                                  System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "claude.cmd")]);
-        ClaudeVersion = Claude is null ? "" : (await Shell.Run(Claude, ["--version"])).output.Trim();
+        ClaudeVersion = Claude is null ? "" : (await ClaudeCode.Run(Claude, ["--version"], found)).output.Trim();
         FindTools();
         Settings.Shared.Set("setupFound", new JsonObject
         {
@@ -325,15 +323,4 @@ public sealed class Setup : Observable
         return x.finished && !y.finished;
     }
 
-    /// OpenCodex listens on a fixed local address. Any answer, even a refusal, means it is running.
-    static async Task<bool> RouterAnswers()
-    {
-        try
-        {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(1.5) };
-            using var _ = await client.GetAsync("http://127.0.0.1:10100/v1/models");
-            return true;
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
-    }
 }

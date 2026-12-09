@@ -20,7 +20,7 @@ public sealed partial class AppState
     public async Task EnsureViews(Candidate c)
     {
         var root = RootOf(c);
-        if (!Engine.Ready || (File.Exists(ViewPath(c, CloseViews.All[^1].Style)) && File.Exists(SurfacePath(c))) || !drawingViews.Add(root + c.Id)) return;
+        if (!Engine.ToolsReady || (File.Exists(ViewPath(c, CloseViews.All[^1].Style)) && File.Exists(SurfacePath(c))) || !drawingViews.Add(root + c.Id)) return;
         try { await Engine.CallTool("find_views", new JsonObject { ["project"] = root, ["candidate"] = c.Id }); }
         catch (EngineError) { }
         finally { drawingViews.Remove(root + c.Id); }
@@ -31,7 +31,7 @@ public sealed partial class AppState
     public async Task CompareFlights(Candidate c)
     {
         var root = RootOf(c);
-        if (!Engine.Ready || !drawingViews.Add(root + c.Id + "-flights")) return;
+        if (!Engine.ToolsReady || !drawingViews.Add(root + c.Id + "-flights")) return;
         try { await Engine.CallTool("compare_flights", new JsonObject { ["project"] = root, ["candidate"] = c.Id }); }
         catch (EngineError) { }
         finally { drawingViews.Remove(root + c.Id + "-flights"); }
@@ -40,7 +40,7 @@ public sealed partial class AppState
     /// Cut the old maps and the ground beside them to one square (old_map_views), for the find card.
     public async Task OldMapViews(Candidate c)
     {
-        if (!Engine.Ready) return;
+        if (!Engine.ToolsReady) return;
         try { await Engine.CallTool("old_map_views", new JsonObject { ["project"] = RootOf(c), ["candidate"] = c.Id }); }
         catch (EngineError) { }
     }

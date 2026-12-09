@@ -85,6 +85,7 @@ public static class UpdateLine
         return Ui.H(8, Glyph.Make("arrow.down.circle", 12.5 * Theme.Scale, color: Theme.Tan),
             Ui.Text($"Dighouse {newer.version.TrimStart('v', 'V')} is out. You have {Updates.Current}.", 12.5, color: Theme.Dim),
             new PlainButton("What is new", 12.5, Theme.Tan, () => App.OpenPage(newer.page)).Named("What is new"),
-            newer.file is { } file ? new PlainButton("Download for Windows", 12.5, Theme.Tan, () => App.OpenPage(file)).Named("Download for Windows") : null);
+            Updates.Shared.DownloadFolder is { } folder ? new PlainButton("Open download folder", 12.5, Theme.Tan, () => App.OpenPage(folder)) :
+            newer.file is not null ? new PlainButton("Update now", 12.5, Theme.Tan, () => _ = Updates.Shared.Download()) { IsEnabled = !Updates.Shared.Downloading }.Named("Update now") : null);
     }
 }

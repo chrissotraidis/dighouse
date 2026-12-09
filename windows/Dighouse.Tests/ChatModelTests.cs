@@ -53,7 +53,7 @@ public class ChatModelTests
     {
         using var home = new Home();
         var engine = new Engine();
-        var chat = new ChatModel { Engine = engine, ModelID = () => "primary/gpt-6.1-terra", Instructions = () => "Be brief." };
+        var chat = new ChatModel { Engine = engine, ModelID = () => "gpt-6.1-terra", Instructions = () => "Be brief." };
         var ended = new TaskCompletionSource();
         engine.OnNotification = (method, message) =>
         {

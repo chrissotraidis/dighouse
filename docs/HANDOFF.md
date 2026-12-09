@@ -2,6 +2,10 @@
 
 Rewritten 2026-11-14, when the fifth loop (R1 to R7 in [REFINE_LOOP.md](loops/REFINE_LOOP.md)) finished, and brought up to date on 2026-11-16 after loop 8, on 2026-11-21 after the second-opinion loop, and on 2026-11-22 after the mound loop and a review of every project. This file is the prompt for whoever continues the work. Read it and [AGENTS.md](../AGENTS.md), then [DECIDE_LOOP.md](loops/DECIDE_LOOP.md) (where things stand, and the next plan) and the Log at the end of [MOUND_LOOP.md](loops/MOUND_LOOP.md), which says what was checked and how, and what was not.
 
+## Windows 0.3.0 on 2026-12-09
+
+The Windows build now has isolated ChatGPT sign-in, native Claude Code chat and a local tools server for Claude-only projects. Find something requires Codex to be signed in with an OpenAI API key. Settings exposes direct API keys, a local vision model and the project spend limit. The four source comparisons and PC check results are in [SAFE_LOOP.md](loops/SAFE_LOOP.md). Windows account sign-in and a live turn with each provider remain unchecked at Chris’s request. See [PARITY.md](PARITY.md) for the evidence before a release.
+
 ## Your brief
 
 You are continuing Dighouse for Chris Sotraidis. It is a free, open-source macOS app for open archaeology: OpenAI's official Codex engine (for interactive ChatGPT or OpenAI API searches), official Claude Code MCP integration, direct official Anthropic and OpenAI APIs (for bulk screening and cross-maker second opinions), and archaeology tools built in. A person should be able to open it, be helped to choose a place, run a search over open lidar, and end with records an archaeologist could trust.

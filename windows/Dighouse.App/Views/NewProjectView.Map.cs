@@ -169,7 +169,7 @@ public sealed partial class NewProjectView
             var key = gapsOn ? $"{(int)(lat * 2)},{(int)(lon * 2)},{Countable}" : "off";
             if (key == gapsFor) return;
             gapsFor = key;
-            if (!gapsOn || !Countable || !App.Engine.Ready) { gaps = []; Later(); return; }
+            if (!gapsOn || !Countable || !App.Engine.ToolsReady) { gaps = []; Later(); return; }
             var side = Math.Min(2, Math.Max(1, span));
             (gapsBusy, gapsNote) = (true, null);
             Later();

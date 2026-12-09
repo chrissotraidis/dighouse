@@ -37,7 +37,7 @@ public sealed class LineParser
     }
 
     /// Tool results carry images as long base64 strings. The app shows the files instead, so drop them here.
-    static JsonNode? Scrub(JsonNode? value)
+    internal static JsonNode? Scrub(JsonNode? value)
     {
         if (value is JsonObject dict)
         {
@@ -71,7 +71,26 @@ public sealed class Engine : Observable
     int toolCount;
     bool connectionsRead;
 
-    public bool Ready { get => ready; private set => Set(ref ready, value); }
+    ToolsClient tools = new();
+    public bool DirectToolsReady => tools.Ready;
+    public bool ToolsReady => DirectToolsReady || Ready;
+    public async Task StartTools(string binary, string path)
+    {
+        var previous = tools;
+        var client = new ToolsClient();
+        tools = client;
+        previous.Dispose();
+        client.Stopped = () => OnHome(() => { if (tools == client) Changed(nameof(ToolsReady)); });
+        try
+        {
+            var count = await client.Start(binary, path);
+            if (tools == client) ToolCount = count;
+        }
+        catch (EngineError e) { if (tools == client) Problem = e.Message; }
+        Changed(nameof(ToolsReady));
+    }
+    public void Close() { Stop(); tools.Dispose(); }
+    public bool Ready { get => ready; private set { if (Set(ref ready, value)) Changed(nameof(ToolsReady)); } }
     public string? Problem { get => problem; private set => Set(ref problem, value); }
     public string? Account { get => account; private set => Set(ref account, value); }
     public string? Plan { get => plan; private set => Set(ref plan, value); }
@@ -90,7 +109,7 @@ public sealed class Engine : Observable
     public static Action<string> OpenPage = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
     /// The app's version, sent to the engine when it starts.
-    public static string Version = "0.2.1";
+    public static string Version = "0.3.0";
 
     Process? process;
     /// Whether the engine process is up, so it can be asked to sign in before its models are listed.
@@ -105,21 +124,21 @@ public sealed class Engine : Observable
     /// The arguments the engine is started with. The same as on the Mac (Engine.swift), with three additions for Windows:
     /// the sandbox setting without which the engine turns workspace-write into read-only there, the cache and keys
     /// folders, and UTF-8 for the tool server's own output.
-    public static List<string> Arguments(string toolsBinary, IEnumerable<ToolServer> extraServers, string? claude = null)
+    public static List<string> Arguments(string toolsBinary, IEnumerable<ToolServer> extraServers)
     {
         var folders = new List<string>
         {
             $"DIGHOUSE_PROJECTS_HOME={Toml(Paths.ProjectsHome)}", $"DIGHOUSE_GITHUB_HOME={Toml(Paths.GithubHome)}",
             $"DIGHOUSE_CACHE={Toml(Paths.Cache)}", $"DIGHOUSE_KEYS={Toml(Paths.Keys)}", "PYTHONUTF8=\"1\"",
         };
-        // Claude Code's place too, when there is one, so second opinions can be asked of Claude through it.
-        if (claude is not null) folders.Add($"DIGHOUSE_CLAUDE={Toml(claude)}");
+
         var arguments = new List<string>
         {
             "app-server",
             // Codex's memories hold notes from the person's other chats. A search works from the project's own record,
             // and a blind test must not learn the site's name from a note, so Dighouse's engine runs without them.
             "-c", "features.memories=false",
+            "-c", "cli_auth_credentials_store=\"file\"",
             "-c", $"mcp_servers.dighouse.command={Toml(toolsBinary)}",
             "-c", "mcp_servers.dighouse.args=[]",
             "-c", "mcp_servers.dighouse.startup_timeout_sec=60",
@@ -146,7 +165,7 @@ public sealed class Engine : Observable
     }
 
     /// Start the engine. codex is the program, or a whole command when a test runs a stand-in ("python" "fake_engine.py").
-    public async Task Start(string codex, string toolsBinary, string path, IEnumerable<ToolServer> extraServers, string? claude = null)
+    public async Task Start(string codex, string toolsBinary, string path, IEnumerable<ToolServer> extraServers)
     {
         Stop();
         Problem = null;
@@ -158,7 +177,7 @@ public sealed class Engine : Observable
         // The engine keeps its chats in Dighouse's own folder, so they do not appear in the Codex app.
         Paths.PrepareCodexHome();
         env["CODEX_HOME"] = Paths.CodexHome;
-        var start = Shell.Quiet(command[0], command.Skip(1).Concat(Arguments(toolsBinary, extraServers, claude)), env);
+        var start = Shell.Quiet(command[0], command.Skip(1).Concat(Arguments(toolsBinary, extraServers)), env);
         start.RedirectStandardInput = true;
         start.StandardInputEncoding = new UTF8Encoding(false);
         Process p;
@@ -185,13 +204,14 @@ public sealed class Engine : Observable
             var who = await Request("account/read");
             if (who.Obj("account") is { } acct)
             {
+                accountType = acct.Str("type");
                 Account = Who(acct);
                 Plan = acct.Str("planType");
             }
             await LoadModels();
             var service = await Request("thread/start", new JsonObject { ["cwd"] = Paths.Support, ["ephemeral"] = true, ["approvalPolicy"] = "never" });
             serviceThread = service.Obj("thread").Str("id");
-            DefaultModel = service.Str("model");
+            DefaultModel = Models.FirstOrDefault(m => m.Id == service.Str("model"))?.Id ?? Models.FirstOrDefault(m => m.IsDefault)?.Id;
             Ready = true;
         }
         catch (EngineError e)
@@ -200,11 +220,25 @@ public sealed class Engine : Observable
         }
     }
 
+    string? accountType;
+    public bool IsApiKey => Ready && accountType == "apiKey";
+
+    public async Task SignOut()
+    {
+        await Request("account/logout");
+        accountType = null;
+        Account = Plan = null;
+    }
+
     public void Stop()
     {
+        accountType = null;
+        Account = Plan = null;
         var p = process;
         process = null;
         input = null;
+        foreach (var id in waiting.Keys)
+            if (waiting.TryRemove(id, out var waiter)) waiter.TrySetException(new EngineError("The Codex engine stopped."));
         Ready = false;
         serviceThread = null;
         if (p is null) return;
@@ -233,6 +267,8 @@ public sealed class Engine : Observable
     void Ended()
     {
         Ready = false;
+        accountType = null;
+        Account = Plan = null;
         Problem = "The Codex engine stopped.";
         foreach (var id in waiting.Keys)
         {
@@ -304,7 +340,9 @@ public sealed class Engine : Observable
             await Task.Delay(TimeSpan.FromSeconds(1));
             if ((await Try("account/read")).Obj("account") is { } acct)
             {
+                accountType = acct.Str("type");
                 Account = Who(acct);
+                Plan = acct.Str("planType");
                 return;
             }
         }
@@ -332,6 +370,8 @@ public sealed class Engine : Observable
         if (status != 200) throw new EngineError(status == 401 ? "OpenAI did not accept the key. Check it and paste it again." : $"OpenAI answered {status} when the key was checked.");
         await Request("account/login/start", new JsonObject { ["type"] = "apiKey", ["apiKey"] = key });
         if ((await Request("account/read")).Obj("account") is not { } acct) throw new EngineError("The engine did not take the key.");
+        Keys.Write("openai_api_key", key);
+        accountType = acct.Str("type");
         Account = Who(acct);
         Plan = null;
     }
@@ -351,6 +391,10 @@ public sealed class Engine : Observable
 
     public Task<JsonObject> Request(string method, JsonObject? parameters = null)
     {
+        if (parameters?.Str("model") is { } model && ModelInfo.Unsupported(model))
+            return Task.FromException<JsonObject>(new EngineError("Choose an official Codex model."));
+        if (parameters?.Str("threadId")?.StartsWith("claude-") == true)
+            return Task.FromException<JsonObject>(new EngineError("This chat runs through Claude Code."));
         if (input is null) return Task.FromException<JsonObject>(new EngineError("The Codex engine is not running."));
         var id = Interlocked.Increment(ref nextID);
         var waiter = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -372,7 +416,7 @@ public sealed class Engine : Observable
     /// Call one Dighouse tool directly, without an agent, and return its text.
     public async Task<string> CallTool(string tool, JsonObject arguments)
     {
-        var reply = await Request("mcpServer/tool/call", new JsonObject
+        var reply = tools.Ready ? await tools.Request("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments }) : await Request("mcpServer/tool/call", new JsonObject
         {
             ["threadId"] = serviceThread ?? "", ["server"] = "dighouse", ["tool"] = tool, ["arguments"] = arguments,
         });
@@ -445,5 +489,116 @@ public sealed class Engine : Observable
         }
         if (word.Length > 0) found.Add(word.ToString());
         return found;
+    }
+}
+
+/// MCP stdio connection owned by the app, independent of either model provider.
+internal sealed class ToolsClient : IDisposable
+{
+    Process? process;
+    readonly SemaphoreSlim writes = new(1);
+    readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject>> pending = new();
+    int serial;
+    public bool Ready { get; private set; }
+    public Action? Stopped;
+
+    public async Task<int> Start(string binary, string path)
+    {
+        var env = EnvironmentForTools();
+        env["PATH"] = path;
+        var start = Shell.Quiet(binary, [], env);
+        start.RedirectStandardInput = true;
+        start.StandardInputEncoding = new UTF8Encoding(false);
+        try
+        {
+            var child = Process.Start(start) ?? throw new IOException("The tools did not start.");
+            process = child;
+            child.ErrorDataReceived += (_, _) => { };
+            child.BeginErrorReadLine();
+            _ = Task.Run(() => Read(child));
+            await Request("initialize", new JsonObject {
+                ["protocolVersion"] = "2024-11-05", ["capabilities"] = new JsonObject(),
+                ["clientInfo"] = new JsonObject { ["name"] = "dighouse", ["version"] = Engine.Version }
+            }).WaitAsync(TimeSpan.FromSeconds(60));
+            await Write(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/initialized" });
+            var list = await Request("tools/list", []).WaitAsync(TimeSpan.FromSeconds(60));
+            Ready = true;
+            return list.Objs("tools").Count();
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException or EngineError or System.ComponentModel.Win32Exception)
+        {
+            Dispose();
+            throw new EngineError("Could not start the archaeology tools: " + e.Message);
+        }
+    }
+
+    internal static Dictionary<string,string> EnvironmentForTools()
+    {
+        var env = Shell.CleanEnvironment();
+        env["DIGHOUSE_KEYS"] = Paths.Keys;
+        env["DIGHOUSE_CACHE"] = Paths.Cache;
+        env["DIGHOUSE_PROJECTS_HOME"] = Paths.ProjectsHome;
+        env["DIGHOUSE_GITHUB_HOME"] = Paths.GithubHome;
+        env["PYTHONUTF8"] = "1";
+        return env;
+    }
+
+    public async Task<JsonObject> Request(string method, JsonObject args)
+    {
+        var id = Interlocked.Increment(ref serial);
+        var completion = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        pending[id] = completion;
+        try
+        {
+            await Write(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = args });
+            return await completion.Task.WaitAsync(TimeSpan.FromMinutes(20));
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException) { throw new EngineError(e.Message); }
+        finally { pending.TryRemove(id, out _); }
+    }
+
+    async Task Write(JsonObject message)
+    {
+        await writes.WaitAsync();
+        try
+        {
+            var child = process ?? throw new EngineError("The Dighouse tools server is not running.");
+            await child.StandardInput.WriteLineAsync(message.ToJsonString());
+            await child.StandardInput.FlushAsync();
+        }
+        finally { writes.Release(); }
+    }
+
+    async Task Read(Process child)
+    {
+        try
+        {
+            while (await child.StandardOutput.ReadLineAsync() is { } line)
+            {
+                var msg = Json.ParseObject(line);
+                if (msg.Int("id") is not { } id || !pending.TryGetValue(id, out var result)) continue;
+                if (msg.Obj("error") is { } error) result.TrySetException(new EngineError(error.Str("message") ?? "The tools server reported an error."));
+                else result.TrySetResult(msg.Obj("result") ?? []);
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException) { }
+        finally { if (child == process) Ended(); }
+    }
+
+    void Ended()
+    {
+        Ready = false;
+        foreach (var p in pending.Values) p.TrySetException(new EngineError("The Dighouse tools server stopped."));
+        Stopped?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        var child = process;
+        process = null;
+        Ended();
+        if (child is null) return;
+        try { if (!child.HasExited) child.Kill(true); } catch (InvalidOperationException) { }
+        child.Dispose();
     }
 }

@@ -14,49 +14,21 @@ public sealed class ClaudeAccount : View
     bool busy, asked;
     string? problem;
 
-    bool GivesOpinions => App.SecondModelID is { } id && ModelInfo.ViaClaudeCode(id);
-
     protected override UIElement Build()
     {
-        var (setup, engine) = (App.Setup, App.Engine);
-        Watch(App, nameof(AppState.SecondModelID), nameof(AppState.ModelID));
-        Watch(setup, nameof(Setup.Claude), nameof(Setup.ToolsReady));
+        var setup = App.Setup;
         if (!asked && setup.Claude is { } found) { asked = true; _ = Read(found); }
-        // Claude models a router on this PC lists, which can run the search here.
-        var routed = engine.Models.Where(m => m.ReadsImages && (m.Id + " " + m.Name).Contains("claude", StringComparison.OrdinalIgnoreCase)).ToList();
-        var mark = Ui.Box(Glyph.Make("asterisk", 17 * Theme.Scale, medium: true, Theme.Tan).Centre().Middle(), Theme.Brush("tan", 0.13), 21).Size(42, 42);
-        var here = setup.Claude is not null;
-        var who = here ? Ui.H(6, Glyph.Make("checkmark.seal.fill", 12.5 * Theme.Scale, color: Theme.Green), Ui.Text("Claude Code is on this PC", 12.5, Ui.Medium, Theme.Green)).Left()
-            : (UIElement)Ui.Text("Claude Code is not on this PC", 12.5, Ui.Medium, Theme.Faint);
-        var words = Ui.V(2, Ui.Text("Claude", 15, Ui.Semibold), who,
-            Ui.Text(here ? "Runs second opinions, and whole searches from Claude Code, on your Claude plan."
-                : "With Claude Code on this PC, a Claude plan runs second opinions, and whole searches from Claude Code.", 12.5, color: Theme.Dim, wrap: true)).Fill();
-        UIElement? right = !here ? new SecondaryButton("Get Claude Code", "arrow.up.right", action: () => Dighouse.App.OpenPage("https://docs.claude.com/en/docs/claude-code/setup"))
-            : setup.ClaudeVersion.Split(' ').FirstOrDefault() is { Length: > 0 } version ? Pieces.Badge($"Claude Code {version}", "tan") : null;
-        var rows = new List<UIElement?> { Ui.H(14, mark, words, right).Margin(14) };
-        if (setup.Claude is { } claude)
-        {
-            rows.Add(Pieces.Hairline());
-            rows.Add(SettingsPage.Row("Second opinions", GivesOpinions ? $"{App.SecondModelName} gives an opinion on each find a person will see."
-                : $"Claude Sonnet gives an opinion on each find a person will see, in place of {App.SecondModelName}.",
-                GivesOpinions ? SettingsPage.StatusWord(true, "In use") : new SecondaryButton("Use Claude", action: () => { App.SecondModelID = ModelInfo.ClaudeCode[0].Id; App.ModelNotice = null; })));
-            if (setup.ToolsReady)
-            {
-                rows.Add(Pieces.Hairline());
-                rows.Add(SettingsPage.Row("Search from Claude Code", problem ?? (connected == true
-                        ? "Claude Code has Dighouse's tools and search guide. Ask it to search a place, and the project appears here."
-                        : "Gives Claude Code Dighouse's tools and search guide. The projects it makes appear here."),
-                    busy || connected is null ? new DigIndicator()
-                        : connected == true ? new SecondaryButton("Remove", action: () => _ = Change(claude, false)).Named("Remove from Claude Code")
-                        : new SecondaryButton("Add to Claude Code", action: () => _ = Change(claude, true))));
-            }
-            if (routed.Count > 0)
-            {
-                rows.Add(Pieces.Hairline());
-                rows.Add(SettingsPage.Row("The search in Dighouse", $"OpenCodex on this PC lists {routed.Count} Claude model{(routed.Count == 1 ? "" : "s")}. Choose one under The search, below.",
-                    routed.Any(m => m.Id == App.Model?.Id) ? SettingsPage.StatusWord(true, "In use") : null));
-            }
-        }
+        var rows = new List<UIElement?> { new ClaudeLogin(), Pieces.Hairline(),
+            new KeyRow("anthropic_api_key", "Anthropic", "Anthropic API key (optional)", "key", "Get a key",
+                "Runs fast Claude Sonnet and Haiku second opinions and bulk screening over Anthropic's official API, billed per use.", "https://console.anthropic.com/settings/keys") };
+        if (Keys.Read("anthropic_api_key").Length > 0)
+            rows.Add(SettingsPage.Row("Claude second opinions", App.SecondModelID == "anthropic/claude-sonnet-5-5" ? $"{App.SecondModelName} gives an opinion on each find a person will see." : "Use Claude Sonnet 5.5 over Anthropic's official API (found 19 of 24 known features, against 9 for Luna).",
+                new SecondaryButton("Use Claude Sonnet", action: () => App.SecondModelID = "anthropic/claude-sonnet-5-5")));
+        if (setup.Claude is { } claude && setup.ToolsReady)
+            rows.Add(SettingsPage.Row("Terminal Claude Code (optional)", problem ?? (connected == true
+                ? "Dighouse's MCP tools are also registered in Terminal Claude Code."
+                : "Also add Dighouse's tools to Terminal Claude Code if you like working there."),
+                new SecondaryButton(connected == true ? "Remove" : "Add to Terminal", action: () => _ = Change(claude, connected != true)) { IsEnabled = !busy }));
         return Pieces.Panel(Ui.V(0, rows.ToArray()));
     }
 
@@ -100,7 +72,7 @@ public sealed class SecondOrder : View
         foreach (var (id, i) in ids.Select((id, i) => (id, i)))
         {
             var model = choices.FirstOrDefault(c => c.Id == id);
-            UIElement? note = model is null ? Ui.Text("Not offered by the router on this PC.", 12, color: Theme.Faint)
+            UIElement? note = model is null ? Ui.Text("Not available until its API key or account is added.", 12, color: Theme.Faint)
                 : App.ModelCheck.TryGetValue(id, out var check) ? Ui.Text(check.text, 12, color: check.ok ? Theme.Dim : Theme.Amber, wrap: true)
                 : App.SecondFailed.TryGetValue(id, out var failed) ? Ui.Text("Did not answer last time: " + AppState.ShortReason(failed), 12, color: Theme.Amber, wrap: true) : null;
             var number = Ui.Box(Ui.Text($"{i + 1}", 11.5, Ui.Bold, Theme.Dim).Centre().Middle(), Theme.Ink(0.08), 10).Size(20, 20);
@@ -292,7 +264,7 @@ public sealed class KeyRow(string name, string service, string title, string fie
         if (saved && !adding)
         {
             right.Add(new SecondaryButton("Replace", action: () => { (value, said, adding) = ("", null, true); Later(); }).Named($"Replace the {field} for {title}"));
-            right.Add(new SecondaryButton("Remove", action: () => { Keys.Write(name, ""); said = null; Later(); }).Tip($"Takes the {field} off this PC.").Named($"Remove the {field} for {title}"));
+            right.Add(new SecondaryButton("Remove", action: () => { Keys.Write(name, ""); Dighouse.App.State.ReconcileModels(); said = null; Later(); }).Tip($"Takes the {field} off this PC.").Named($"Remove the {field} for {title}"));
         }
         else if (!adding) right.Add(new SecondaryButton("Add", action: () => { said = null; adding = true; Later(); }).Named($"Add the {field} for {title}"));
         var parts = new List<UIElement?> { Ui.H(12, Ui.V(2, Ui.H(8, Ui.Text(title, 13.5, Ui.Medium), state).Left(), Ui.Text(note, 12.5, color: Theme.Dim, wrap: true)).Fill(), Ui.H(8, right.ToArray())) };
@@ -324,6 +296,7 @@ public sealed class KeyRow(string name, string service, string title, string fie
         checking = false;
         if (taken == false) { said = ($"{service} did not accept this {field}. Copy it again and paste it whole.", true); Later(); return; }
         Keys.Write(name, key);
+        Dighouse.App.State.ReconcileModels();
         (value, adding) = ("", false);
         said = taken == true ? ($"{service} accepted the {field}.", false) : ($"Saved. {service} could not be reached to check it, so the next search will show whether it works.", false);
         Later();
@@ -437,21 +410,21 @@ public sealed class RunSettings : View
     protected override UIElement Build()
     {
         var (engine, setup) = (App.Engine, App.Setup);
-        Watch(App, nameof(AppState.Starting), nameof(AppState.ModelID), nameof(AppState.UserName));
+        Watch(App, nameof(AppState.Starting), nameof(AppState.Models), nameof(AppState.ModelID), nameof(AppState.UserName));
         Watch(engine, nameof(Engine.Ready), nameof(Engine.Models), nameof(Engine.Problem));
         Watch(setup, nameof(Setup.ToolsReady), nameof(Setup.ToolsBusy), nameof(Setup.Codex), nameof(Setup.Uv));
-        var routed = setup.OcxRunning || engine.Models.Any(m => m.Id.Contains('/'));
+        var harness = App.Claude.Ready ? engine.Account is null ? "Claude Code" : "Codex & Claude Code" : "Codex";
         var line = Pieces.Hairline().Margin(48, 0, 0, 0);   // aligns under the names
         var four = Pieces.Panel(Ui.V(0,
             Part(1, "You", "type what you want, in your own words.", true, App.UserName, null), line,
-            Part(2, "The model", "reads it and chooses the next step.", engine.Ready && !App.Starting ? true : null, App.Starting ? "Starting" : engine.Ready ? App.ModelName : "Waiting",
-                new SecondaryButton("Change", action: () => App.SettingsSection = SettingsSection.Account) { IsEnabled = engine.Ready }.Named("Change the model")),
+            Part(2, "The model", "reads it and chooses the next step.", App.ModelReady && !App.Starting ? true : null, App.Starting ? "Starting" : App.ModelReady ? App.ModelName : "Waiting",
+                new SecondaryButton("Change", action: () => App.SettingsSection = SettingsSection.Account) { IsEnabled = App.ModelReady }.Named("Change the model")),
             Pieces.Hairline().Margin(48, 0, 0, 0),
             // The short version here; About has the full one.
-            Part(3, "The engine", "is Codex, a program on this PC. It carries the step out.", setup.Codex is null ? false : App.Starting ? null : engine.Ready,
-                setup.Codex is null ? "Codex not found" : App.Starting ? "Starting" : engine.Ready ? "Codex " + AccountSettings.Version(setup.CodexVersion) : engine.Problem ?? "Not running",
+            Part(3, "The harness", "is Codex or Claude Code on this PC. It carries the step out.", App.ModelReady ? true : App.Starting ? null : false,
+                App.Claude.Ready ? harness : setup.Codex is null ? "Not set up" : App.Starting ? "Starting" : engine.Ready ? "Codex " + AccountSettings.Version(setup.CodexVersion) : engine.Problem ?? "Not running",
                 setup.Codex is null ? new PrimaryButton("Get Codex", action: () => Dighouse.App.OpenPage("https://github.com/openai/codex"))
-                    : new SecondaryButton("Restart", action: () => _ = App.Boot()) { IsEnabled = !App.Starting }.Tip("Use this after signing in to Codex or changing its settings. Running work stops.").Named("Restart the engine")),
+                    : new SecondaryButton("Restart", action: () => _ = App.Boot()) { IsEnabled = !App.Starting }.Tip("Use this after signing in or changing harness settings. Running work stops.").Named("Restart the engine")),
             Pieces.Hairline().Margin(48, 0, 0, 0),
             Part(4, "The tools", "do the work: fetch lidar, check a find, keep the record.", setup.ToolsReady ? true : setup.ToolsBusy ? null : false,
                 setup.ToolsReady ? $"{ToolGuide.ToolCount} ready" : setup.ToolsBusy ? "Preparing" : setup.Uv is null ? "Needs uv" : setup.ToolsProblem ?? "Not prepared",
@@ -460,24 +433,19 @@ public sealed class RunSettings : View
                     : new PrimaryButton("Prepare", action: async () => { await setup.PrepareTools(); await App.Boot(); })),
             Pieces.Hairline(),
             Ui.H(8, Glyph.Make("arrow.uturn.backward", 10 * Theme.Scale, medium: true, Theme.Faint), Ui.Text("The model reads each result and chooses again, until the work is done.", 12.5, color: Theme.Faint, wrap: true).Fill()).Margin(14, 8)));
-        var own = engine.Models.Count(m => AppState.OnThisAccount(m.Id));
-        var models = new List<UIElement?>
-        {
-            SettingsPage.Row(routed ? $"{own} with your ChatGPT sign-in, {engine.Models.Count - own} more through OpenCodex" : $"{engine.Models.Count} with your sign-in",
-                routed ? "OpenCodex is a router on this PC that adds other makers' models. The start of a model's name is the account it runs on."
-                    : "OpenCodex, a router you can add, brings other makers' models. Dighouse does not need it.",
-                new SecondaryButton("OpenCodex", "arrow.up.right", action: () => Dighouse.App.OpenPage("https://github.com/lidge-jun/opencodex"))),
-        };
-        if (engine.Ready)
-            models.Add(new Flow([.. Makers(engine.Models).Select(m => (UIElement)Ui.Box(Ui.H(6, Ui.Text(m.family, 12, Ui.Medium), Ui.Text($"{m.count}", 12, color: Theme.Faint)),
+        var models = new List<UIElement?> { SettingsPage.Row($"{App.Models.Count} official models across {harness}",
+            Keys.Read("anthropic_api_key").Length > 0 ? "Anthropic's official API is also connected for Claude second opinions and bulk tile screening."
+            : "Dighouse connects directly to official provider endpoints and never routes through third-party proxies.", null) };
+        if (App.Models.Count > 0)
+            models.Add(new Flow([.. Makers(App.Models).Select(m => (UIElement)Ui.Box(Ui.H(6, Ui.Text(m.family, 12, Ui.Medium), Ui.Text($"{m.count}", 12, color: Theme.Faint)),
                 Theme.Ink(0.06), 12, new Thickness(10, 0, 10, 0)).Size(height: 24))]).Margin(14, 0, 14, 12));
         models.Add(Pieces.Hairline());
         models.Add(SettingsPage.Row("The web", "The agent can search the web and read pages and PDFs that need no sign-in.", SettingsPage.StatusWord(true, "On")));
         return Ui.V(14,
-            SettingsPage.GroupTitle("When you ask for something", SettingsPage.StatusWord(engine.Ready && setup.ToolsReady ? true : App.Starting ? null : false,
-                engine.Ready && setup.ToolsReady ? "All four are ready" : App.Starting ? "Starting" : "Something is not ready")),
+            SettingsPage.GroupTitle("When you ask for something", SettingsPage.StatusWord(App.ModelReady && engine.ToolsReady ? true : App.Starting ? null : false,
+                App.ModelReady && engine.ToolsReady ? "All four are ready" : App.Starting ? "Starting" : "Something is not ready")),
             four,
-            SettingsPage.GroupTitle("Models you can use", engine.Ready ? SettingsPage.StatusWord(true, $"{engine.Models.Count} in all") : null),
+            SettingsPage.GroupTitle("Models you can use", App.Models.Count > 0 ? SettingsPage.StatusWord(true, $"{App.Models.Count} in all") : null),
             Pieces.Panel(Ui.V(0, models.ToArray())));
     }
 
@@ -490,5 +458,91 @@ public sealed class RunSettings : View
         words.Inlines.Add(new Run { Text = " " + role, Foreground = Theme.Dim });
         return Ui.H(12, Ui.Box(Ui.Text($"{number}", 11.5, Ui.Bold, Theme.Tan).Centre().Middle(), Theme.Brush("tan", 0.14), 11).Size(22, 22), words.Fill(), SettingsPage.StatusWord(ok, status), action)
             .Margin(14, 8).MinHeight(46);
+    }
+}
+
+/// The same login and fallback in Welcome and Settings.
+public sealed class ClaudeLogin(bool welcome = false) : View
+{
+    static AppState App => Dighouse.App.State;
+    string? problem;
+    protected override UIElement Build()
+    {
+        var h = App.Claude;
+        Watch(h, nameof(ClaudeHarness.Ready), nameof(ClaudeHarness.SigningIn), nameof(ClaudeHarness.SignInUrl), nameof(ClaudeHarness.UsageLeft));
+        async Task Run(Func<Task> action)
+        {
+            problem = null;
+            try { await action(); App.ReconcileModels(); }
+            catch (Exception e) when (e is EngineError or IOException or TimeoutException or System.ComponentModel.Win32Exception) { problem = e.Message; }
+            Later();
+        }
+        var title = welcome ? "A Claude account (Claude Code)" : "Claude (Claude Code)";
+        var note = h.Ready ? $"Signed in as {h.Account}. {h.Plan}" : App.Setup.Claude is null
+            ? welcome ? "Install Claude Code to sign in with your Claude plan and search right inside Dighouse." : "Install Claude Code to sign in with your Claude plan, or paste an Anthropic API key below for second opinions."
+            : welcome ? "Claude Code is on this PC. Sign in in your browser to chat and search with Claude right inside Dighouse."
+            : "Sign in with your Claude plan in your browser to chat and search with Claude inside Dighouse.";
+        var parts = new List<UIElement?> {
+            App.Setup.Claude is null ? Ui.Text("Claude Code is not on this PC", 12.5, color: Theme.Faint).Margin(14) : null,
+            SettingsPage.Row(title, problem ?? note, App.Setup.Claude is null
+                ? new SecondaryButton("Get Claude Code", action: () => Dighouse.App.OpenPage("https://code.claude.com/docs/en/setup"))
+                : h.Ready ? new SecondaryButton("Sign out", action: () => _ = Run(h.SignOut))
+                : h.SigningIn ? new DigIndicator() : new SecondaryButton("Sign in with Claude", action: () => _ = Run(h.SignIn))
+                    .Tip("Opens Anthropic's official sign-in page via Claude Code. Dighouse never sees your password.")) };
+        if (h.Ready) parts.Add(Ui.Text("Runs interactive searches right inside Dighouse on Anthropic's own Claude Code harness. Dighouse never sees your password.", 12.5, color: Theme.Dim, wrap: true).Margin(14));
+        if (h.Ready && h.UsageLeft is { } left) parts.Add(Ui.Text($"{left}% of your Claude usage window is left.", 12.5).Margin(14));
+        if (h.SigningIn)
+        {
+            var code = new PasswordBox { PlaceholderText = welcome ? "Paste code from browser if prompted" : "Paste code from browser" };
+            parts.Add(Ui.V(6, Ui.Text(h.SignInUrl is null ? "Finish signing in in your browser. If Anthropic shows a code, paste it below."
+                : "Finish signing in in your browser, then paste the code Anthropic shows below.", 13, wrap: true), code,
+                Ui.H(6, new SecondaryButton("Submit", action: () => { h.SubmitCode(code.Password); code.Password = ""; }),
+                    h.SignInUrl is { } url ? new SecondaryButton("Open browser", action: () => Dighouse.App.OpenPage(url)) : null,
+                    new SecondaryButton("Cancel", action: h.CancelSignIn))).Margin(14));
+        }
+        return Ui.V(0, parts.ToArray());
+    }
+}
+
+public sealed class LocalVision : View
+{
+    string? note;
+    protected override UIElement Build()
+    {
+        var url = Pieces.Field("http://localhost:11434/v1");
+        url.Text = Keys.Read("local_base_url");
+        var model = Pieces.Field("Model name (e.g. qwen2.5-vl)");
+        model.Text = Keys.Read("local_model");
+        var app = Dighouse.App.State;
+        var status = Ui.Text(note ?? "", 12.5, color: Theme.Dim, wrap: true);
+        async Task Save()
+        {
+            if (Keys.LocalUrl(url.Text) is not { } local || model.Text.Trim().Length == 0)
+            {
+                note = "Enter a loopback URL and a model name. Port 10100 is reserved.";
+                status.Text = note;
+                return;
+            }
+            Keys.Write("local_base_url", local.AbsoluteUri.TrimEnd('/'));
+            Keys.Write("local_model", model.Text);
+            try
+            {
+                using var web = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(3) };
+                using var response = await web.GetAsync(local.AbsoluteUri.TrimEnd('/') + "/models");
+                note = response.IsSuccessStatusCode ? $"Connected to {local.AbsoluteUri}." : $"Local server answered {(int)response.StatusCode}.";
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+            { note = "Saved. Start your local server before running bulk screening or second opinions."; }
+            app.ReconcileModels();
+            Later();
+        }
+        var actions = Ui.H(8, new SecondaryButton("Save", action: () => _ = Save()),
+            Keys.Read("local_model").Length > 0 ? new SecondaryButton("Use for opinions", action: () => app.SecondModelID = "local/" + Keys.Read("local_model")) : null,
+            Keys.Read("local_model").Length > 0 ? new SecondaryButton("Remove", action: () => {
+                Keys.Write("local_model", ""); Keys.Write("local_base_url", ""); note = null; app.ReconcileModels(); Later();
+            }) : null);
+        return Pieces.Panel(Ui.V(8, Ui.Text("Local vision model", 15, Ui.Semibold), Ui.Text("Optional · Ollama, LM Studio or MLX", 13),
+            Ui.Text("Runs bulk tile screening and second opinions on this PC with zero API spend and zero account risk.", 12.5, color: Theme.Dim, wrap: true),
+            url, model, actions, status).Margin(14));
     }
 }

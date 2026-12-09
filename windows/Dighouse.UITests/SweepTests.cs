@@ -51,7 +51,7 @@ public class SweepTests
     /// Never clicked by the sweep.
     static readonly Regex Left = new(
         @"^(Minimize|Maximize|Close|Restore|Attach)$|Delete|Remove|Clear|Publish|Move to|Report|Uninstall|GitHub|Discord|Get Claude Code|Sign in|Sign out|API key|" +
-        @"Leave|…$|\.\.\.$|Open in Maps|in File Explorer|^Show$|^Choose|Export|Open in your browser|OpenCodex|Restart|Stop|^Vertical|^Horizontal|" +
+        @"Leave|…$|\.\.\.$|Open in Maps|in File Explorer|^Show$|^Choose|Export|Open in your browser|Add to Terminal|Open download folder|Update now|Restart|Stop|^Vertical|^Horizontal|" +
         @"Find and report|Only look|^Next|Find something|Start|Search this properly|Test it blind|second opinions|Ask the agent|Send|Open the welcome guide|" +
         @"Cahokia|Newark|Saxony|Huron|Serpent|Check GPT|^Check ");
 

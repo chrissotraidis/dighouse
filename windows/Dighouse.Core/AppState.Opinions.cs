@@ -50,7 +50,21 @@ public sealed partial class AppState
     public Dictionary<string, string> SecondFailed { get; } = [];
 
     /// Every model a second opinion can be asked of: the engine's that read images, and Claude through Claude Code.
-    public List<ModelInfo> OpinionChoices => [.. Engine.Models.Where(m => m.ReadsImages), .. Setup.Claude is not null ? ModelInfo.ClaudeCode : []];
+    public List<ModelInfo> OpinionChoices
+    {
+        get
+        {
+            List<ModelInfo> list = [];
+            if (Keys.Read("anthropic_api_key").Length > 0)
+                list.AddRange([ModelInfo.Vision("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5 (Anthropic API)"), ModelInfo.Vision("anthropic/claude-haiku-5-5", "Claude Haiku 5.5 (Anthropic API)")]);
+            if (Keys.Read("openai_api_key").Length > 0)
+                list.AddRange([ModelInfo.Vision("openai/gpt-6-luna", "GPT-6 Luna (OpenAI API)"), ModelInfo.Vision("openai/gpt-5.4-mini", "GPT-5.4 mini (OpenAI API)")]);
+            if (Keys.LocalUrl(Keys.Read("local_base_url")) is not null && Keys.Read("local_model") is { Length: > 0 } local)
+                list.Add(ModelInfo.Vision("local/" + local, local + " (Local server)"));
+            if (Engine.Account is not null) list.AddRange(Engine.Models.Where(m => m.ReadsImages));
+            return list;
+        }
+    }
 
     /// The models a second opinion is asked of, in order: the person's choice, then Dighouse's order, keeping only
     /// models on offer that read images and have not failed this run.
@@ -62,9 +76,9 @@ public sealed partial class AppState
             var chosen = new[] { SecondModelID }.OfType<string>().Concat(ModelInfo.SecondOpinionOrder)
                 .Where(id => offered.Contains(id) && !SecondFailed.ContainsKey(id)).Distinct().ToList();
             if (chosen.Count > 0) return chosen;
-            // With only a ChatGPT sign-in (no OpenCodex), every model comes from one maker: ask a different one than the
+            // With only a ChatGPT sign-in (no direct API), every model comes from one maker: ask a different one than the
             // agent's, and say on the record that it is from the same maker.
-            return Engine.Models.Where(m => m.ReadsImages && m.Id != (ModelID ?? Engine.DefaultModel) && !SecondFailed.ContainsKey(m.Id)).Select(m => m.Id).Take(2).ToList();
+            return OpinionChoices.Where(m => m.ReadsImages && m.Id != (ModelID ?? Engine.DefaultModel) && !SecondFailed.ContainsKey(m.Id)).Select(m => m.Id).Take(2).ToList();
         }
     }
 
@@ -80,27 +94,14 @@ public sealed partial class AppState
     /// After the model list loads: a saved model that is no longer offered (Google's, for one) is replaced.
     public void ReconcileModels()
     {
-        if (Engine.Models.Count == 0) return;
-        var offered = Engine.Models.Select(m => m.Id).ToHashSet();
-        var notes = new List<string>();
-        if (ModelID is { } id && (!offered.Contains(id) || ModelInfo.Unsupported(id)))
-        {
-            ModelID = null;
-            notes.Add($"The agent model {id} is no longer offered, so the default model runs searches now.");
-        }
-        if (SecondModelID is null || !OpinionChoices.Any(m => m.Id == SecondModelID) || ModelInfo.Unsupported(SecondModelID ?? ""))
-        {
-            var old = SecondModelID;
-            if (ModelInfo.SecondOpinionOrder.FirstOrDefault(next => Engine.Models.Any(m => m.Id == next && m.ReadsImages)) is { } next)
-            {
-                SecondModelID = next;
-                // A first choice on a new PC is the default, not news; only a model that went away is said.
-                if (old is not null) notes.Add($"The second opinion model {old} is no longer offered, so Dighouse chose {SecondModelName}. You can change it here.");
-            }
-        }
-        var kept = RecentModels.Where(m => offered.Contains(m) && !ModelInfo.Unsupported(m)).ToList();
-        if (kept.Count != RecentModels.Count) RecentModels = kept;
-        if (notes.Count > 0) ModelNotice = string.Join(" ", notes);
+        ModelNotice = null;
+        var offered = Models.Select(m => m.Id).ToHashSet();
+        if (!Starting && ModelID is { } id && !offered.Contains(id)) ModelID = Models.FirstOrDefault()?.Id;
+        if (!OpinionChoices.Any(m => m.Id == SecondModelID))
+            SecondModelID = ModelInfo.SecondOpinionOrder.FirstOrDefault(id => OpinionChoices.Any(m => m.Id == id)) ?? OpinionChoices.FirstOrDefault()?.Id;
+        if (!Starting) RecentModels = RecentModels.Where(offered.Contains).ToList();
+        Changed(nameof(Models));
+        Changed(nameof(ModelReady));
     }
 
     /// One find to ask a second opinion about, in any project folder.
@@ -134,9 +135,8 @@ public sealed partial class AppState
     public string? OpinionsWaiting { get => opinionsWaiting; private set => Set(ref opinionsWaiting, value); }
     bool opinionsRecheck;
 
-    /// Whether a model's opinions are billed to the account whose usage the engine reports: the engine's own models, and
-    /// the router's "primary" account, which is the same sign-in.
-    public static bool OnThisAccount(string model) => !model.Contains('/') || model.StartsWith("primary/");
+    /// True for models billed to the active Codex account.
+    public static bool OnThisAccount(string model) => !model.Contains('/');
 
     /// False, and second opinions wait, while the account they use has less than the floor left. Checked again every five
     /// minutes; they carry on by themselves once there is room.
@@ -167,7 +167,7 @@ public sealed partial class AppState
 
     void NextSecondLook()
     {
-        if (SecondLookBusy is not null || SecondLookQueue.Count == 0 || !RoomForOpinions()) return;
+        if ((!DirectOpinions && !Engine.IsApiKey) || SecondLookBusy is not null || SecondLookQueue.Count == 0 || !RoomForOpinions()) return;
         if (DirectOpinions && Store.Current?.Path is { } path)
         {
             var ids = SecondLookQueue.Take(40).ToList();
@@ -225,14 +225,10 @@ public sealed partial class AppState
         if (DirectOpinions) AskDirect([look]); else AskLook(look);
     }
 
-    /// Whether second opinions go straight to the model through the OpenCodex router (each find's ground 120 m around
-    /// it, the views the reviewer rating used), rather than through an agent chat per find: seconds instead of most of a
-    /// minute. Without the router, the chat is used as before.
-    // -chatOpinions YES keeps the agent chat, for comparing the two ways.
+    /// Use the paid API or local server selected for bulk opinions.
     bool DirectOpinions => !Settings.Shared.Bool("chatOpinions") && SecondOpinionModels.FirstOrDefault() is { } first && AskedDirectly(first);
 
-    /// Whether a model is asked straight, without an agent chat: Claude through Claude Code, or a model through the router.
-    bool AskedDirectly(string id) => ModelInfo.ViaClaudeCode(id) || (Setup.OcxRunning && id.Contains('/'));
+    bool AskedDirectly(string id) => ModelInfo.Direct(id);
 
     /// Ask for second opinions on finds in one project folder, a few at a time, through the tools. A model that fails is
     /// set aside for this run, as in the chat path; each record names the model that answered.
@@ -276,7 +272,7 @@ public sealed partial class AppState
     void AskLook(SecondLookItem look)
     {
         // Claude Code's models are asked only straight, through the tools; an agent chat runs on the engine's own models.
-        if (SecondOpinionModels.FirstOrDefault(m => !ModelInfo.ViaClaudeCode(m)) is not { } model || SecondLookBusy is not null) return;
+        if (SecondOpinionModels.FirstOrDefault(m => !ModelInfo.Unsupported(m)) is not { } model || SecondLookBusy is not null) return;
         var modelName = SecondOpinionLabel(model);
         SecondLookBusy = look.Id;
         SetProblem(look.Id, null);
@@ -299,7 +295,7 @@ public sealed partial class AppState
                 secondLooks[id] = look.Id;
                 secondLookModel[id] = model;
                 secondLookOf[id] = look;
-                // The same pictures the router path sends, the find ringed, made by the tools and handed over as images.
+                // The same pictures the direct API path sends, the find ringed, made by the tools and handed over as images.
                 var made = await Engine.CallTool("opinion_pictures", new JsonObject { ["project"] = look.Path, ["candidate"] = look.Id });
                 var input = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = prompt });
                 foreach (var picture in Json.ParseObject(made).Strs("pictures")) input.Add(new JsonObject { ["type"] = "localImage", ["path"] = picture });
@@ -325,7 +321,7 @@ public sealed partial class AppState
 
     void NextSessionLook()
     {
-        if (SecondLookBusy is not null || SecondLookQueue.Count > 0 || SessionLooks.Count == 0 || !RoomForOpinions()) return;
+        if ((!DirectOpinions && !Engine.IsApiKey) || SecondLookBusy is not null || SecondLookQueue.Count > 0 || SessionLooks.Count == 0 || !RoomForOpinions()) return;
         if (DirectOpinions)
         {
             var path = SessionLooks[0].Path;
@@ -345,6 +341,7 @@ public sealed partial class AppState
     /// The folders are read in the background: a sweep's 8,065 finds took 1.4 s to read, which froze the window.
     public void AskSecondOpinions(IReadOnlyList<string> folders)
     {
+        if (!DirectOpinions && !Engine.IsApiKey) return;
         _ = Queue();
 
         async Task Queue()

@@ -19,7 +19,7 @@ public class WelcomeTests
         app.Press("Get started");
         Assert.True(app.Says("68 tools that fetch lidar, check finds and keep records."));
         Assert.True(app.Says("Signed in as person@example.org.", 30));
-        Assert.True(app.Shows("Step 1, The agent engine: done"));
+        Assert.True(app.Shows("Step 1, The agent harness: done"));
         Assert.True(app.Shows("Step 2, The archaeology tools: done"));
         Assert.True(app.Shows("Step 3, A model to think with: done"));
         app.Picture($"welcome-2-earth-{tag}");
@@ -46,7 +46,7 @@ public class WelcomeTests
         app.Press("Settings");
         // Settings opens on the account: who is signed in, and the models that search and check.
         Assert.True(app.Says("Signed in as person@example.org"));
-        Assert.True(app.Says("Runs the search and looks at every tile, so it must read images."));
+        Assert.True(app.Says("Runs on Codex. Must read images to look at tiles."));
         Assert.True(app.Says("Sees each find on its own, without the agent's verdict."));
         app.Picture("settings-account-1440");
         app.Press("Data and keys");

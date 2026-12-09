@@ -50,18 +50,88 @@ public sealed partial class Updates : Observable
 
     static readonly HttpClient web = new() { Timeout = TimeSpan.FromSeconds(10), DefaultRequestHeaders = { { "User-Agent", "Dighouse" }, { "Accept", "application/vnd.github+json" } } };
 
-    public async Task Check()
+    bool downloading;
+    public bool Downloading { get => downloading; private set => Set(ref downloading, value); }
+    public string? DownloadFolder { get; private set; }
+
+    static async Task<HttpResponseMessage> Asset(HttpClient client, Uri uri)
+    {
+        for (int redirects = 0; redirects <= 5; redirects++)
+        {
+            if (uri.Scheme != "https" || uri.Port != 443 || uri.UserInfo.Length != 0 ||
+                uri.Host is not ("github.com" or "release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
+                throw new EngineError("Update download redirected outside GitHub and was refused.");
+            var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+            if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } next)
+            { response.Dispose(); uri = new Uri(uri, next); continue; }
+            if (response.IsSuccessStatusCode) return response;
+            response.Dispose();
+            throw new EngineError("GitHub did not hand out the update file.");
+        }
+        throw new EngineError("Too many update redirects.");
+    }
+
+    // Verify the Windows installer against the manifest published with both platform builds.
+    // Windows presents its normal publisher confirmation when the person opens Setup.exe.
+    public async Task Download(HttpMessageHandler? transport = null)
+    {
+        if (Downloading || Newer is not { file: not null } release) return;
+        var tag = release.version;
+        if (!Regex.IsMatch(tag, @"^v?[0-9]+(?:\.[0-9]+){1,3}$")) return;
+        var root = new Uri($"https://github.com/{Repository}/releases/download/{tag}/");
+        if (release.file != new Uri(root, SetupName).AbsoluteUri) { CheckedNote = "GitHub did not hand out the update file."; return; }
+        Downloading = true;
+        DownloadFolder = null;
+        var folder = Path.Combine(Paths.Support, "Updates", tag);
+        var temp = Path.Combine(folder, Guid.NewGuid() + ".download");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            using var client = transport is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(transport, false);
+            CheckedNote = $"Downloading Dighouse {tag.TrimStart('v')}…";
+            using var sums = await Asset(client, new Uri(root, "SHA256SUMS"));
+            var manifest = await sums.Content.ReadAsStringAsync();
+            var expected = Regex.Match(manifest, @"(?m)^([0-9A-Fa-f]{64}) [ *]" + Regex.Escape(SetupName) + @"\r?$");
+            if (!expected.Success) throw new EngineError("The release did not include the Windows installer checksum.");
+            using var asset = await Asset(client, new Uri(root, SetupName));
+            await using (var file = File.Create(temp))
+            {
+                await asset.Content.CopyToAsync(file);
+                file.Position = 0;
+                CheckedNote = "Verifying checksum…";
+                var digest = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(file));
+                if (!digest.Equals(expected.Groups[1].Value, StringComparison.OrdinalIgnoreCase))
+                    throw new EngineError("Update failed checksum verification and was discarded.");
+            }
+            File.Move(temp, Path.Combine(folder, SetupName), true);
+            DownloadFolder = folder;
+            CheckedNote = "Verified. Open the download folder and run the Windows installer.";
+        }
+        catch (Exception e) when (e is EngineError or IOException or HttpRequestException or TaskCanceledException or UnauthorizedAccessException)
+        { CheckedNote = e.Message; }
+        finally
+        {
+            Downloading = false;
+            try { File.Delete(temp); } catch (IOException) { }
+        }
+    }
+
+    string? checkedNote;
+    public string? CheckedNote { get => checkedNote; private set => Set(ref checkedNote, value); }
+    public async Task Check(bool force = false)
     {
         var settings = Settings.Shared;
         // -fakeLatest 9.9.9 shows the line without a release, for checking it.
         if (settings.String("fakeLatest") is { Length: > 0 } fake)
         {
-            Newer = IsNewer(fake, Current) ? (fake, $"https://github.com/{Repository}/releases", $"https://github.com/{Repository}/releases/download/v{fake.TrimStart('v', 'V')}/{SetupName}") : null;
+            Newer = IsNewer(fake, Current) ? ("v" + fake.TrimStart('v', 'V'), $"https://github.com/{Repository}/releases", $"https://github.com/{Repository}/releases/download/v{fake.TrimStart('v', 'V')}/{SetupName}") : null;
+            if (force) CheckedNote = Newer is null ? $"You have the latest version ({Current})." : $"Dighouse {fake} is out.";
             return;
         }
-        if (!On) { Newer = null; return; }
+        if (force) CheckedNote = "Checking…";
+        if (!force && !On) { Newer = null; return; }
         // A kept answer for a day: one request a day, from one address, is all GitHub sees.
-        if (settings.String("latestVersion") is { Length: > 0 } kept && settings.String("latestPage") is { Length: > 0 } keptPage
+        if (!force && settings.String("latestVersion") is { Length: > 0 } kept && settings.String("latestPage") is { Length: > 0 } keptPage
             && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - (settings.Number("latestChecked") ?? 0) < 86_400)
         {
             Newer = IsNewer(kept, Current) ? (kept, keptPage, settings.String("latestFile") is { Length: > 0 } keptFile ? keptFile : null) : null;
@@ -71,15 +141,16 @@ public sealed partial class Updates : Observable
         try
         {
             var info = Json.Parse(await web.GetStringAsync($"https://api.github.com/repos/{Repository}/releases/latest"));
-            if (info.Str("tag_name") is not { } tag || info.Str("html_url") is not { } page) return;
+            if (info.Str("tag_name") is not { } tag || info.Str("html_url") is not { } page) throw new HttpRequestException();
             var file = SetupFile(info?["assets"] as JsonArray);
             settings.Set("latestVersion", tag);
             settings.Set("latestPage", page);
             settings.Set("latestFile", file ?? "");
             settings.Set("latestChecked", (double)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             Newer = IsNewer(tag, Current) ? (tag, page, file) : null;
+            if (force) CheckedNote = Newer is null ? $"You have the latest version ({Current})." : $"Dighouse {tag} is out.";
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { if (force) CheckedNote = "Could not check GitHub right now."; }
     }
 }
 
