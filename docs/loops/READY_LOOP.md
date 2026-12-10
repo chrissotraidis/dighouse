@@ -29,6 +29,12 @@ Under `D:\DighouseDev\tmp`: `frame\frame.ps1` (place a window, drag, double clic
 
 Newest first.
 
+- **2026-12-09, Windows 0.3.0 release check.** [PR #42](https://github.com/chrissotraidis/dighouse/pull/42) was squash-merged. The release tag points to `235db996b02abdc309ef42cb334217dd29723848`.
+  - The [tag workflow](https://github.com/chrissotraidis/dighouse/actions/runs/48473258384) built the Windows installer. A download from the draft matched GitHub’s SHA-256, `5c1ad843abe50d0456d12b06cf84b6c79be7300ea0a120513ccf9b20c24389a0`. The app inside reported 0.3.0 and the full tagged commit.
+  - The Windows QA script passed all 92 logic tests, all 42 UI tests together and all parity checks. The offline Python suite passed 101 tests with two skipped and ten live tests deselected. In an empty app home the opt-in test installed the real engine and tools, restarted setup, called a place lookup while signed out and found all 68 tools. The one-tile smoke test scored 1 of 1. The 13-site blind benchmark for the Python agent remains open.
+  - An upgrade over the open app failed once when Setup could not rename the installation folder. The same two installers succeeded on a repeat. A fresh run of `windows/scripts/check-update.ps1` on the tagged publish folder also passed and uninstalled the test copy. The release notes advise closing Dighouse before updating.
+  - The download check above covers the draft. After publication, repeat it on the public latest-release URL and compare both downloads with the release manifest.
+
 - **2026-12-03, fourth pass: the real engine, a fresh home, full screen.** Branch `codex/fullscreen`. Seen on this PC:
   - **The live tests** against the real data services: 10 passed. **The smoke test:** one tile end to end in 56 s, slice 27.3 m, blind score 1 of 1. **The tool server** lists 68 tools. **The real engine** with the low-cost model (primary / 6.1 Terra): a Dighouse tool answered, a write inside the chat's folder worked, and a write outside it was refused, as the sandbox should.
   - **A first run of the installed app on an empty home**, with nothing stood in: the engine was found and the tools prepared in about 5 minutes, the three ways to sign in showed, a wrong API key was refused in plain words ("OpenAI did not accept the key"), and Sign in with ChatGPT opened OpenAI's page in the browser and the guide said to finish there. The sign-in itself was not finished: that is Chris's to do on a PC that has never signed in.
