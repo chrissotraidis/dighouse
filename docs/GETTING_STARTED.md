@@ -5,7 +5,7 @@ Dighouse helps you look for earthworks and other remains that may not be on reco
 ## What you need
 
 - A Mac with Apple silicon (M1 or later) and macOS 14 or later, or a 64-bit PC with Windows 10 or 11.
-- A ChatGPT account that can use Codex. Searches use your account's models and its usage.
+- For interactive searches in 0.3.0, a ChatGPT plan with Codex, an OpenAI API key, or a Claude plan with Claude Code installed.
 - An internet connection. A search downloads a few megabytes of ground for each square km.
 
 ## Which account
@@ -16,7 +16,7 @@ Dighouse helps you look for earthworks and other remains that may not be on reco
 | An OpenAI API key | Interactive searches and unattended **Find something** sessions | Fast direct OpenAI API second opinions and bulk tile screening | Billed per use by OpenAI. Not measured yet. |
 | A Claude plan (with Claude Code) | Interactive searches right inside Dighouse on Anthropic's official Claude Code harness (or from Terminal Claude Code) | Add an Anthropic API key (or local model) for fast bulk screening and batch second opinions | Uses your Claude plan's usage. |
 | An Anthropic API key | Pair with ChatGPT, OpenAI or Claude Code | Fast direct Claude Sonnet 5.5 / Haiku 5.5 second opinions and bulk tile screening over Anthropic's official API (with prompt caching) | Billed per use by Anthropic (or bundled Max/Team API credits). |
-| A local vision model (Ollama, LM Studio, MLX) | Pair with ChatGPT, OpenAI or Claude Code | Free offline bulk tile screening and second opinions on this Mac (Settings, Account and models, Local vision model) | $0 API spend. |
+| A local vision model (Ollama, LM Studio, MLX) | Pair with ChatGPT, OpenAI or Claude Code | Free offline bulk tile screening and second opinions on your computer (Settings, Account and models, Local vision model) | $0 API spend. |
 | Claude Code or Codex, without the app | The tools run in either, on any computer with Python ([SETUP.md](SETUP.md#if-you-use-claude)) | Ask the agent, or set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Your plan or API key. |
 
 To protect your accounts from provider restrictions, each subscription stays on its own official harness: ChatGPT runs only interactively in Codex, Claude plans run only in Claude Code, and Dighouse never routes through third-party proxies such as OpenCodex or spawns `claude -p` batches. For direct API keys, Settings lets you set a per-project **API spend limit** (default $5) so bulk screening and second opinions stop before spending past it. Dighouse also watches a ChatGPT plan's usage: interactive second opinions wait while less than 20% is left, and a running session closes below 10%.
@@ -38,7 +38,7 @@ To build it yourself instead, see [SETUP.md](SETUP.md).
 Dighouse opens on a guide of three steps:
 
 1. **Welcome.** What Dighouse does. While you read, it fetches what it runs on: OpenAI's Codex engine from its GitHub releases, into Dighouse's own folder, if your computer has none, and its archaeology tools. The first time takes a few minutes: on a Windows PC with nothing installed it downloaded about 330 MB and took about five minutes. Get started can be pressed while it works. A downloaded Dighouse carries everything the tools need.
-2. **Set up.** Give it a model to think with. Press **Sign in with ChatGPT** and sign in in your browser (Dighouse never sees your password), or paste an OpenAI API key. Then pick the model that runs the search. It must be able to read images. With a Claude plan and Claude Code, press **Use Claude Code** instead: Claude Code gets Dighouse's tools and runs the search, and you decide the finds in the app.
+2. **Set up.** Give it a model to think with. Press **Sign in with ChatGPT** and sign in in your browser (Dighouse never sees your password), or paste an OpenAI API key. Then pick the model that runs the search. It must be able to read images. With a Claude plan and Claude Code installed, press **Sign in with Claude** to search inside Dighouse.
 3. **First search.** **Start the guided search** takes you through one real search at Serpent Mound, a step at a time.
 
 ## Your first search
@@ -46,7 +46,7 @@ Dighouse opens on a guide of three steps:
 There are two good first steps.
 
 - **The first project at Serpent Mound**, about ten minutes, one step at a time: get the ground, look at it, open a find, read its record and decide what it is.
-- **Find something.** Press it on Home and choose how long (an hour is a good start). The agent picks a region with open lidar and little on record, preferring one where a site register is open, names a project after it, and searches it area by area. Every tile is looked at in bulk by a low-cost model, then the agent looks closely where something showed, measures each find, checks open maps and the records, and searches what is published. You can watch, steer or stop it at any point.
+- **Find something.** Sign in to Codex with an OpenAI API key, then press **Find something** on Home and choose how long to run. The agent picks a region with open lidar and little on record, preferring one where a site register is open, names a project after it, and searches it area by area. Every tile is looked at in bulk by a low-cost model, then the agent looks closely where something showed, measures each find, checks open maps and the records, and searches what is published. You can watch, steer or stop it at any point.
 
 At the top of every project, a line says what a search there can do:
 

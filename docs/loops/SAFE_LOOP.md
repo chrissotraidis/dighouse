@@ -12,8 +12,8 @@ In 2026 both Anthropic and OpenAI tightened enforcement against third-party apps
 
 ## Decisions
 
-- **Same harness for subscriptions.** A ChatGPT subscription runs only in OpenAI's official Codex engine for interactive work. A Claude subscription runs only in Anthropic's official Claude Code CLI through Dighouse's MCP server (`Add to Claude Code`), with Decide and the workbench in Dighouse. Dighouse never routes one provider's subscription through another provider's harness.
-- **Official APIs for automated work.** Bulk tile screening (`look_at_tiles`), direct second opinions (`ask_second_opinions`) and unattended timed sessions (`Find something`) run only through official pay-as-you-go APIs (OpenAI API key, Anthropic API key) or a local OpenAI-compatible server the person explicitly configures (such as Ollama or LM Studio).
+- **Same harness for subscriptions.** A ChatGPT subscription runs only in OpenAI's official Codex engine for interactive work. A Claude subscription uses Anthropic's official Claude Code CLI for chat inside Dighouse. **Add to Claude Code** also makes the archaeology tools available in terminal sessions. Dighouse never routes one provider's subscription through another provider's harness.
+- **Official APIs for automated work.** Bulk tile screening (`look_at_tiles`) and direct second opinions (`ask_second_opinions`) use the OpenAI or Anthropic API, or a local vision server chosen in Settings. Unattended **Find something** sessions require Codex to be signed in with an OpenAI API key.
 - **Isolated engine state.** Dighouse keeps its own `auth.json` under `~/Library/Application Support/Dighouse/Codex` instead of symlinking `~/.codex/auth.json`. It never imports proxy `model_providers`, `openai_base_url` or third-party model catalogs from `~/.codex/config.toml`.
 - **Two phases.** Phase 1 (`S1` to `S6`) ships immediately as a protective release (`0.3.0`) with one-click verified updates so existing users can upgrade right away. Phase 2 (`S7` to `S9`) replaces `codex app-server` with a provider-agnostic Python agent loop aligned with [WINDOWS_LOOP.md](WINDOWS_LOOP.md).
 

@@ -243,7 +243,7 @@ Yes. Dighouse is free and open source under the Apache 2.0 licence. The AI runs 
 <details>
 <summary><b>How much of my ChatGPT usage does a search take?</b></summary>
 
-It depends on the model and how long the search runs. On the maintainer's plan, an hour of **Find something** in Norway used about 2% of the account's usage limit. Your plan's limits may differ. The chat box shows how much you have left, and you can stop a search at any time.
+It depends on the model and how long the search runs. In 0.3.0, interactive Codex searches use your ChatGPT plan when you sign in with ChatGPT. Unattended **Find something** searches use an OpenAI API key and are billed per use. The chat box shows how much you have left, and you can stop a search at any time.
 </details>
 
 <details>
@@ -261,7 +261,7 @@ No. Download the app from the release page and open it. A GitHub account is only
 <details>
 <summary><b>Which AI does it use?</b></summary>
 
-Inside the app, Dighouse runs each provider on its own official harness: OpenAI's Codex engine for ChatGPT accounts and OpenAI API keys, and Anthropic's Claude Code CLI for Claude accounts. Every model picker clearly shows which harness is running (`Codex` or `Claude Code`) and your remaining usage. Direct OpenAI and Anthropic API keys (or a local Ollama/LM Studio/MLX server) unlock fast bulk tile screening, cross-maker second opinions and unattended timed runs. Dighouse never uses third-party proxy routers.
+Inside the app, Dighouse runs each provider on its own official harness: OpenAI's Codex engine for ChatGPT accounts and OpenAI API keys, and Anthropic's Claude Code CLI for Claude accounts. Every model picker clearly shows which harness is running (`Codex` or `Claude Code`) and your remaining usage. An OpenAI or Anthropic API key, or a local vision server, can handle bulk tile screening and second opinions. Unattended **Find something** runs require signing in to Codex with an OpenAI API key. Dighouse never uses third-party proxy routers.
 </details>
 
 <details>
