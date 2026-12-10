@@ -384,7 +384,7 @@ def publish_problems(root: Path) -> list[str]:
     problems = []
     ignored = (root / ".gitignore").read_text(encoding="utf-8").split() if (root / ".gitignore").exists() else []
     problems += [f"{part} is not listed in .gitignore." for part in ("private/", "data/") if part not in ignored]
-    listed = subprocess.run(git_args(root, "ls-files", "-z"), capture_output=True, text=True, encoding="utf-8", **system.QUIET)
+    listed = subprocess.run(git_args(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"), capture_output=True, text=True, encoding="utf-8", **system.QUIET)
     if listed.returncode != 0:
         return problems + ["The folder is not a git repository yet."]
     loose = re.compile(LOOSE_COORDINATE)

@@ -108,7 +108,7 @@ public sealed partial class NewProjectView : View
 
     protected override UIElement Build()
     {
-        Watch(App.Engine, nameof(Engine.Ready));
+        Watch(App.Engine, nameof(Engine.ToolsReady));
         if (!started)
         {
             started = true;
@@ -162,11 +162,11 @@ public sealed partial class NewProjectView : View
                     : point.Kind == StartingPoint.Kinds.Chat ? $"Filled in from the chat “{point.Title}”. Once the project is made, the chat moves into it" + (point.SearchNow ? " and the whole search starts." : ".")
                     : $"Starting from {point.Title}. You can change anything below.", 13, color: Theme.Dim, wrap: true)),
         };
-        var create = new PrimaryButton(point.SearchNow ? "Create and search" : "Create project", action: Create) { IsEnabled = !busy && Valid && App.Engine.Ready };
+        var create = new PrimaryButton(point.SearchNow ? "Create and search" : "Create project", action: Create) { IsEnabled = !busy && Valid && App.Engine.ToolsReady };
         var hint = Ui.Text("", 12, color: Theme.Faint).Right();
         void Ready()
         {
-            create.IsEnabled = !busy && Valid && App.Engine.Ready;
+            create.IsEnabled = !busy && Valid && App.Engine.ToolsReady;
             hint.Text = Valid ? "" : Numbers is null ? "Click the map to place the area first." : "Give the project a name.";
             hint.Visibility = Valid ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -338,7 +338,7 @@ public sealed partial class NewProjectView : View
         var mine = ++asked;
         (coverage, coverageProblem) = (null, null);
         Later();
-        if (Numbers is not { } n || !App.Engine.Ready) return;
+        if (Numbers is not { } n || !App.Engine.ToolsReady) return;
         await Task.Delay(600);
         if (mine != asked) return;
         try

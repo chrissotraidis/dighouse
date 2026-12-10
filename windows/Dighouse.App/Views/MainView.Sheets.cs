@@ -122,10 +122,18 @@ public sealed class StartSheet(ToolGuide.Workflow flow) : View
 
     protected override UIElement Build()
     {
+        Watch(App, nameof(AppState.SpendCap), nameof(AppState.ModelID), nameof(AppState.ModelReady));
         var parts = new List<UIElement?>
         {
             Ui.H(12, Pieces.IconTile(flow.Icon, 36, StartChoices.Tints.GetValueOrDefault(flow.Id) ?? "tan"), Ui.Text(flow.Title, 19, Ui.Semibold)),
         };
+        if (flow.Id == "timed-research" && !App.TimedResearchAllowed)
+        {
+            parts.Add(Ui.H(10, Glyph.Make("shield.lefthalf.filled", 16, color: Theme.Amber), Ui.Text("Unattended multi-hour searches need an OpenAI API key so they do not put a consumer ChatGPT plan at risk. Use Pick a place or a chat while you watch, or switch to an API key in Settings.", 14, color: Theme.Dim, wrap: true).Fill()));
+            parts.Add(Ui.H(8, new SecondaryButton("Cancel", action: () => App.Previewing = null),
+                new PrimaryButton("Open Settings", action: () => { App.Previewing = null; App.SettingsSection = SettingsSection.Account; App.Show(Route.Settings); }).Tip("Switch to an OpenAI API key in Settings to run unattended sessions.")));
+            return Ui.V(16, parts.ToArray()).Margin(24).Size(width: 520);
+        }
         var steps = Steps.Select((step, index) =>
         {
             var number = Ui.Box(Ui.Text($"{index + 1}", 11.5, Ui.Bold, Theme.Tan).Centre().Middle(), Theme.Brush("tan", 0.14), 10).Size(20, 20).Top();
@@ -142,6 +150,7 @@ public sealed class StartSheet(ToolGuide.Workflow flow) : View
         {
             var lengths = Segmented.Make(Lengths.Select(n => (n, n < 60 ? $"{n} min" : n == 60 ? "1 hour" : $"{n / 60} hours")), minutes, picked => { minutes = picked; Later(); }, compact: true);
             parts.Add(Ui.V(8, Ui.Text("How long", 13, Ui.Semibold), lengths.Named("How long")));
+            parts.Add(AccountSettings.SpendLimit());
         }
         if (AsksPlace)
         {

@@ -166,6 +166,7 @@ struct SettingRow<Content: View>: View {
 private struct AccountSettings: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var engine: Engine
+    @EnvironmentObject var claude: ClaudeHarness
     @EnvironmentObject var setup: Setup
     @EnvironmentObject var chat: ChatModel
     @State private var signingIn = false
@@ -184,14 +185,15 @@ private struct AccountSettings: View {
         return out
     }
 
-    private var withKey: Bool { engine.account == "an OpenAI API key" }
+    private var withKey: Bool { engine.isAPIKey }
 
     /// Whose account a second opinion runs on, as one sentence.
     private var opinionCost: String {
         guard let id = app.secondModelID else { return "" }
-        if ModelInfo.viaClaudeCode(id) { return "It runs on your Claude account, through Claude Code." }
-        if app.onThisAccount(id) { return withKey ? "It is billed to your API key." : "It runs on your ChatGPT plan, and waits while under \(AppState.opinionFloor)% is left." }
-        return "It runs on the \(id.split(separator: "/").first.map(String.init) ?? "router's") account, through OpenCodex."
+        if ModelInfo.viaAnthropicAPI(id) { return "Billed to your Anthropic API key, over Anthropic's official API." }
+        if ModelInfo.viaOpenAIAPI(id) { return "Billed to your OpenAI API key, over OpenAI's official API." }
+        if ModelInfo.viaLocalAPI(id) { return "Runs on your local vision server ($0 API cost)." }
+        return withKey ? "Billed to your OpenAI API key." : "Runs interactively on your ChatGPT plan, and waits while under \(AppState.opinionFloor)% is left."
     }
 
     var body: some View {
@@ -211,7 +213,8 @@ private struct AccountSettings: View {
         }
         account
         ClaudeAccount()
-        Text("The search inside Dighouse runs through Codex, so it needs ChatGPT, an OpenAI key, or a router such as OpenCodex. With Claude alone, search from Claude Code and decide the finds here.")
+        LocalModelAccount()
+        Text("Sign in to ChatGPT (Codex), Claude (Claude Code), or both. Each runs strictly on its own official harness — never proxied across providers.")
             .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.faint).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
 
         VStack(spacing: 0) {
@@ -223,17 +226,23 @@ private struct AccountSettings: View {
 
         GroupTitle("The search") {
             HStack(spacing: 10) {
-                StatusWord(ok: engine.ready ? true : app.starting ? nil : false,
-                           text: engine.ready ? "Codex \(Self.version(setup.codexVersion)) is running" : app.starting ? "Starting"
-                            : (engine.problem ?? (setup.codex == nil ? "Codex is not on this Mac" : "The engine is not running")))
+                let anyReady = (engine.ready && engine.account != nil) || claude.ready
+                let statusText: String = {
+                    if app.starting { return "Starting" }
+                    if engine.ready && engine.account != nil && claude.ready { return "Codex & Claude Code ready" }
+                    if claude.ready { return "Claude Code ready" }
+                    if engine.ready { return "Codex \(Self.version(setup.codexVersion)) is running" }
+                    return engine.problem ?? (setup.codex == nil ? "Sign in to ChatGPT or Claude above" : "The engine is not running")
+                }()
+                StatusWord(ok: anyReady ? true : app.starting ? nil : false, text: statusText)
                 if !engine.ready, !app.starting, setup.codex != nil {
                     Button("Restart") { Task { await app.boot() } }.buttonStyle(SecondaryButton())
                 }
             }
         }
         VStack(spacing: 0) {
-            SettingRow(title: "Model", note: "Runs the search and looks at every tile, so it must read images.") {
-                ModelPicker(title: app.modelName, models: engine.models, current: app.model?.id) { app.modelID = $0.id; app.modelNotice = nil }
+            SettingRow(title: "Model", note: "Runs on \(app.activeHarnessName). Must read images to look at tiles.") {
+                ModelPicker(title: app.modelName, models: app.availableModels, current: app.model?.id) { app.modelID = $0.id; app.modelNotice = nil }
             }
             Hairline()
             effortRow
@@ -254,10 +263,20 @@ private struct AccountSettings: View {
         }
         .panel()
 
-        Text(setup.ocxRunning || engine.models.contains { $0.id.contains("/") }
-             ? "\(engine.models.count) models, from your Codex sign-in and the OpenCodex router on this Mac. The start of each name is the account it runs through."
-             : "\(engine.models.count) models, from your Codex sign-in. The OpenCodex router, if you want it, adds models from other makers. Dighouse does not need it.")
+        Text("\(app.availableModels.count) official search model\(app.availableModels.count == 1 ? "" : "s") across \(engine.account != nil && claude.loggedIn ? "Codex and Claude Code" : claude.loggedIn ? "Claude Code" : "Codex")\(app.hasAnthropicKey ? ", plus Anthropic API for second opinions" : ""). No third-party proxies.")
             .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.faint).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+
+        GroupTitle("API spend limit") {
+            Text(app.spendCapUSD > 0 ? "Stops at $\(Int(app.spendCapUSD)) per project" : "No cap")
+                .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.faint)
+        }
+        VStack(spacing: 0) {
+            SettingRow(title: "Per-project cap", note: "Stops bulk tile screening and direct second opinions before spending past this limit.") {
+                Segmented(choices: AppState.spendCapChoices.map { .init(value: $0.value, title: $0.title) }, pick: $app.spendCapUSD, compact: true)
+                    .accessibilityElement(children: .contain).accessibilityLabel("API spend limit")
+            }
+        }
+        .panel()
     }
 
     /// "codex-cli 0.171.0-alpha.2" as "0.171.0".
@@ -284,10 +303,10 @@ private struct AccountSettings: View {
                         Text("Not signed in").font(.system(size: 12.5 * Theme.scale, weight: .medium)).foregroundStyle(Theme.faint)
                     }
                     Text(signInProblem ?? (engine.account != nil
-                        ? (withKey ? "Runs the search and second opinions. Each request is billed to the key, and Dighouse keeps no copy of it."
-                           : "Runs the search and second opinions. You signed in to Codex in your browser, and Dighouse never sees your password.")
+                        ? (withKey ? "Runs interactive and unattended searches, bulk tile screening and second opinions. Billed to your key."
+                           : "Runs interactive searches in Codex. Unattended multi-hour sessions and bulk screening need an API key to protect your ChatGPT plan.")
                         : setup.codex == nil ? "The search runs on Codex, OpenAI's free engine. The welcome guide installs it."
-                        : "Sign in with a ChatGPT account, in your browser, or use an OpenAI API key."))
+                        : "Sign in with ChatGPT for interactive searches, or use an OpenAI API key for unattended searches and bulk screening."))
                         .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(signInProblem == nil ? Theme.dim : Theme.amber)
                         .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
@@ -299,8 +318,14 @@ private struct AccountSettings: View {
                             UsageDial(left: left, size: 46, number: true)
                             Text("left").font(.system(size: 11 * Theme.scale)).foregroundStyle(Theme.faint)
                         }
-                        .help("\(left)% of your plan's usage is left. Searches and second opinions on this account draw on it, and second opinions wait while under \(AppState.opinionFloor)% is left.")
+                        .help("\(left)% of your plan's usage is left. Interactive searches on this account draw on it, and second opinions wait while under \(AppState.opinionFloor)% is left.")
                     }
+                    Button("Sign out") {
+                        engine.signOut()
+                        Task { await app.boot() }
+                    }
+                    .buttonStyle(SecondaryButton())
+                    .help("Signs out of Dighouse only, without touching your Codex CLI sign-in.")
                 } else if setup.codex == nil {
                     Button("Welcome guide") { app.showWelcome = true }.buttonStyle(SecondaryButton())
                 } else if signingIn { DigIndicator() } else {
@@ -318,6 +343,13 @@ private struct AccountSettings: View {
             .padding(14)
             if engine.account == nil, setup.codex != nil, engine.running, !signingIn {
                 APIKeySignIn().padding(.leading, 70).padding(.trailing, 14).padding(.bottom, 12)   // aligns under the name
+            } else if engine.isChatGPTSubscription {
+                Hairline()
+                KeyRow(name: "openai_api_key", service: "OpenAI", title: "OpenAI API key (optional)", field: "key", get: "Get a key",
+                       note: "Adds fast bulk tile screening and direct OpenAI second opinions while keeping ChatGPT for interactive chats.",
+                       link: "https://platform.openai.com/api-keys") {
+                    app.refreshAPIKeys()
+                }
             }
         }
         .panel()
@@ -344,7 +376,7 @@ private struct AccountSettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model?.name ?? id).font(.system(size: 13 * Theme.scale))
                         if model == nil {
-                            Text("Not offered by the router on this Mac.").font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
+                            Text("Not available until its API key or account is added.").font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
                         } else if let check = app.modelCheck[id] {
                             Text(check.text).font(.system(size: 12 * Theme.scale)).foregroundStyle(check.ok ? Theme.dim : Theme.amber)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -388,19 +420,20 @@ private struct AccountSettings: View {
     }
 }
 
-/// Claude, beside ChatGPT: what a Claude plan does here, and one press for each. Second opinions run on the Claude plan
-/// through Claude Code, and Claude Code can run a whole search itself with Dighouse's tools.
+/// Claude, beside ChatGPT: runs interactive searches right inside Dighouse through Anthropic's official Claude Code
+/// harness (signed in via `claude auth login`, never proxied through Codex), plus an optional Anthropic API key for
+/// fast direct second opinions and bulk tile screening.
 private struct ClaudeAccount: View {
     @EnvironmentObject var app: AppState
-    @EnvironmentObject var engine: Engine
+    @EnvironmentObject var claude: ClaudeHarness
     @EnvironmentObject var setup: Setup
     @State private var connected: Bool?
+    @State private var signInProblem: String?
+    @State private var authCode = ""
     @State private var busy = false
     @State private var problem: String?
 
-    private var givesOpinions: Bool { app.secondModelID.map(ModelInfo.viaClaudeCode) ?? false }
-    /// Claude models a router on this Mac lists, which can run the search here.
-    private var routed: [ModelInfo] { engine.models.filter { $0.readsImages && ($0.id + " " + $0.name).lowercased().contains("claude") } }
+    private var givesOpinions: Bool { app.secondModelID.map(ModelInfo.viaAnthropicAPI) ?? false }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -408,60 +441,129 @@ private struct ClaudeAccount: View {
                 Glyph(name: "asterisk", size: 17 * Theme.scale, weight: .semibold).foregroundStyle(Theme.tan)
                     .frame(width: 42, height: 42).background(Circle().fill(Theme.tan.opacity(0.13))).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Claude").font(.system(size: 15 * Theme.scale, weight: .semibold))
-                    if setup.claude != nil {
-                        Label("Claude Code is on this Mac", systemImage: "checkmark.seal.fill")
+                    Text("Claude (Claude Code)").font(.system(size: 15 * Theme.scale, weight: .semibold))
+                    if claude.loggedIn {
+                        Label("Signed in as \(claude.account ?? "Claude")", systemImage: "checkmark.seal.fill")
                             .font(.system(size: 12.5 * Theme.scale, weight: .medium)).foregroundStyle(Theme.green)
+                    } else if setup.claude != nil {
+                        Text("Not signed in").font(.system(size: 12.5 * Theme.scale, weight: .medium)).foregroundStyle(Theme.faint)
                     } else {
                         Text("Claude Code is not on this Mac").font(.system(size: 12.5 * Theme.scale, weight: .medium)).foregroundStyle(Theme.faint)
                     }
-                    Text(setup.claude != nil ? "Runs second opinions, and whole searches from Claude Code, on your Claude plan."
-                         : "With Claude Code on this Mac, a Claude plan runs second opinions, and whole searches from Claude Code.")
-                        .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    Text(signInProblem ?? (claude.loggedIn
+                         ? "Runs interactive searches right inside Dighouse on Anthropic's own Claude Code harness. Dighouse never sees your password."
+                         : setup.claude != nil
+                         ? "Sign in with your Claude plan in your browser to chat and search with Claude inside Dighouse."
+                         : "Install Claude Code to sign in with your Claude plan, or paste an Anthropic API key below for second opinions."))
+                        .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(signInProblem == nil ? Theme.dim : Theme.amber)
+                        .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                if setup.claude == nil, let url = URL(string: "https://docs.claude.com/en/docs/claude-code/setup") {
+                if claude.loggedIn, let bin = setup.claude {
+                    Badge(text: claude.plan.map { "Claude \($0.capitalized)" } ?? "Claude Code", color: Theme.tan)
+                    if let left = claude.usageLeft {
+                        VStack(spacing: 2) {
+                            UsageDial(left: left, size: 46, number: true)
+                            Text("left").font(.system(size: 11 * Theme.scale)).foregroundStyle(Theme.faint)
+                        }
+                        .help("\(left)% of your Claude usage window is left.")
+                    }
+                    Button("Sign out") {
+                        Task { await claude.signOut(claude: bin); app.refreshAPIKeys() }
+                    }
+                    .buttonStyle(SecondaryButton())
+                } else if claude.signingIn {
+                    HStack(spacing: 8) {
+                        DigIndicator()
+                        Button("Cancel") { claude.cancelSignIn(); authCode = "" }.buttonStyle(SecondaryButton())
+                    }
+                } else if let bin = setup.claude {
+                    Button("Sign in with Claude") {
+                        signInProblem = nil
+                        authCode = ""
+                        Task {
+                            do {
+                                try await claude.signIn(claude: bin, pathEnv: setup.path)
+                                app.refreshAPIKeys()
+                                app.reconcileModels()
+                            } catch {
+                                signInProblem = error.localizedDescription
+                            }
+                        }
+                    }
+                    .buttonStyle(SecondaryButton())
+                } else if let url = URL(string: "https://docs.claude.com/en/docs/claude-code/setup") {
                     Button { NSWorkspace.shared.open(url) } label: { Label("Get Claude Code", systemImage: "arrow.up.right") }.buttonStyle(SecondaryButton())
-                } else if let version = setup.claudeVersion.split(separator: " ").first {
-                    Badge(text: "Claude Code \(version)", color: Theme.tan)
                 }
             }
             .padding(14)
-            if let claude = setup.claude {
+            if claude.signingIn {
                 Hairline()
-                SettingRow(title: "Second opinions",
-                           note: givesOpinions ? "\(app.secondModelName) gives an opinion on each find a person will see."
-                           : "Claude Sonnet gives an opinion on each find a person will see, in place of \(app.secondModelName).") {
-                    if givesOpinions { StatusWord(ok: true, text: "In use") } else {
-                        Button("Use Claude") { app.secondModelID = ModelInfo.claudeCode[0].id; app.modelNotice = nil }.buttonStyle(SecondaryButton())
-                    }
-                }
-                if setup.toolsReady {
-                    Hairline()
-                    SettingRow(title: "Search from Claude Code",
-                               note: problem ?? (connected == true
-                               ? "Claude Code has Dighouse's tools and search guide. Ask it to search a place, and the project appears here."
-                               : "Gives Claude Code Dighouse's tools and search guide. The projects it makes appear here.")) {
-                        if busy || connected == nil { DigIndicator() } else if connected == true {
-                            Button("Remove") { Task { await change(claude, add: false) } }.buttonStyle(SecondaryButton())
-                        } else {
-                            Button("Add to Claude Code") { Task { await change(claude, add: true) } }.buttonStyle(SecondaryButton())
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(claude.awaitingCode
+                         ? "Finish signing in in your browser, then paste the code Anthropic shows below."
+                         : "Finish signing in in your browser. If Anthropic shows a code, paste it below.")
+                        .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        TextField("Paste code from browser", text: $authCode)
+                            .textFieldStyle(.plain).font(.system(size: 13 * Theme.scale))
+                            .padding(.horizontal, 10).frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.ink.opacity(0.06)))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+                            .onSubmit {
+                                claude.submitSignInCode(authCode)
+                                authCode = ""
+                            }
+                        Button("Submit") {
+                            claude.submitSignInCode(authCode)
+                            authCode = ""
+                        }
+                        .buttonStyle(PrimaryButton())
+                        .disabled(authCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if let url = claude.signInURL {
+                            Button { NSWorkspace.shared.open(url) } label: { Label("Open browser", systemImage: "arrow.up.right") }
+                                .buttonStyle(SecondaryButton())
                         }
                     }
                 }
-                if !routed.isEmpty {
-                    let inUse = routed.contains { $0.id == app.model?.id }
-                    Hairline()
-                    SettingRow(title: "The search in Dighouse",
-                               note: "OpenCodex on this Mac lists \(routed.count) Claude model\(routed.count == 1 ? "" : "s"). Choose one under The search, below.") {
-                        if inUse { StatusWord(ok: true, text: "In use") }
+                .padding(14)
+            }
+            Hairline()
+            KeyRow(name: "anthropic_api_key", service: "Anthropic", title: "Anthropic API key (optional)", field: "key", get: "Get a key",
+                   note: "Runs fast Claude Sonnet and Haiku second opinions and bulk screening over Anthropic's official API, billed per use.",
+                   link: "https://console.anthropic.com/settings/keys") {
+                app.refreshAPIKeys()
+            }
+            if app.hasAnthropicKey {
+                Hairline()
+                SettingRow(title: "Claude second opinions",
+                           note: givesOpinions ? "\(app.secondModelName) gives an opinion on each find a person will see."
+                           : "Use Claude Sonnet 5.5 over Anthropic's official API (found 19 of 24 known features, against 9 for Luna).") {
+                    if givesOpinions { StatusWord(ok: true, text: "In use") } else {
+                        Button("Use Claude Sonnet") { app.secondModelID = ModelInfo.anthropicAPI[0].id; app.modelNotice = nil }.buttonStyle(SecondaryButton())
+                    }
+                }
+            }
+            if let bin = setup.claude, setup.toolsReady {
+                Hairline()
+                SettingRow(title: "Terminal Claude Code (optional)",
+                           note: problem ?? (connected == true
+                           ? "Dighouse's MCP tools are also registered in Terminal Claude Code."
+                           : "Also add Dighouse's tools to Terminal Claude Code if you like working there.")) {
+                    if busy || connected == nil { DigIndicator() } else if connected == true {
+                        Button("Remove") { Task { await change(bin, add: false) } }.buttonStyle(SecondaryButton())
+                    } else {
+                        Button("Add to Terminal") { Task { await change(bin, add: true) } }.buttonStyle(SecondaryButton())
                     }
                 }
             }
         }
         .panel()
         .task(id: setup.claude) {
-            if let claude = setup.claude { connected = await ClaudeCode.connected(claude) }
+            if let bin = setup.claude {
+                connected = await ClaudeCode.connected(bin)
+                await claude.refreshAuth(claude: bin)
+            }
         }
     }
 
@@ -471,6 +573,113 @@ private struct ClaudeAccount: View {
         connected = await ClaudeCode.connected(claude)
         app.searchesFromClaude = connected == true
         busy = false
+    }
+}
+
+/// Optional local vision model (Ollama, LM Studio, MLX) for free, offline, zero-ban-risk bulk tile screening and second
+/// opinions. Only loopback addresses are accepted, and port 10100 (OpenCodex) is blocked.
+private struct LocalModelAccount: View {
+    @EnvironmentObject var app: AppState
+    @State private var editing = false
+    @State private var urlText = ""
+    @State private var modelText = ""
+    @State private var checking = false
+    @State private var said: (text: String, bad: Bool)?
+
+    private var inUse: Bool { app.secondModelID == "local/\(app.localModel)" && app.hasLocalModel }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 14) {
+                Glyph(name: "desktopcomputer", size: 16 * Theme.scale, weight: .medium).foregroundStyle(Theme.tan)
+                    .frame(width: 42, height: 42).background(Circle().fill(Theme.tan.opacity(0.13))).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Local vision model").font(.system(size: 15 * Theme.scale, weight: .semibold))
+                    if app.hasLocalModel {
+                        Label("\(app.localModel) on \(app.localBaseURL)", systemImage: "checkmark.seal.fill")
+                            .font(.system(size: 12.5 * Theme.scale, weight: .medium)).foregroundStyle(Theme.green)
+                    } else {
+                        Text("Optional · Ollama, LM Studio or MLX").font(.system(size: 12.5 * Theme.scale, weight: .medium)).foregroundStyle(Theme.faint)
+                    }
+                    Text("Runs bulk tile screening and second opinions on this Mac with zero API spend and zero account risk.")
+                        .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if app.hasLocalModel, !editing {
+                    if inUse {
+                        StatusWord(ok: true, text: "Second opinions")
+                    } else {
+                        Button("Use for opinions") { app.secondModelID = "local/\(app.localModel)"; app.modelNotice = nil }.buttonStyle(SecondaryButton())
+                    }
+                    Button("Edit") { openEditor() }.buttonStyle(SecondaryButton())
+                    Button("Remove") {
+                        Keys.write("local_base_url", "")
+                        Keys.write("local_model", "")
+                        said = nil
+                        app.refreshAPIKeys()
+                    }
+                    .buttonStyle(SecondaryButton())
+                } else if !editing {
+                    Button("Set up") { openEditor() }.buttonStyle(SecondaryButton())
+                }
+            }
+            .padding(14)
+            if editing {
+                Hairline()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        TextField("http://127.0.0.1:11434/v1", text: $urlText).field().font(.system(size: 13 * Theme.scale)).frame(maxWidth: 260)
+                        TextField("Model name (e.g. qwen2.5-vl)", text: $modelText).field().font(.system(size: 13 * Theme.scale)).frame(maxWidth: 220)
+                        if checking { DigIndicator() } else {
+                            Button("Save", action: save).buttonStyle(PrimaryButton())
+                                .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || modelText.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        Button("Cancel") { editing = false; said = nil }.buttonStyle(SecondaryButton()).disabled(checking)
+                    }
+                    if let said {
+                        Label(said.text, systemImage: said.bad ? "exclamationmark.triangle" : "checkmark.circle.fill")
+                            .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(said.bad ? Theme.amber : Theme.green)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+            }
+        }
+        .panel()
+    }
+
+    private func openEditor() {
+        urlText = app.localBaseURL.isEmpty ? "http://127.0.0.1:11434/v1" : app.localBaseURL
+        modelText = app.localModel
+        said = nil
+        editing = true
+    }
+
+    private func save() {
+        let model = modelText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let base = Keys.allowedLocalURL(urlText) else {
+            said = ("Use a local address such as http://127.0.0.1:11434/v1. Port 10100 (OpenCodex) is blocked.", true)
+            return
+        }
+        guard !model.isEmpty else { return }
+        checking = true
+        Task {
+            var reachable = false
+            if let probe = URL(string: base.absoluteString + "/models") {
+                var req = URLRequest(url: probe, timeoutInterval: 4)
+                req.httpMethod = "GET"
+                if let (_, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 {
+                    reachable = true
+                }
+            }
+            checking = false
+            Keys.write("local_base_url", base.absoluteString)
+            Keys.write("local_model", model)
+            app.refreshAPIKeys()
+            editing = false
+            said = reachable ? ("Connected to \(base.absoluteString).", false)
+                : ("Saved. Start your local server before running bulk screening or second opinions.", false)
+        }
     }
 }
 
@@ -820,6 +1029,7 @@ private struct OpenDataKeys: View {
 /// and Save asks the key's own service whether it takes it before keeping it.
 private struct KeyRow: View {
     let name: String, service: String, title: String, field: String, get: String, note: String, link: String
+    var onChange: (() -> Void)? = nil
     @State private var value = ""
     @State private var saved = false
     @State private var adding = false
@@ -844,7 +1054,7 @@ private struct KeyRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if saved, !adding {
                     Button("Replace") { value = ""; said = nil; adding = true }.buttonStyle(SecondaryButton())
-                    Button("Remove") { Keys.write(name, ""); saved = !Keys.read(name).isEmpty; said = nil }.buttonStyle(SecondaryButton())
+                    Button("Remove") { Keys.write(name, ""); saved = !Keys.read(name).isEmpty; said = nil; onChange?() }.buttonStyle(SecondaryButton())
                         .help("Takes the \(field) off this Mac.")
                 } else if !adding {
                     Button("Add") { said = nil; adding = true }.buttonStyle(SecondaryButton())
@@ -896,6 +1106,7 @@ private struct KeyRow: View {
             saved = !Keys.read(name).isEmpty
             value = ""
             adding = false
+            onChange?()
             said = taken == true ? ("\(service) accepted the \(field).", false)
                 : ("Saved. \(service) could not be reached to check it, so the next search will show whether it works.", false)
         }
@@ -1039,6 +1250,7 @@ private struct ToolsSettings: View {
 private struct RunSettings: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var engine: Engine
+    @EnvironmentObject var claude: ClaudeHarness
     @EnvironmentObject var setup: Setup
 
     /// The makers behind the models, read from each model's name, with how many of theirs there are.
@@ -1046,45 +1258,49 @@ private struct RunSettings: View {
         let known: [(String, String)] = [("claude", "Claude"), ("gpt", "GPT"), ("grok", "Grok"), ("kimi", "Kimi"),
                                          ("glm", "GLM"), ("qwen", "Qwen"), ("deepseek", "DeepSeek"), ("llama", "Llama")]
         var counts: [String: Int] = [:]
-        for m in engine.models {
+        for m in app.availableModels {
             let text = (m.id + " " + m.name).lowercased()
             counts[known.first { text.contains($0.0) }?.1 ?? "Other", default: 0] += 1
         }
         return known.map(\.1).compactMap { name in counts[name].map { (name, $0) } }.sorted { $0.count > $1.count }
             + (counts["Other"].map { [("Other", $0)] } ?? [])
     }
-    private var routed: Bool { setup.ocxRunning || engine.models.contains { $0.id.contains("/") } }
-
     var body: some View {
         GroupTitle("When you ask for something") {
-            StatusWord(ok: engine.ready && setup.toolsReady ? true : app.starting ? nil : false,
-                       text: engine.ready && setup.toolsReady ? "All four are ready" : app.starting ? "Starting" : "Something is not ready")
+            let allReady = app.appReady && setup.toolsReady
+            StatusWord(ok: allReady ? true : app.starting ? nil : false,
+                       text: allReady ? "All four are ready" : app.starting ? "Starting" : "Something is not ready")
         }
         VStack(spacing: 0) {
             part(1, "You", "type what you want, in your own words.", ok: true, status: app.userName) { EmptyView() }
             Hairline().padding(.leading, 48)   // aligns under the names
             part(2, "The model", "reads it and chooses the next step.",
-                 ok: engine.ready && !app.starting ? true : nil, status: app.starting ? "Starting" : engine.ready ? app.modelName : "Waiting") {
-                Button("Change") { app.settingsSection = .account }.buttonStyle(SecondaryButton()).disabled(!engine.ready)
+                 ok: app.modelReady && !app.starting ? true : nil, status: app.starting ? "Starting" : app.modelReady ? app.modelName : "Waiting") {
+                Button("Change") { app.settingsSection = .account }.buttonStyle(SecondaryButton()).disabled(!app.appReady)
             }
             Hairline().padding(.leading, 48)   // aligns under the names
-            part(3, "The engine", "is Codex, a program on this Mac. It carries the step out.",
-                 ok: setup.codex == nil ? false : app.starting ? nil : engine.ready,
-                 // The short version here; About has the full one.
-                 status: setup.codex == nil ? "Codex not found" : app.starting ? "Starting"
-                    : engine.ready ? "Codex " + AccountSettings.version(setup.codexVersion)
-                    : (engine.problem ?? "Not running")) {
-                if setup.codex == nil, let url = URL(string: "https://github.com/openai/codex") {
+            let harnessOK = engine.ready || claude.ready
+            let harnessStatus: String = {
+                if app.starting { return "Starting" }
+                if engine.ready && claude.ready { return "Codex & Claude Code" }
+                if engine.ready { return "Codex " + AccountSettings.version(setup.codexVersion) }
+                if claude.ready { return "Claude Code" }
+                return setup.codex == nil ? "Not set up" : (engine.problem ?? "Not running")
+            }()
+            part(3, "The harness", "is Codex or Claude Code on this Mac. It carries the step out.",
+                 ok: app.starting ? nil : harnessOK,
+                 status: harnessStatus) {
+                if !harnessOK, setup.codex == nil, let url = URL(string: "https://github.com/openai/codex") {
                     Button("Get Codex") { NSWorkspace.shared.open(url) }.buttonStyle(PrimaryButton())
                 } else {
                     Button("Restart") { Task { await app.boot() } }.buttonStyle(SecondaryButton()).disabled(app.starting)
-                        .help("Use this after signing in to Codex or changing its settings. Running work stops.")
+                        .help("Use this after signing in or changing harness settings. Running work stops.")
                 }
             }
             Hairline().padding(.leading, 48)   // aligns under the names
             part(4, "The tools", "do the work: fetch lidar, check a find, keep the record.",
-                 ok: setup.toolsReady ? true : setup.toolsBusy ? nil : false,
-                 status: setup.toolsReady ? "\(ToolGuide.toolCount) ready" : setup.toolsBusy ? "Preparing" : setup.uv == nil ? "Needs uv" : (setup.toolsProblem ?? "Not prepared")) {
+                 ok: engine.toolsReady ? true : setup.toolsBusy ? nil : false,
+                 status: engine.toolsReady ? "\(max(engine.toolCount, ToolGuide.toolCount)) ready" : setup.toolsBusy ? "Preparing" : setup.uv == nil ? "Needs uv" : (setup.toolsProblem ?? "Not prepared")) {
                 if setup.toolsReady || setup.toolsBusy {
                     Button("See them") { app.settingsSection = .tools }.buttonStyle(SecondaryButton())
                 } else if setup.uv == nil, let url = URL(string: "https://docs.astral.sh/uv/getting-started/installation/") {
@@ -1103,19 +1319,16 @@ private struct RunSettings: View {
         }
         .panel()
 
-        let own = engine.models.filter { app.onThisAccount($0.id) }.count
         GroupTitle("Models you can use") {
-            if engine.ready { StatusWord(ok: true, text: "\(engine.models.count) in all") }
+            if app.appReady { StatusWord(ok: true, text: "\(app.availableModels.count) in all") }
         }
         VStack(spacing: 0) {
-            SettingRow(title: routed ? "\(own) with your ChatGPT sign-in, \(engine.models.count - own) more through OpenCodex" : "\(engine.models.count) with your sign-in",
-                       note: routed ? "OpenCodex is a router on this Mac that adds other makers' models. The start of a model's name is the account it runs on."
-                        : "OpenCodex, a router you can add, brings other makers' models. Dighouse does not need it.") {
-                if let url = URL(string: "https://github.com/lidge-jun/opencodex") {
-                    Button { NSWorkspace.shared.open(url) } label: { Label("OpenCodex", systemImage: "arrow.up.right") }.buttonStyle(SecondaryButton())
-                }
+            SettingRow(title: "\(app.availableModels.count) official models across \(engine.ready && claude.ready ? "Codex & Claude Code" : claude.ready ? "Claude Code" : "Codex")",
+                       note: app.hasAnthropicKey ? "Anthropic's official API is also connected for Claude second opinions and bulk tile screening."
+                        : "Dighouse connects directly to official provider endpoints and never routes through third-party proxies.") {
+                Button("Accounts") { app.settingsSection = .account }.buttonStyle(SecondaryButton())
             }
-            if engine.ready {
+            if !makers.isEmpty {
                 Flow(spacing: 6) {
                     ForEach(makers, id: \.family) { m in
                         HStack(spacing: 6) {
@@ -1189,9 +1402,14 @@ private struct AboutSettings: View {
                 .buttonStyle(SecondaryButton()).help("Copy these to include when you report a problem.")
             }
             Hairline()
-            SettingRow(title: "New versions", note: Updates.shared.newer == nil ? "Asks GitHub once a day whether a newer version is out. Nothing is downloaded." : "") {
+            SettingRow(title: "New versions", note: Updates.shared.newer == nil ? (Updates.shared.checkedNote ?? "Asks GitHub once a day whether a newer version is out. Updates download only when you press Update now.") : "") {
                 HStack(spacing: 10) {
                     UpdateLine()
+                    if Updates.shared.checking {
+                        DigIndicator(size: 12)
+                    } else if Updates.shared.newer == nil {
+                        Button("Check now") { Task { await Updates.shared.check(force: true) } }.buttonStyle(SecondaryButton())
+                    }
                     Toggle("", isOn: $checkUpdates).labelsHidden().toggleStyle(.switch)
                         .onChange(of: checkUpdates) { Task { await Updates.shared.check() } }
                 }

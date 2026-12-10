@@ -13,19 +13,34 @@ public sealed class DataView : View
     static ProjectStore Store => App.Store;
     string? busy, message;
     static DataView? shown;
-    static bool exportWhenShown;
+    static string? exportProjectPath;
 
     public DataView()
     {
-        Loaded += (_, _) => { shown = this; if (exportWhenShown) { exportWhenShown = false; _ = ExportProject(); } };
+        Loaded += (_, _) => { shown = this; OpenPendingExport(); };
         Unloaded += (_, _) => { if (shown == this) shown = null; };
     }
 
     /// Ctrl+Shift+E: the project's export, run here on Data, which says how it went. Data may not be on screen yet.
     public static void Export()
     {
-        if (shown is { } view) _ = view.ExportProject();
-        else exportWhenShown = true;
+        if (Store.Current is not { } project) return;
+        exportProjectPath = project.Path;
+        App.ShowData();
+        shown?.OpenPendingExport();
+    }
+
+    void OpenPendingExport()
+    {
+        if (exportProjectPath is null) return;
+        // Let navigation and layout finish before the modal picker takes focus from the Data tab.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!IsLoaded || shown != this || exportProjectPath is null) return;
+            var path = exportProjectPath;
+            exportProjectPath = null;
+            if (App.Tab == WorkTab.Data && Store.Current?.Path == path) _ = ExportProject();
+        });
     }
 
     protected override UIElement Build()

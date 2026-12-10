@@ -2,6 +2,22 @@ namespace Dighouse.Tests;
 
 public class SetupTests
 {
+    [Fact]
+    public async Task AClaudeOnlySetupIsRestored()
+    {
+        using var home = new Home();
+        home.Set("DIGHOUSE_OWN_ENGINE", "1");
+        home.Set("DIGHOUSE_ENGINE", "");
+        home.Set("DIGHOUSE_CLAUDE", Repo.Python);
+        home.Set("DIGHOUSE_TOOLS", Repo.Tools);
+        await new Setup().Detect();
+        var restored = new Setup();
+        Assert.True(restored.Restore());
+        Assert.Null(restored.Codex);
+        Assert.Equal(Repo.Python, restored.Claude);
+        Assert.True(restored.ToolsReady);
+    }
+
     [Theory]
     [InlineData("codex-cli 0.172.0", "codex-cli 0.171.0-alpha.13.2", true)]
     [InlineData("codex-cli 0.167.0", "codex-cli 0.167.0-alpha.4", true)]    // a finished release is later than its alpha

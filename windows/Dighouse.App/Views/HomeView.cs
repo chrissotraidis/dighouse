@@ -31,8 +31,8 @@ public sealed class HomeView : View
     {
         Watch(App, nameof(AppState.TutorialProject), nameof(AppState.TutorialDone), nameof(AppState.Starting), nameof(AppState.SearchesFromClaude), nameof(AppState.ModelReady));
         Watch(App.Store, nameof(ProjectStore.Projects));
-        Watch(App.Engine, "surveys", () => _ = App.LoadSurveys(), nameof(Engine.Ready));
-        Watch(Updates.Shared, nameof(Updates.Newer));
+        Watch(App.Engine, "surveys", () => _ = App.LoadSurveys(), nameof(Engine.ToolsReady));
+        Watch(Updates.Shared, nameof(Updates.Newer), nameof(Updates.Downloading), nameof(Updates.CheckedNote));
         var parts = new List<UIElement?> { new CloudNotice(), UpdateLine.Make() };
         if (!App.ModelReady && App.SearchesFromClaude && !App.Starting) parts.Add(ClaudeOnly());
         if (App.OffersTutorial)

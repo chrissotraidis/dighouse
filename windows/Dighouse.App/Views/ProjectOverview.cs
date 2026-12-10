@@ -206,10 +206,18 @@ public sealed class ProjectOverview : View
 
     protected override UIElement Build()
     {
-        Watch(Store, nameof(ProjectStore.Current), nameof(ProjectStore.Status), nameof(ProjectStore.Candidates), nameof(ProjectStore.Tiles), nameof(ProjectStore.Terrains), nameof(ProjectStore.ScreenedBefore));
-        Watch(App, nameof(AppState.Layout), nameof(AppState.SecondLookBusy), nameof(AppState.SecondModelRefusal), nameof(AppState.TutorialOn), nameof(AppState.TutorialReached), nameof(AppState.UserName));
+        Watch(Store, nameof(ProjectStore.Current), nameof(ProjectStore.Status), nameof(ProjectStore.Candidates), nameof(ProjectStore.Tiles), nameof(ProjectStore.Terrains), nameof(ProjectStore.ScreenedBefore), nameof(ProjectStore.SpendStamp));
+        Watch(App, nameof(AppState.SpendCap), nameof(AppState.Layout), nameof(AppState.SecondLookBusy), nameof(AppState.SecondModelRefusal), nameof(AppState.TutorialOn), nameof(AppState.TutorialReached), nameof(AppState.UserName));
         Watch(App.Chat, nameof(ChatModel.Live), nameof(ChatModel.Goals));
         var parts = new List<UIElement?>();
+        if (Store.Current is { } project && Json.ParseObject(Read(Path.Combine(project.Path, "private", "state", "spend.json"))) is { } spend && spend.Int("calls") is > 0)
+        {
+            var usd = spend.Num("usd") ?? 0;
+            int cap = App.SpendCap, calls = spend.Int("calls") ?? 0;
+            string total = "$" + usd.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (cap > 0 ? $" of ${cap} limit" : "");
+            parts.Add(SettingsPage.Row(cap > 0 && usd >= cap ? $"API spend cap reached ({total} · {calls} calls)" : $"API spend: {total} · {calls} call{(calls == 1 ? "" : "s")}", "",
+                new SecondaryButton("Raise limit", action: () => { App.SettingsSection = SettingsSection.Account; App.Show(Route.Settings); })));
+        }
         var head = new List<UIElement?> { Ui.Text(Store.Current?.Name ?? "", 26, Ui.Bold, wrap: true) };
         if (Question is { Length: > 0 } question) head.Add(Ui.Text(question, 15, color: Theme.Brush("text", 0.8), wrap: true));
         if (Shade is var (kind, shadeWords))

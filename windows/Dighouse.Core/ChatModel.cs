@@ -105,6 +105,7 @@ public sealed class ChatModel : Observable
             Request = async (method, parameters) =>
             {
                 if (Engine is not { } engine) throw new EngineError("The engine is offline.");
+                if (!engine.IsApiKey) throw new EngineError("Unattended timed searches need an OpenAI API key.");
                 if (parameters.Str("threadId") is { } thread) await Resume(thread);
                 return await engine.Request(method, parameters);
             },
@@ -116,6 +117,8 @@ public sealed class ChatModel : Observable
     }
 
     public Engine? Engine;
+    public ClaudeHarness? Claude;
+    public Action<string>? SelectedThread;
     public Func<string> Instructions = () => "";
     public Func<ModelInfo?> Model = () => null;
     public Func<string> TimedInstructions = () => "";
@@ -201,7 +204,7 @@ public sealed class ChatModel : Observable
 
     public async Task RefreshThreads()
     {
-        if (Engine is not { Ready: true }) return;
+        if (Engine is not { Ready: true } && Claude is null) return;
         var scope = Project;
         var general = List(Paths.General);
         var own = List(scope);
@@ -240,8 +243,10 @@ public sealed class ChatModel : Observable
     /// The chats stored for a folder, or null when there is no folder or the engine did not answer.
     async Task<List<ChatThread>?> List(string? cwd)
     {
-        if (cwd is null || Engine is null || await Engine.Try("thread/list", new JsonObject { ["cwd"] = cwd, ["limit"] = 40 }) is not { } listed) return null;
-        var found = new List<ChatThread>();
+        if (cwd is null) return null;
+        var found = Claude?.Threads.Where(t => t.Folder == cwd && !t.Archived).Select(t => t.Row).ToList() ?? [];
+        if (Engine is not { Ready: true } || await Engine.Try("thread/list", new JsonObject { ["cwd"] = cwd, ["limit"] = 40 }) is not { } listed)
+            return [..found, .. (known.GetValueOrDefault(cwd) ?? []).Where(t => !t.Id.StartsWith("claude-"))];
         foreach (var t in listed.Objs("data"))
         {
             // A chat taken back to an earlier message can be listed twice; it is one chat.
@@ -269,7 +274,8 @@ public sealed class ChatModel : Observable
     public async Task SetTitle(string id, string name)
     {
         if (Engine is not { } engine || name.Length == 0) return;
-        await engine.Try("thread/name/set", new JsonObject { ["threadId"] = id, ["name"] = name });
+        if (Claude?.Find(id) is { } local) { local.Title = name; Claude.Save(); }
+        else await engine.Try("thread/name/set", new JsonObject { ["threadId"] = id, ["name"] = name });
         Retitle(id, name, named: true);
     }
 
@@ -280,14 +286,14 @@ public sealed class ChatModel : Observable
         Example = null;
     }
 
-    public void NewChat()
+    public void NewChat(bool keepAttachments = false)
     {
         DropExample();
         Active = null;
         Items = [];
         Running = false;
         Loading = false;
-        Attachments = [];
+        if (!keepAttachments) Attachments = [];
     }
 
     public async Task Select(ChatThread thread)
@@ -296,6 +302,14 @@ public sealed class ChatModel : Observable
         if (Active is { } previous && items.Count > 0) Remember(previous, items);
         DropExample();
         Active = thread.Id;
+        SelectedThread?.Invoke(thread.Id);
+        if (Claude?.Find(thread.Id) is { } local)
+        {
+            Items = local.Items();
+            Running = Live.TryGetValue(thread.Id, out turn);
+            Loading = false;
+            return;
+        }
         // A chat opened before shows at once from memory while the engine reads it again.
         Items = shown.GetValueOrDefault(thread.Id) ?? [];
         Running = Live.ContainsKey(thread.Id);
@@ -347,7 +361,7 @@ public sealed class ChatModel : Observable
         for (var i = 0; i < 50 && generalThreads.Count == 0; i++) await Task.Delay(200);
         foreach (var thread in threads.Take(1).Concat(generalThreads.Take(2)).ToList())
         {
-            if (shown.ContainsKey(thread.Id) || thread.Id == Active) continue;
+            if (thread.Id.StartsWith("claude-") || shown.ContainsKey(thread.Id) || thread.Id == Active) continue;
             try { Remember(thread.Id, ItemsOf(await ReadTurns(thread.Id, engine), raw => Item(raw, finished: true))); } catch (EngineError) { }
         }
     }
@@ -401,7 +415,8 @@ public sealed class ChatModel : Observable
     {
         name = name.Trim();
         if (Engine is not { } engine || name.Length == 0) return;
-        await engine.Try("thread/name/set", new JsonObject { ["threadId"] = thread.Id, ["name"] = name });
+        if (Claude?.Find(thread.Id) is { } local) { local.Title = name; Claude.Save(); }
+        else await engine.Try("thread/name/set", new JsonObject { ["threadId"] = thread.Id, ["name"] = name });
         Retitle(thread.Id, name, named: false);
     }
 
@@ -449,6 +464,17 @@ public sealed class ChatModel : Observable
         if (Engine is not { } engine || Active is not { } active) return;
         try
         {
+            if (Claude?.Find(active) is { } source)
+            {
+                var duplicate = Claude.Create(source.Folder, Start("Copy of " + source.Title, 80), source.Model);
+                var last = through is null ? source.Messages.Count - 1 : source.Messages.FindLastIndex(m => m.Turn == through);
+                duplicate.Messages = source.Messages.Take(last + 1).ToList();
+                Claude.Save();
+                Insert(duplicate.Row);
+                await Select(duplicate.Row);
+                Remember();
+                return;
+            }
             var query = new JsonObject { ["threadId"] = active };
             if (through is not null) query["lastTurnId"] = through;
             var forked = await engine.Request("thread/fork", ThreadSettings(query));
@@ -466,7 +492,7 @@ public sealed class ChatModel : Observable
         }
         catch (EngineError error)
         {
-            Note($"Could not copy the chat: {error.Message}");
+            Note(string.IsNullOrWhiteSpace(error.Message) ? "Could not copy the chat." : $"Could not copy the chat: {error.Message}");
         }
     }
 
@@ -474,6 +500,18 @@ public sealed class ChatModel : Observable
     /// copied whole into the project's folder, keeps its name, and the general one is archived. Returns the copy.
     public async Task<ChatThread> Move(string id, string path, string? projectName = null)
     {
+        if (Claude?.Find(id) is { } local)
+        {
+            if (Live.ContainsKey(id)) throw new EngineError("The Claude chat could not be moved. Stop this chat before moving it.");
+            local.Folder = path;
+            local.Session = null;
+            Claude.Save();
+            GeneralThreads = generalThreads.Where(t => t.Id != id).ToList();
+            known[path] = [local.Row, .. (known.GetValueOrDefault(path) ?? []).Where(t => t.Id != id)];
+            if (Project == path) Threads = known[path];
+            Remember();
+            return local.Row;
+        }
         if (Engine is not { } engine) throw new EngineError("The engine is not running.");
         var settings = ThreadSettings(new JsonObject { ["threadId"] = id });
         settings["cwd"] = path;
@@ -524,6 +562,17 @@ public sealed class ChatModel : Observable
     public async Task<string?> Undo()
     {
         if (Engine is not { } engine || Active is not { } active || Running) return null;
+        if (Claude?.Find(active) is { } local)
+        {
+            int index = local.Messages.FindLastIndex(m => m.Role == "user");
+            if (index < 0) return null;
+            var original = local.Messages[index].Text;
+            local.Messages.RemoveRange(index, local.Messages.Count - index);
+            local.Session = null;
+            Claude.Save();
+            Items = local.Items();
+            return original;
+        }
         var lastMessage = items.LastOrDefault(i => i.Kind == ChatItem.Kinds.User);
         var last = lastMessage is null ? null : lastMessage.Result ?? lastMessage.Text;
         try
@@ -561,6 +610,7 @@ public sealed class ChatModel : Observable
         if (Engine is not { } engine || Active is not { } active) return;
         try
         {
+            if (Claude?.Find(active) is not null) { Note("Claude Code manages its own context window automatically as the chat grows."); return; }
             await Resume(active);
             await engine.Request("thread/compact/start", new JsonObject { ["threadId"] = active });
             Note("Shortening this chat. The model keeps a summary of what came before and carries on from there.");
@@ -577,6 +627,12 @@ public sealed class ChatModel : Observable
     {
         objective = objective.Trim();
         if (Engine is not { } engine || objective.Length == 0) return;
+        if (deadline.HasValue && (!engine.IsApiKey || ModelInfo.ViaClaudeCode(ModelID() ?? ""))) return;
+        if (Claude?.Find(Active) is not null || ModelInfo.ViaClaudeCode(ModelID() ?? ""))
+        {
+            await Send(objective, title);
+            return;
+        }
         title = title is null ? null : Fresh(title);
         var selectedModel = ModelID() ?? engine.DefaultModel;
         var goalThread = Active;
@@ -665,8 +721,13 @@ public sealed class ChatModel : Observable
             }));
             library = lists.SelectMany(l => l).ToList();
         }
+        var matches = Claude?.Threads.Where(t => !t.Archived && folders.Contains(t.Folder))
+            .Select(t => (t, hit: t.Messages.FirstOrDefault(m => words.All(w => m.Text.Contains(w, StringComparison.OrdinalIgnoreCase)))))
+            .Where(p => p.hit is not null || words.All(w => p.t.Title.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .Select(p => new Found(p.t.Row, p.t.Folder, Start(p.hit?.Text ?? p.t.Title, 160))).ToList() ?? [];
         var shelf = library;
-        return await Task.Run(() => shelf.Select(entry => Match(words, entry.path) is { } snippet ? entry.found with { Snippet = snippet } : null).OfType<Found>().ToList());
+        matches.AddRange(await Task.Run(() => shelf.Select(entry => Match(words, entry.path) is { } snippet ? entry.found with { Snippet = snippet } : null).OfType<Found>().ToList()));
+        return matches;
     }
 
     /// The first message in a chat file that holds every word, cut down to a line around the first word, or null.
@@ -702,7 +763,7 @@ public sealed class ChatModel : Observable
     /// Dighouse's archived chats, newest first.
     public async Task<List<Found>> Archived(IReadOnlySet<string> folders)
     {
-        var all = new List<Found>();
+        var all = Claude?.Threads.Where(t => t.Archived && folders.Contains(t.Folder)).Select(t => new Found(t.Row, t.Folder, "")).ToList() ?? [];
         if (Engine is not { } engine) return all;
         foreach (var folder in folders)
         {
@@ -724,7 +785,8 @@ public sealed class ChatModel : Observable
     /// Bring an archived chat back to the sidebar.
     public async Task<bool> Unarchive(Found found)
     {
-        if (Engine is not { } engine || await engine.Try("thread/unarchive", new JsonObject { ["threadId"] = found.Thread.Id }) is null) return false;
+        if (Claude?.Find(found.Thread.Id) is { } local) { local.Archived = false; Claude.Save(); }
+        else if (Engine is not { } engine || await engine.Try("thread/unarchive", new JsonObject { ["threadId"] = found.Thread.Id }) is null) return false;
         if (found.Folder == Scope) Insert(found.Thread);
         else known[found.Folder] = [found.Thread, .. known.GetValueOrDefault(found.Folder) ?? []];
         Remember();
@@ -734,7 +796,8 @@ public sealed class ChatModel : Observable
     public async Task Archive(ChatThread thread)
     {
         if (Engine is not { } engine) return;
-        await engine.Try("thread/archive", new JsonObject { ["threadId"] = thread.Id });
+        if (Claude?.Find(thread.Id) is { } local) { local.Archived = true; Claude.Save(); }
+        else await engine.Try("thread/archive", new JsonObject { ["threadId"] = thread.Id });
         Threads = threads.Where(t => t.Id != thread.Id).ToList();
         GeneralThreads = generalThreads.Where(t => t.Id != thread.Id).ToList();
         Remember();
@@ -754,6 +817,12 @@ public sealed class ChatModel : Observable
     {
         text = text.Trim();
         if (Engine is not { } engine || (text.Length == 0 && attachments.Count == 0)) return;
+        if (Active is { } busy && busy.StartsWith("claude-") && Live.ContainsKey(busy))
+        {
+            Draft = text;
+            Note("Press Stop or wait for Claude to finish before sending another message.");
+            return;
+        }
         title = Active is null && title is not null ? Fresh(title) : title;
         var sending = attachments;
         Attachments = [];
@@ -794,6 +863,23 @@ public sealed class ChatModel : Observable
 
         try
         {
+            var selected = ModelID() ?? "";
+            if (Claude?.Find(Active) is not null || ModelInfo.ViaClaudeCode(selected))
+            {
+                if (Claude is not { Ready: true }) throw new EngineError("Claude Code is not signed in. Press Sign in with Claude in Settings, Account and models.");
+                var local = Claude.Find(Active);
+                if (local is null)
+                {
+                    local = Claude.Create(Scope, Start(title ?? text, 80), selected);
+                    if (Active is not null) Items = [said];
+                    Active = local.Id;
+                    Insert(local.Row);
+                    Remember();
+                }
+                if (ModelInfo.ViaClaudeCode(selected)) local.Model = selected;
+                await Claude.Send(local, input, Instructions(), Effort());
+                return;
+            }
             if (Active is not null) await Resume(Active);
             if (Running && turn is not null && Active is not null)
             {
@@ -829,6 +915,7 @@ public sealed class ChatModel : Observable
     {
         if (Engine is not { } engine || Active is not { } active || turn is null) return;
         stoppedByPerson.Add(active);
+        if (Claude?.Find(active) is not null) { Claude.Stop(active); return; }
         Timed.Remove(active);
         // A chat with a goal would start its next turn on its own, so pause the goal first.
         if (Goals.Contains(active)) await engine.Try("thread/goal/set", new JsonObject { ["threadId"] = active, ["status"] = "paused" });
@@ -840,6 +927,7 @@ public sealed class ChatModel : Observable
     {
         if (Engine is not { } engine || Active is not { } active) return;
         stoppedByPerson.Add(active);
+        if (Claude?.Find(active) is not null) { Claude.Stop(active); return; }
         Timed.Remove(active);
         await engine.Try("thread/goal/set", new JsonObject { ["threadId"] = active, ["status"] = "paused" });
         Goals.Remove(active);
@@ -852,6 +940,7 @@ public sealed class ChatModel : Observable
     {
         if (Engine is not { } engine) return;
         stoppedByPerson.Add(thread);
+        if (Claude?.Find(thread) is not null) { Claude.Stop(thread); return; }
         var hadTimer = Timed.Model(thread) is not null;
         var currentTurn = Live.GetValueOrDefault(thread);
         Timed.Remove(thread);

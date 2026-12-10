@@ -34,104 +34,62 @@ public static class Paths
     /// The person's own Codex folder.
     public static string Codex => Path.Combine(Home, ".codex");
 
-    /// Set up the engine's folder before it starts. The sign-in is shared with Codex, so signing in once (codex login) is
-    /// enough. From ~/.codex/config.toml it takes only how models are reached (the base URL, the model list, providers and
-    /// profiles) and the plugins the person installed, not Codex's own projects, hooks or tool servers. Run at every
-    /// launch, so a change to the router carries over.
-    ///
-    /// The Mac shares the sign-in and the plugins through symbolic links, which Windows allows only in Developer Mode or
-    /// to an administrator. Here the plugins folder is a junction, which needs neither, and the sign-in is a copy: the
-    /// engine saves a sign-in by putting a new file in place of the old one, which a hard link would not follow. At each
-    /// launch the newer of the two copies wins, so a sign-in refreshed on either side reaches the other.
+    /// Keep Dighouse sessions and credentials separate from the desktop Codex account.
     public static void PrepareCodexHome()
     {
         var home = CodexHome;
-        ShareSignIn(Path.Combine(Codex, "auth.json"), Path.Combine(home, "auth.json"));
+        var auth = Path.Combine(home, "auth.json");
+        var isolated = Path.Combine(home, ".isolated-auth");
+        // Before 0.3 Windows copied the desktop refresh token here. Only discard our copy.
+        if (new FileInfo(auth).LinkTarget is not null || (!File.Exists(isolated) && File.Exists(auth)))
+            File.Delete(auth);
+        if (!File.Exists(isolated)) File.WriteAllText(isolated, "");
         var plugins = Path.Combine(Codex, "plugins");
         var link = Path.Combine(home, "plugins");
         if (Directory.Exists(plugins) && !Directory.Exists(link) && !File.Exists(link)) Junction(link, plugins);
 
-        string text;
-        try { text = File.ReadAllText(Path.Combine(Codex, "config.toml"), Encoding.UTF8); } catch (IOException) { return; }
-        var written = EngineConfig(text, Codex);
+        var source = Path.Combine(Codex, "config.toml");
         var target = Path.Combine(home, "config.toml");
-        try
-        {
-            if (!File.Exists(target) || File.ReadAllText(target, Encoding.UTF8) != written) File.WriteAllText(target, written, new UTF8Encoding(false));
-        }
-        catch (IOException) { }
+        var config = EngineConfig(File.Exists(source) ? File.ReadAllText(source) : "");
+        if (!File.Exists(target) || File.ReadAllText(target) != config)
+            File.WriteAllText(target, config, new UTF8Encoding(false));
     }
 
-    /// What Dighouse's engine takes from the person's config.toml.
-    public static string EngineConfig(string text, string codex)
+    /// Keep plugin, marketplace, feature and shell preferences from the desktop config.
+    /// Copy complete single-line assignments only. Provider configuration and alternate
+    /// endpoints (including values nested in a shell policy) stay outside this home.
+    public static string EngineConfig(string text)
     {
-        string[] keep = ["model_providers", "profiles", "shell_environment_policy", "features", "plugins", "marketplaces"];
-        var output = new List<string> { "# Written by Dighouse at each launch from ~/.codex/config.toml: how models are reached, and installed plugins.", "" };
-        string? table = null;
+        var lines = new List<string> { "# Written by Dighouse at each launch from ~/.codex/config.toml: safe settings and installed plugins only (no proxies)." };
+        string? section = null;
         foreach (var raw in text.Split('\n'))
         {
-            var line = raw.TrimEnd('\r');
-            var t = line.Trim(' ', '\t');
-            if (t.StartsWith('[') && t.EndsWith(']')) table = t.Trim('[', ']', ' ').Replace("\"", "");
-            if (table is not null)
+            var line = raw.Trim();
+            if (line.StartsWith('['))
             {
-                if (keep.Any(k => table == k || table.StartsWith(k + "."))) output.Add(line);
+                var table = System.Text.RegularExpressions.Regex.Match(line,
+                    """^\[(features|plugins|marketplaces|shell_environment_policy)(?:\.(?:"[\w@./-]+"|'[\w@./-]+'|[\w@-]+))*\]\s*(?:#.*)?$""");
+                section = table.Success ? table.Groups[1].Value : "";
+                if (table.Success) lines.Add(line);
+                continue;
             }
-            else if (!(t.StartsWith("notify") || t.StartsWith("model ") || t.StartsWith("model=")))
-            {
-                // The top of the file: the base URL and the model list; Dighouse chooses the model itself.
-                output.Add(Anchored(line, codex));
-            }
+            var eq = line.IndexOf('=');
+            if (eq <= 0 || section == "") continue;
+            var key = line[..eq].Trim();
+            if (section is null && key is not ("model_reasoning_effort" or "model_verbosity" or "model_reasoning_summary")) continue;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(key, @"^[\w-]+$") ||
+                line.Contains("base_url", StringComparison.OrdinalIgnoreCase) || line.Contains("10100") ||
+                line.Contains("opencodex", StringComparison.OrdinalIgnoreCase) || line.Contains("model_provider", StringComparison.OrdinalIgnoreCase)) continue;
+            var value = line[(eq + 1)..].Trim();
+            if (System.Text.RegularExpressions.Regex.IsMatch(value,
+                    """^(?:true|false|-?\d+|"(?:[^"\\]|\\.)*"|'[^']*'|\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\])\s*(?:#.*)?$"""))
+                lines.Add(line);
         }
-        return string.Join("\n", output) + "\n";
-    }
-
-    /// A file named relative to ~/.codex (OpenCodex writes model_catalog_json = "opencodex-catalog.json") would be
-    /// looked for in Dighouse's own Codex folder, where it is missing, and the engine stops. Such a path is written in full.
-    public static string Anchored(string line, string codex)
-    {
-        var split = line.IndexOf('=');
-        if (split < 0) return line;
-        var key = line[..split].Trim();
-        var value = line[(split + 1)..].Trim();
-        if (!(key.EndsWith("_json") || key.EndsWith("_file")) || value.Length <= 2 || !value.StartsWith('"') || !value.EndsWith('"')) return line;
-        var path = value[1..^1];
-        if (path.StartsWith('/') || path.StartsWith('~') || Path.IsPathRooted(path)) return line;
-        return $"{key} = {Toml(Path.Combine(codex, path))}";
+        return string.Join("\n", lines) + "\n";
     }
 
     /// Text as a TOML string. Windows paths are full of backslashes, which TOML reads as escapes unless doubled.
     public static string Toml(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-
-    /// Keep the two copies of the sign-in the same: the one refreshed last wins. Nothing is made where the person has not signed in.
-    public static void ShareSignIn(string theirs, string ours)
-    {
-        try
-        {
-            var (a, b) = (File.Exists(theirs), File.Exists(ours));
-            if (a && (!b || Refreshed(theirs) >= Refreshed(ours))) CopyIfChanged(theirs, ours);
-            else if (a && b) CopyIfChanged(ours, theirs);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
-
-    /// When a sign-in file was last refreshed, from the file itself, else from when it was written.
-    static DateTimeOffset Refreshed(string file)
-    {
-        var said = Json.ParseObject(File.ReadAllText(file, Encoding.UTF8)).Str("last_refresh");
-        return DateTimeOffset.TryParse(said, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var when)
-            ? when : File.GetLastWriteTimeUtc(file);
-    }
-
-    static void CopyIfChanged(string from, string to)
-    {
-        var bytes = File.ReadAllBytes(from);
-        if (File.Exists(to) && File.ReadAllBytes(to).AsSpan().SequenceEqual(bytes)) return;
-        var tmp = to + ".dighouse-tmp";
-        File.WriteAllBytes(tmp, bytes);
-        File.Move(tmp, to, overwrite: true);
-    }
 
     /// A folder that stands for another, which Windows lets anyone make. Elsewhere, a symbolic link.
     static void Junction(string link, string target)

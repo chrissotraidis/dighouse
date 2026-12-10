@@ -165,14 +165,26 @@ enum Shell {
     }
 }
 
-/// Free keys and tokens that some open data services ask for. They sit in one file only this person can read, where
-/// the tools look for them (src/dighouse/national.py, access_key).
+/// API keys and open-data tokens kept in one file only this person can read (mode 600), where the tools look for them
+/// (src/dighouse/national.py, access_key).
 enum Keys {
     static var file: URL { Paths.support.appendingPathComponent("keys.json") }
 
     static func read(_ name: String) -> String {
         guard let data = try? Data(contentsOf: file), let all = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return "" }
         return all[name] ?? ""
+    }
+
+    static func has(_ name: String) -> Bool { !read(name).isEmpty }
+
+    /// Validate a local OpenAI-compatible vision server URL (Ollama, LM Studio, MLX): loopback only, never port 10100 (OpenCodex).
+    nonisolated static func allowedLocalURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host?.lowercased(), ["127.0.0.1", "localhost", "::1"].contains(host),
+              url.port != 10100 else { return nil }
+        return url
     }
 
     static func write(_ name: String, _ value: String) {
@@ -185,8 +197,7 @@ enum Keys {
     }
 
     /// Whether a key's own service takes it: true, false, or nil when the service gave no clear answer. The key goes
-    /// to that service and nowhere else. Denmark's token is tried on a question about its ground model, which the
-    /// service answers only for a known token; OpenAlex refuses an unknown key outright.
+    /// to that service and nowhere else.
     static func accepted(_ name: String, _ key: String) async -> Bool? {
         var request: URLRequest
         switch name {
@@ -201,6 +212,15 @@ enum Keys {
             guard let url = URL(string: "https://api.openalex.org/works?per-page=1&select=id") else { return nil }
             request = URLRequest(url: url)
             request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        case "openai_api_key":
+            guard let url = URL(string: "https://api.openai.com/v1/models") else { return nil }
+            request = URLRequest(url: url)
+            request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        case "anthropic_api_key":
+            guard let url = URL(string: "https://api.anthropic.com/v1/models") else { return nil }
+            request = URLRequest(url: url)
+            request.setValue(key, forHTTPHeaderField: "x-api-key")
+            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         default:
             return nil
         }
@@ -273,22 +293,38 @@ enum Paths {
         return dir
     }
 
-    /// Set up the engine's folder before it starts. The sign-in is shared with Codex through a link to ~/.codex/auth.json,
-    /// so signing in once (codex login) is enough and a refreshed sign-in serves both. From ~/.codex/config.toml it takes
-    /// only how models are reached (the base URL, the model list, providers and profiles) and the plugins the person
-    /// installed, not Codex's own projects, hooks or tool servers. Run at every launch, so a change to the router carries over.
+    /// Set up Dighouse's own Codex folder before the engine starts (SAFE_LOOP S1).
+    /// Dighouse keeps its own sign-in file (never symlinking ~/.codex/auth.json, so Codex and Dighouse cannot race on
+    /// token refreshes or overwrite each other) and never imports third-party proxy providers, base URLs or model
+    /// catalogs from ~/.codex/config.toml. Only safe settings (plugins, marketplaces, shell policy, features) carry over.
     static func prepareCodexHome() {
         let fm = FileManager.default
         let codex = homeURL.appendingPathComponent(".codex")
         let home = codexHome
-        for name in ["auth.json", "plugins"] {
-            let source = codex.appendingPathComponent(name), link = home.appendingPathComponent(name)
-            let present = (try? fm.attributesOfItem(atPath: link.path)) != nil || (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil
-            if fm.fileExists(atPath: source.path), !present { try? fm.createSymbolicLink(at: link, withDestinationURL: source) }
+        isolateCodexAuth(in: home)
+        let pluginsSource = codex.appendingPathComponent("plugins"), pluginsLink = home.appendingPathComponent("plugins")
+        let present = (try? fm.attributesOfItem(atPath: pluginsLink.path)) != nil || (try? fm.destinationOfSymbolicLink(atPath: pluginsLink.path)) != nil
+        if fm.fileExists(atPath: pluginsSource.path), !present { try? fm.createSymbolicLink(at: pluginsLink, withDestinationURL: pluginsSource) }
+        let raw = (try? String(contentsOf: codex.appendingPathComponent("config.toml"), encoding: .utf8)) ?? ""
+        let written = sanitizedCodexConfig(raw, in: codex)
+        let target = home.appendingPathComponent("config.toml")
+        if (try? String(contentsOf: target, encoding: .utf8)) != written { try? written.write(to: target, atomically: true, encoding: .utf8) }
+    }
+
+    /// Remove any legacy symlink from Dighouse's Codex folder to ~/.codex/auth.json without touching the target file.
+    static func isolateCodexAuth(in home: URL) {
+        let fm = FileManager.default
+        let auth = home.appendingPathComponent("auth.json")
+        if let attrs = try? fm.attributesOfItem(atPath: auth.path), (attrs[.type] as? FileAttributeType) == .typeSymbolicLink {
+            try? fm.removeItem(at: auth)
         }
-        guard let text = try? String(contentsOf: codex.appendingPathComponent("config.toml"), encoding: .utf8) else { return }
-        let keep = ["model_providers", "profiles", "shell_environment_policy", "features", "plugins", "marketplaces"]
-        var out = ["# Written by Dighouse at each launch from ~/.codex/config.toml: how models are reached, and installed plugins.", ""]
+    }
+
+    /// Keep only non-proxy Codex settings from ~/.codex/config.toml so Dighouse's Codex engine talks only to OpenAI's
+    /// official endpoints and never inherits OpenCodex or custom reverse-proxy routing.
+    static func sanitizedCodexConfig(_ text: String, in codex: URL) -> String {
+        let keep = ["shell_environment_policy", "features", "plugins", "marketplaces"]
+        var out = ["# Written by Dighouse at each launch from ~/.codex/config.toml: safe settings and installed plugins only (no proxies).", ""]
         var table: String? = nil
         for line in text.components(separatedBy: "\n") {
             let t = line.trimmingCharacters(in: .whitespaces)
@@ -297,18 +333,21 @@ enum Paths {
             }
             if let table {
                 if keep.contains(where: { table == $0 || table.hasPrefix($0 + ".") }) { out.append(line) }
-            } else if !(t.hasPrefix("notify") || t.hasPrefix("model ") || t.hasPrefix("model=")) {
-                // The top of the file: the base URL and the model list; Dighouse chooses the model itself.
-                out.append(anchored(line, in: codex))
+            } else {
+                let lower = t.lowercased()
+                let key = lower.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces) ?? ""
+                let blockedKey = ["notify", "model", "model_provider", "model_catalog_json", "openai_base_url", "chatgpt_base_url", "base_url"].contains(key)
+                    || key.hasSuffix("_base_url") || key.hasSuffix("_catalog_json")
+                let blockedValue = lower.contains("127.0.0.1") || lower.contains("localhost") || lower.contains("opencodex")
+                if !t.isEmpty, !t.hasPrefix("#"), !blockedKey, !blockedValue {
+                    out.append(anchored(line, in: codex))
+                }
             }
         }
-        let written = out.joined(separator: "\n") + "\n"
-        let target = home.appendingPathComponent("config.toml")
-        if (try? String(contentsOf: target, encoding: .utf8)) != written { try? written.write(to: target, atomically: true, encoding: .utf8) }
+        return out.joined(separator: "\n") + "\n"
     }
 
-    /// A file named relative to ~/.codex (OpenCodex writes `model_catalog_json = "opencodex-catalog.json"`) would be
-    /// looked for in Dighouse's own Codex folder, where it is missing, and the engine stops. Such a path is written in full.
+    /// A relative file path named in ~/.codex/config.toml is written in full so Dighouse's isolated Codex folder finds it.
     static func anchored(_ line: String, in codex: URL) -> String {
         let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
         guard parts.count == 2, parts[0].hasSuffix("_json") || parts[0].hasSuffix("_file"),
@@ -378,29 +417,68 @@ struct ModelInfo: Identifiable, Hashable {
     /// What the model list says each thinking step is for, by step.
     var effortNotes: [String: String] = [:]
 
-    /// Google's models, through any route, no longer run through the router on this Mac, so Dighouse never offers them.
+    /// Routed third-party proxy models (any id with "/") and Google/Gemini routes are never offered through Codex
+    /// (SAFE_LOOP S1): Codex talks only to OpenAI's official backend.
     static func unsupported(_ id: String) -> Bool {
         let id = id.lowercased()
-        return ["google", "gemini", "antigravity"].contains { id.contains($0) }
+        return id.contains("/") || ["google", "gemini", "antigravity"].contains { id.contains($0) }
     }
 
-    /// The second opinion, in the order Dighouse tries them: each from a different maker than the GPT models that
-    /// run searches, and each checked on a lidar tile through the router on 2026-11-21.
-    /// Second opinions by default: GPT-6 Luna on the ChatGPT account (through OpenCodex's "primary", or the engine's own
-    /// list), the lowest-cost model there that reads images, with the account's usage watched (EASE_LOOP E1). GLM and
-    /// Kimi are no longer asked on their own: a fall-through to them used up other accounts without saying so. Sonnet
-    /// stays a choice; rated on 102 known views it finds more of the published features (19 of 24 against 9).
-    static let secondOpinionOrder = ["primary/gpt-6-luna", "gpt-6-luna"]
+    /// The preferred second-opinion order (SAFE_LOOP S3): Claude Sonnet over the official Anthropic API when a key is
+    /// set (found 19 of 24 known features), else GPT-6 Luna over the official OpenAI API, else Codex's own GPT-6 Luna.
+    static let secondOpinionOrder = ["anthropic/claude-sonnet-5-5", "openai/gpt-6-luna", "gpt-6-luna"]
 
-    /// Claude models asked through Claude Code, on the person's own Claude plan, for second opinions only: the agent runs
-    /// through Codex (EASE_LOOP E5). Sonnet found 19 of 24 published features on the known views; Haiku 9.
-    static let claudeCode = [
-        ModelInfo(id: "claude-code/claude-sonnet", name: "Claude Sonnet, through Claude Code", readsImages: true, hearsAudio: false,
+    /// Claude models asked directly over Anthropic's official Messages API with an Anthropic API key (SAFE_LOOP S3).
+    /// Sonnet 5.5 found 19 of 24 published features on the known views; Haiku 5.5 found 9.
+    static let anthropicAPI = [
+        ModelInfo(id: "anthropic/claude-sonnet-5-5", name: "Claude Sonnet 5.5 (Anthropic API)", readsImages: true, hearsAudio: false,
                   isDefault: false, efforts: [], defaultEffort: nil),
-        ModelInfo(id: "claude-code/claude-haiku", name: "Claude Haiku, through Claude Code", readsImages: true, hearsAudio: false,
+        ModelInfo(id: "anthropic/claude-haiku-5-5", name: "Claude Haiku 5.5 (Anthropic API)", readsImages: true, hearsAudio: false,
                   isDefault: false, efforts: [], defaultEffort: nil),
     ]
-    static func viaClaudeCode(_ id: String) -> Bool { id.hasPrefix("claude-code/") }
+
+    /// OpenAI vision models asked directly over OpenAI's official Responses API with an OpenAI API key (SAFE_LOOP S3).
+    static let openAIAPI = [
+        ModelInfo(id: "openai/gpt-6-luna", name: "GPT-6 Luna (OpenAI API)", readsImages: true, hearsAudio: false,
+                  isDefault: false, efforts: [], defaultEffort: nil),
+        ModelInfo(id: "openai/gpt-5.4-mini", name: "GPT-5.4 mini (OpenAI API)", readsImages: true, hearsAudio: false,
+                  isDefault: false, efforts: [], defaultEffort: nil),
+    ]
+
+    /// Claude models run interactively inside Dighouse through Anthropic's official Claude Code CLI harness
+    /// (T3-Code-style multi-harness control surface; never proxied through Codex).
+    static let claudeHarness = [
+        ModelInfo(id: "claude/sonnet", name: "Claude Sonnet 5.5", readsImages: true, hearsAudio: false,
+                  isDefault: true, efforts: ["low", "medium", "high"], defaultEffort: "medium",
+                  effortNotes: ["low": "Fast replies for quick checks.", "medium": "Balanced for everyday searches.", "high": "Deeper reasoning on tricky ground."]),
+        ModelInfo(id: "claude/haiku", name: "Claude Haiku 5.5", readsImages: true, hearsAudio: false,
+                  isDefault: false, efforts: ["low", "medium", "high"], defaultEffort: "low",
+                  effortNotes: ["low": "Fastest and lightest on usage.", "medium": "Balanced.", "high": "More thorough."]),
+        ModelInfo(id: "claude/opus", name: "Claude Opus 5.5", readsImages: true, hearsAudio: false,
+                  isDefault: false, efforts: ["low", "medium", "high"], defaultEffort: "medium",
+                  effortNotes: ["low": "Lighter Opus reasoning.", "medium": "Strongest reasoning on complex sites.", "high": "Deepest analysis (uses plan quota fastest)."]),
+    ]
+
+    static func viaClaudeHarness(_ id: String) -> Bool { id.hasPrefix("claude/") }
+    static func claudeAlias(_ id: String) -> String { String(id.dropFirst("claude/".count)) }
+    static func viaDirectAPI(_ id: String) -> Bool { id.hasPrefix("anthropic/") || id.hasPrefix("openai/") || id.hasPrefix("local/") }
+    static func viaAnthropicAPI(_ id: String) -> Bool { id.hasPrefix("anthropic/") }
+    static func viaOpenAIAPI(_ id: String) -> Bool { id.hasPrefix("openai/") }
+    static func viaLocalAPI(_ id: String) -> Bool { id.hasPrefix("local/") }
+
+    /// Which official harness or direct endpoint runs a model, shown transparently in Settings and the chat box.
+    nonisolated static func harnessName(_ id: String) -> String {
+        if id.hasPrefix("claude/") { return "Claude Code" }
+        if id.hasPrefix("anthropic/") { return "Anthropic API" }
+        if id.hasPrefix("openai/") { return "OpenAI API" }
+        if id.hasPrefix("local/") { return "Local server" }
+        return "Codex"
+    }
+
+    static func localModel(_ name: String) -> ModelInfo {
+        ModelInfo(id: "local/\(name)", name: "\(name) (Local)", readsImages: true, hearsAudio: false,
+                  isDefault: false, efforts: [], defaultEffort: nil)
+    }
 
     /// Who makes a model, from its id: "anthropic/claude-sonnet-5-5" and "primary/gpt-6-luna" give "claude" and "gpt".
     static func maker(_ id: String) -> String {

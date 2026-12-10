@@ -46,7 +46,7 @@ public sealed partial class AppState
     /// happened in plain words.
     public async Task<string> ExportProject(ProjectRef project, string zip)
     {
-        if (Engine.Ready) { try { await Engine.CallTool("document_project", new JsonObject { ["project"] = project.Path }); } catch (EngineError) { } }
+        if (Engine.ToolsReady) { try { await Engine.CallTool("document_project", new JsonObject { ["project"] = project.Path }); } catch (EngineError) { } }
         var name = Path.GetFileName(project.Path.TrimEnd('/', '\\'));
         // A picture of the ground can be matched to a place, so pictures of finds not on any published record stay here.
         var unpublished = project.Path == Store.Current?.Path
@@ -93,7 +93,7 @@ public sealed partial class AppState
         Publishing = (path, PublishStep.Checking);
         void Step(PublishStep step) { if (Publishing?.path == path) Publishing = (path, step); }
         JsonObject? info = null;
-        if (Engine.Ready)
+        if (Engine.ToolsReady)
         {
             try
             {

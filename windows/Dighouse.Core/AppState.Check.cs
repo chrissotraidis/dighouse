@@ -27,14 +27,18 @@ public sealed partial class AppState
     public void CheckModel(string id)
     {
         var picture = Path.Combine(AppContext.BaseDirectory, "starts", "borre.jpg");
-        if (ModelInfo.ViaClaudeCode(id) && Setup.Claude is { } claude)
+        if (ModelInfo.Direct(id))
         {
             ModelChecked(id, true, "Asking…");
-            _ = Ask();
-            async Task Ask() { var (ok, text) = await ClaudeCode.Describe(claude, id, picture); ModelChecked(id, ok, text); }
+            _ = CheckDirect();
+            async Task CheckDirect()
+            {
+                var (ok, text) = await ClaudeCode.DescribeDirect(id, picture);
+                ModelChecked(id, ok, text);
+            }
             return;
         }
-        if (!Engine.Ready) return;
+        if (!Engine.Ready || ModelInfo.Unsupported(id)) return;
         ModelChecked(id, true, "Asking…");
         _ = Start();
 

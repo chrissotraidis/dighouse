@@ -22,10 +22,17 @@ public static class Keys
         var sorted = new JsonObject();
         foreach (var key in all.Select(p => p.Key).Order(StringComparer.Ordinal)) sorted[key] = all[key]!.DeepClone();
         Directory.CreateDirectory(Paths.Support);
-        System.IO.File.WriteAllText(File, sorted.ToJsonString(Json.Indented));
+        var temp = File + "." + Guid.NewGuid() + ".tmp";
+        System.IO.File.WriteAllText(temp, sorted.ToJsonString(Json.Indented));
+        System.IO.File.Move(temp, File, true);
     }
 
-    static readonly HttpClient web = new() { Timeout = TimeSpan.FromSeconds(15) };
+    public static Uri? LocalUrl(string raw) =>
+        Uri.TryCreate(raw.Trim().TrimEnd('/'), UriKind.Absolute, out var url) && url.Scheme is "http" or "https" &&
+        url.Host is "localhost" or "127.0.0.1" or "[::1]" && url.Port != 10100 && url.UserInfo.Length == 0 &&
+        url.Query.Length == 0 && url.Fragment.Length == 0 ? url : null;
+
+    static readonly HttpClient web = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
 
     /// Whether a key's own service takes it: true, false, or null when the service gave no clear answer. The key goes
     /// to that service and nowhere else. Denmark's token is tried on a question about its ground model, which the
@@ -38,6 +45,15 @@ public static class Keys
             case "dataforsyningen":
                 request = new HttpRequestMessage(HttpMethod.Get, "https://api.dataforsyningen.dk/dhm_wcs_DAF?service=WCS&version=1.0.0&request=DescribeCoverage&coverage=dhm_terraen&token="
                     + Uri.EscapeDataString(key));
+                break;
+            case "openai_api_key":
+                request = new(HttpMethod.Get, "https://api.openai.com/v1/models");
+                request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+                break;
+            case "anthropic_api_key":
+                request = new(HttpMethod.Get, "https://api.anthropic.com/v1/models");
+                request.Headers.TryAddWithoutValidation("x-api-key", key);
+                request.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
                 break;
             case "openalex":
                 request = new HttpRequestMessage(HttpMethod.Get, "https://api.openalex.org/works?per-page=1&select=id");

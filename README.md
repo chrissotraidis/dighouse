@@ -54,8 +54,8 @@ You don't need a GitHub account, Terminal or any coding to use Dighouse.
 
 - A Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or later. Intel Macs are not supported yet.
 - Or a 64-bit PC with Windows 10 or 11. The Windows app is newer, and [PARITY.md](docs/PARITY.md) says what has been checked on it. On a PC with an ARM processor it runs under Windows' emulation, and has not been tried on one yet.
-- A ChatGPT account on a plan that includes Codex, or an OpenAI API key. Dighouse runs its AI through your account, so a search counts toward your plan's usage (or is billed to the key). The chat box shows how much you have left. [Which account does what](docs/GETTING_STARTED.md#which-account), and what was measured.
-- Or a Claude plan with [Claude Code](https://docs.claude.com/en/docs/claude-code/setup). Claude Code then runs the search with Dighouse's tools, and you decide the finds in the app. With a ChatGPT account as well, Claude can give the second opinion on each find ([how](docs/SETUP.md#if-you-use-claude)).
+- A ChatGPT account on a plan that includes Codex (for interactive searches), or an OpenAI API key (also unlocks unattended timed searches and fast bulk tile screening). [Which account does what](docs/GETTING_STARTED.md#which-account), and what was measured.
+- Or a Claude plan with [Claude Code](https://docs.claude.com/en/docs/claude-code/setup). Sign in with Claude right inside Dighouse: Claude runs on Anthropic's own official Claude Code harness with Dighouse's tools, beside or instead of ChatGPT. An Anthropic API key also unlocks fast Claude second opinions and bulk screening ([how](docs/SETUP.md#if-you-use-claude)).
 - An internet connection. A search downloads a few megabytes of ground for each square kilometre.
 
 **Install it on a Mac**
@@ -69,6 +69,8 @@ You don't need a GitHub account, Terminal or any coding to use Dighouse.
 1. Open the [latest release](https://github.com/chrissotraidis/dighouse/releases/latest). Under **Assets**, click `DighouseApp-win-Setup.exe`.
 2. Open the downloaded file. It is not signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 3. Dighouse installs for you alone and opens. To remove it, use Settings, Apps, Installed apps; your projects stay.
+
+In the 0.3.0 Windows build, Dighouse keeps its ChatGPT sign-in separate from the desktop Codex app. You can also sign in to Claude Code and use the local archaeology tools without starting Codex. In chat, the usage dial shows how much of the active account’s usage window is left. The optional API keys in Settings pay for screening and second opinions. To run **Find something** unattended, sign in to Codex with an OpenAI API key.
 
 On the first launch a guide of three steps does the setting up. While you read the first, Dighouse puts OpenAI's Codex engine in its own folder and prepares the archaeology tools, which takes a few minutes the first time. Then you sign in with ChatGPT in your browser (Dighouse never sees your password), paste an OpenAI API key, or choose a Claude account through Claude Code. You pick a model that can read images and take a guided first search.
 
@@ -94,7 +96,7 @@ On the first launch a guide of three steps does the setting up. While you read t
 1. **Choose where to look.** Ask "What should I research?" and the agent proposes three searches, weighing open lidar, how little is on record and where earthworks survive. Or press **Pick a place on the map** on Home and click a gold area.
 2. **Calibrate.** Before searching where nothing is on record, the agent runs a blind test on the nearest known site with the same kind of lidar. If it finds less than half of what is published there, the search stops. One test can vary by a few features, so the mark is judged over the last ten tests of that site on that lidar on your Mac.
 3. **Take the trees away.** The tools download the raw laser points, or a national ground model, and keep the ground.
-4. **Look at every tile.** The ground is cut into squares called tiles. A low-cost vision model looks at every tile in bulk, then the agent looks closely at the ones worth it, in two renderings. A feature guide tells both what mounds, banks and terraces look like, and what to rule out (sinkholes, tree throws, craters, tracks). Without the [OpenCodex](https://github.com/lidge-jun/opencodex) router the agent looks at every tile itself, which is slower.
+4. **Look at every tile.** The ground is cut into squares called tiles. With an OpenAI or Anthropic API key (or a local vision server), a low-cost vision model looks at every tile in bulk, then the agent looks closely at the ones worth it, in two renderings. A feature guide tells both what mounds, banks and terraces look like, and what to rule out (sinkholes, tree throws, craters, tracks). Without an API key the agent looks at every tile itself, which is slower.
 5. **Check every find.** A slice straight down through the laser points shows whether a shape is in the ground or only in the treetops. A second, different model gives its own opinion without seeing the first. Open maps are checked for roads, buildings and sites already mapped. Hollows, cuts and straight edges are looked up on old maps too: USGS sheets and mine records in the United States, the État-major map and 1950s aerial photographs in France.
 6. **Search what is published.** The agent searches books, papers and site records, opens what it can, and logs every source as read, could not open, or not relevant.
 7. **You decide.** Every find is a Markdown page with its pictures, measurements, checks and sources. You decide what it is, and your name and reason go on the record.
@@ -150,7 +152,7 @@ These live in the tools, so they hold whichever model is running.
 
 **Settings** shows your ChatGPT and Claude accounts side by side, what Dighouse keeps on disk part by part with a way to clear it, and what leaves your computer.
 
-**Also in the app:** a chat with `/` commands, `@` mentions and ⌘K, any model through the [OpenCodex](https://github.com/lidge-jun/opencodex) router, and Claude through Claude Code (so a different maker's model can give the second opinion), three colour looks and five text sizes.
+**Also in the app:** a chat with `/` commands, `@` mentions and ⌘K, direct Anthropic and OpenAI API support for cross-maker second opinions and bulk screening, verified one-click updates, three colour looks and five text sizes.
 
 ## What it cannot do
 
@@ -241,7 +243,7 @@ Yes. Dighouse is free and open source under the Apache 2.0 licence. The AI runs 
 <details>
 <summary><b>How much of my ChatGPT usage does a search take?</b></summary>
 
-It depends on the model and how long the search runs. On the maintainer's plan, an hour of **Find something** in Norway used about 2% of the account's usage limit. Your plan's limits may differ. The chat box shows how much you have left, and you can stop a search at any time.
+It depends on the model and how long the search runs. In 0.3.0, interactive Codex searches use your ChatGPT plan when you sign in with ChatGPT. Unattended **Find something** searches use an OpenAI API key and are billed per use. The chat box shows how much you have left, and you can stop a search at any time.
 </details>
 
 <details>
@@ -259,7 +261,7 @@ No. Download the app from the release page and open it. A GitHub account is only
 <details>
 <summary><b>Which AI does it use?</b></summary>
 
-Inside the app, OpenAI's Codex engine, signed in with your ChatGPT account or an OpenAI API key. Any model your account offers that can read images can run a search. With a Claude plan, Claude Code runs the search with the same tools. The benchmarks used primary / 6.1 Terra, a low-cost one. With Claude Code, or the [OpenCodex](https://github.com/lidge-jun/opencodex) router, the second opinion on each find can come from a different company's model.
+Inside the app, Dighouse runs each provider on its own official harness: OpenAI's Codex engine for ChatGPT accounts and OpenAI API keys, and Anthropic's Claude Code CLI for Claude accounts. Every model picker clearly shows which harness is running (`Codex` or `Claude Code`) and your remaining usage. An OpenAI or Anthropic API key, or a local vision server, can handle bulk tile screening and second opinions. Unattended **Find something** runs require signing in to Codex with an OpenAI API key. Dighouse never uses third-party proxy routers.
 </details>
 
 <details>
@@ -307,7 +309,7 @@ Yes. Give the agent a ground model (GeoTIFF) or a point cloud (LAS or LAZ) with 
 <details>
 <summary><b>Can archaeologists, students or teachers use it?</b></summary>
 
-Yes. A project is a folder of plain Markdown records with pictures, so it can be read without the app and handed to someone else. **File › Export Project** on a Mac, or **Export project…** in a project's Data tab on Windows, makes a zip without the locations, and **Carry on** picks up the work on another computer.
+Yes. A project is a folder of plain Markdown records with pictures, so it can be read without the app and handed to someone else. **File › Export Project** on a Mac, or **Export project…** in a project's Data tab on Windows, makes a zip without the locations, and **Carry on** picks up the work on another computer. On Windows, **Ctrl+Shift+E** opens the Data tab and asks where to save the zip.
 </details>
 
 <details>
@@ -412,9 +414,10 @@ Then start a chat in an empty folder and ask the agent to follow [skills/dighous
 **Tests.**
 
 ~~~sh
-uv run pytest            # offline, on a synthetic survey (67 tests)
+uv run pytest            # offline, on a synthetic survey (85 tests)
 uv run python scripts/smoke_test.py   # one tile end to end against the real services, about a minute
 uv run pytest -m live    # the same chain against the real data services (10 tests)
+uv run python scripts/measure_api_cost.py --model openai/gpt-6.1-terra   # real API token and dollar cost check (needs API key)
 uv run python scripts/funnel.py      # where finds stop, across the projects in the app's list (read-only)
 uv run python scripts/coverage.py    # every ground source on about 1 km2: does it answer, and how fast
 uv run python scripts/speed.py       # how long each stage of a search takes on a few km2
@@ -482,7 +485,7 @@ Issues and pull requests are welcome, and [CONTRIBUTING.md](CONTRIBUTING.md) exp
 
 ## Acknowledgements
 
-Dighouse stands on open data published by the agencies and projects under [Open data](#open-data), on the [Codex](https://github.com/openai/codex) engine, and on [OpenCodex](https://github.com/lidge-jun/opencodex) for model routing. Lidar is read with [laspy](https://laspy.readthedocs.io/) and [rasterio](https://rasterio.readthedocs.io/). The local dominance and multi-scale relief views are copied, with credit, from the [Relief Visualization Toolbox](https://github.com/EarthObservation/RVT_py) (ZRC SAZU and the University of Ljubljana, Apache 2.0), and the VAT view follows Kokalj and Somrak (2019).
+Dighouse stands on open data published by the agencies and projects under [Open data](#open-data) and on the [Codex](https://github.com/openai/codex) engine. Lidar is read with [laspy](https://laspy.readthedocs.io/) and [rasterio](https://rasterio.readthedocs.io/). The local dominance and multi-scale relief views are copied, with credit, from the [Relief Visualization Toolbox](https://github.com/EarthObservation/RVT_py) (ZRC SAZU and the University of Ljubljana, Apache 2.0), and the VAT view follows Kokalj and Somrak (2019).
 
 ## Licence
 

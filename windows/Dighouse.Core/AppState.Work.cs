@@ -275,7 +275,7 @@ public sealed partial class AppState
 
     public async Task LoadSurveys()
     {
-        if (!Engine.Ready || SurveysLoading || Surveys.Count > 0) return;
+        if (!Engine.ToolsReady || SurveysLoading || Surveys.Count > 0) return;
         SurveysLoading = true;
         SurveysProblem = null;
         try
@@ -338,6 +338,7 @@ public sealed partial class AppState
         if (flow.Scope == ToolGuide.Scope.General && Store.Current is not null) Store.Close();
         if (flow.Id == "second")
         {
+            if (!DirectOpinions && !Engine.IsApiKey) { Chat.Note("Choose a local model or an API key for bulk second opinions."); return; }
             SecondLookQueue = ProjectStore.WorthAsking(Store.Candidates);
             ShowRecords(SecondLookQueue.FirstOrDefault());
             NextSecondLook();
@@ -365,7 +366,14 @@ public sealed partial class AppState
 
             async Task Search()
             {
-                await Chat.SetGoal(flow.Prompt, flow.Title);
+                var start = Chat.SetGoal(flow.Prompt, flow.Title);
+                // Claude streams a whole interactive search in a single CLI turn.
+                if (Chat.Active is { } claudeId && claudeId.StartsWith("claude-") && path is not null)
+                {
+                    Investigating[claudeId] = path;
+                    Changed(nameof(Investigating));
+                }
+                await start;
                 // The goal's first turn can start a moment after the goal is set; the chat that holds the goal runs the search.
                 if (Chat.Active is { } id && path is not null && (Chat.Running || Chat.Goals.Contains(id))) { Investigating[id] = path; Changed(nameof(Investigating)); }
             }
@@ -387,6 +395,13 @@ public sealed partial class AppState
     public void StartTimedResearch(int minutes)
     {
         if (minutes <= 0 || ToolGuide.Workflows.FirstOrDefault(w => w.Id == "timed-research") is not { } flow) return;
+        if (!TimedResearchAllowed)
+        {
+            Previewing = null;
+            Route = Route.Chat;
+            Chat.Note("Unattended timed searches need an OpenAI API key, so they do not put a ChatGPT plan at risk. Use Pick a place or a chat while you watch, or switch to an API key in Settings.");
+            return;
+        }
         if (Chat.UsageLeft is { } left && left < TimedResearch.UsageFloor)
         {
             Previewing = null;
@@ -571,7 +586,7 @@ public sealed partial class AppState
         }
         Store.ReloadIfChanged();
         // The second look has to come from a different model, so Dighouse asks for it itself, then writes the report.
-        if (Store.Current?.Path == folder && SecondOpinionModels.Count > 0 && ToolGuide.Workflows.FirstOrDefault(w => w.Id == "second") is { } flow && State(flow).ready)
+        if ((Engine.IsApiKey || DirectOpinions) && Store.Current?.Path == folder && SecondOpinionModels.Count > 0 && ToolGuide.Workflows.FirstOrDefault(w => w.Id == "second") is { } flow && State(flow).ready)
         {
             ReportAfterLooks = folder;
             Run(flow);
@@ -594,7 +609,7 @@ public sealed partial class AppState
     /// The agent's own advice in it is kept.
     public async Task WriteReport(string path)
     {
-        if (!Engine.Ready) return;
+        if (!Engine.ToolsReady) return;
         string? file;
         try { file = Json.ParseObject(await Engine.CallTool("write_report", new JsonObject { ["project"] = path })).Str("written"); }
         catch (EngineError) { return; }
@@ -756,7 +771,7 @@ public sealed partial class AppState
     /// Queue a chat for a short name, written by the agent model from the message it began with.
     public void NameLater(string chat, string text)
     {
-        if (!titled.Add(chat)) return;
+        if (chat.StartsWith("claude-") || Engine.Account is null || !titled.Add(chat)) return;
         titleQueue.Add((chat, text));
         if (titleJobs.Count == 0) NextTitle();
     }
@@ -772,7 +787,7 @@ public sealed partial class AppState
         async Task Name()
         {
             for (var i = 0; i < 60 && !Engine.Ready; i++) await Task.Delay(1000);
-            if (Model is not { } model) return;
+            if (Engine.Account is null || (Engine.Models.FirstOrDefault(m => m.Id == ModelID) ?? Engine.Models.FirstOrDefault(m => m.IsDefault) ?? Engine.Models.FirstOrDefault()) is not { } model) return;
             try
             {
                 var started = await Engine.Request("thread/start", new JsonObject
@@ -870,6 +885,8 @@ public sealed partial class AppState
             AfterSecondLooks();
         }
         Chat.Handle(method, message);
+        if (method == "turn/completed" && thread?.StartsWith("claude-") == true && Investigating.ContainsKey(thread))
+            _ = SearchEnded(thread, message.Obj("turn").Str("status") switch { "completed" => "complete", "interrupted" => "paused", _ => "failed" });
     }
 
     /// Whether an agent works in the open project, so the map shows the search as it goes.

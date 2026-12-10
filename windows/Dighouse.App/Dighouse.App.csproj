@@ -16,7 +16,7 @@
     <SelfContained>true</SelfContained>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <!-- Program.cs starts the app, so Velopack's installer can speak to it first. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>

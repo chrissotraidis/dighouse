@@ -38,6 +38,7 @@ public sealed partial class AppState : Observable
     public Setup Setup { get; } = new();
     public Engine Engine { get; } = new();
     public ProjectStore Store { get; }
+    public ClaudeHarness Claude { get; } = new();
     public ChatModel Chat { get; } = new();
 
     Route route = Route.Home;
@@ -117,6 +118,13 @@ public sealed partial class AppState : Observable
             Changed(nameof(ModelName));
         }
     }
+    public void PickModel(ModelInfo picked)
+    {
+        if (Chat.Active is { } id && id.StartsWith("claude-") != ModelInfo.ViaClaudeCode(picked.Id))
+            Chat.NewChat(keepAttachments: true);
+        ModelID = picked.Id;
+    }
+
     public string? Effort
     {
         get => effort;
@@ -134,7 +142,17 @@ public sealed partial class AppState : Observable
         set { toolServers = value; Settings.Shared.Encode("toolServers", value); Changed(); }
     }
 
-    public ModelInfo? Model => Engine.Models.FirstOrDefault(m => m.Id == ModelID) ?? Engine.Models.FirstOrDefault(m => m.Id == Engine.DefaultModel) ?? Engine.Models.FirstOrDefault(m => m.IsDefault);
+    public List<ModelInfo> Models => [.. Engine.Account is not null ? Engine.Models : [], .. Claude.Ready ? ModelInfo.ClaudeCode : []];
+    public ModelInfo? Model => Models.FirstOrDefault(m => m.Id == ModelID) ?? Models.FirstOrDefault(m => m.Id == Engine.DefaultModel) ?? Models.FirstOrDefault();
+    public string ActiveHarnessName => ModelInfo.ViaClaudeCode(Model?.Id ?? "") ? "Claude Code" : "Codex";
+    public bool TimedResearchAllowed => Engine.IsApiKey && !ModelInfo.ViaClaudeCode(Model?.Id ?? "");
+    public int SpendCap => (int)(Settings.Shared.Number("spendCapUSD") ?? 5);
+    public void SetSpendCap(int cap)
+    {
+        Keys.Write("spend_cap_usd", cap.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Settings.Shared.Set("spendCapUSD", (double)cap);
+        Changed(nameof(SpendCap));
+    }
     public string ModelName => Model?.Name ?? ModelID ?? Engine.DefaultModel ?? "Default model";
     public string? ActiveEffort
     {
@@ -153,7 +171,20 @@ public sealed partial class AppState : Observable
         route = Store.Current is null ? Route.Home : Route.Chat;
         Chat.Engine = Engine;
         Chat.Model = () => Model;
-        Chat.ModelID = () => ModelID;
+        Chat.ModelID = () => Model?.Id;
+        Chat.Claude = Claude;
+        Chat.SelectedThread = id =>
+        {
+            if (Claude.Find(id) is { } local) ModelID = local.Model;
+            else if (ModelInfo.ViaClaudeCode(ModelID ?? "")) ModelID = Engine.Models.FirstOrDefault(m => m.IsDefault)?.Id ?? Engine.Models.FirstOrDefault()?.Id;
+        };
+        Claude.Notify = Notified;
+        Claude.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ClaudeHarness.Ready)) ReconcileModels(); };
+        Engine.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Engine.Account)) ReconcileModels();
+            if (e.PropertyName == nameof(Engine.ToolsReady)) Changed(nameof(ModelReady));
+        };
         Chat.OnUntitled = NameLater;
         // A run that ends, however it ends, leaves the research record up to date. No model is used.
         // When the person stopped it, the record also says which stage it was on.
@@ -200,7 +231,7 @@ public sealed partial class AppState : Observable
         };
         Store.FetchStatus = async root =>
         {
-            if (!Engine.Ready) return null;
+            if (!Engine.ToolsReady) return null;
             try { return ProjectStore.StatusFrom(await Engine.CallTool("run_status", new JsonObject { ["project"] = root })); }
             catch (EngineError) { return null; }
         };
@@ -236,32 +267,48 @@ public sealed partial class AppState : Observable
     public async Task Boot()
     {
         Starting = true;
+        if (Keys.Read("spend_cap_usd").Length == 0) SetSpendCap(SpendCap);
         var quick = Setup.Restore();
         if (!quick) await Setup.Detect();
         // After an update the tools may need new parts. Fetch them without asking, since nothing else works until then.
         if (Onboarded && !Setup.ToolsReady && Setup.Uv is not null && Setup.ToolsSource is not null) await Setup.PrepareTools();
+        Claude.Binary = Setup.Claude;
+        Claude.PathEnv = Setup.Path;
+        Claude.ToolsBinary = Setup.ToolsBinary;
+        await Claude.Refresh();
+        if (Setup.ToolsReady) await Engine.StartTools(Setup.ToolsBinary, Setup.Path);
         if (Setup.Codex is { } codex && Setup.ToolsReady)
         {
-            await Engine.Start(codex, Setup.ToolsBinary, Setup.Path, ToolServers, Setup.Claude);
-            if (Engine.Ready)
-            {
-                ReconcileModels();
-                if ((await Engine.Try("account/rateLimits/read")).Obj("rateLimits") is { } limits) Chat.UsageLeft = ChatModel.Left(limits);
-                // After a restart, come back to the chat that was open.
-                var open = Chat.Threads.Concat(Chat.GeneralThreads).FirstOrDefault(t => t.Id == Chat.Active);
-                await Chat.Open(Store.Current?.Path);
-                if (Store.Current is { } project) Store.Open(project);
-                if (open is not null) await Chat.Select(open);
-                Chat.Timed.Restore();
-                _ = Chat.PrefetchRecent();
-                Arguments();
-            }
+            await Engine.Start(codex, Setup.ToolsBinary, Setup.Path, ToolServers);
+        }
+        if (Engine.Ready || Claude.Ready)
+        {
+            ReconcileModels();
+            if ((await Engine.Try("account/rateLimits/read")).Obj("rateLimits") is { } limits) Chat.UsageLeft = ChatModel.Left(limits);
+            // After a restart, come back to the chat that was open.
+            var open = Chat.Threads.Concat(Chat.GeneralThreads).FirstOrDefault(t => t.Id == Chat.Active);
+            await Chat.Open(Store.Current?.Path);
+            if (Store.Current is { } project) Store.Open(project);
+            if (open is not null) await Chat.Select(open);
+            if (Engine.IsApiKey) Chat.Timed.Restore();
+            _ = Chat.PrefetchRecent();
+            Arguments();
         }
         Starting = false;
+        ReconcileModels();
         Changed(nameof(ModelReady));
         Changed(nameof(ModelName));
         // Started from what the last check found: check again now, for the next start and for Settings.
-        if (quick) await Setup.Detect();
+        if (quick)
+        {
+            await Setup.Detect();
+            if (Claude.Binary != Setup.Claude)
+            {
+                Claude.Binary = Setup.Claude;
+                Claude.PathEnv = Setup.Path;
+                await Claude.Refresh();
+            }
+        }
     }
 
     /// For checks: -openPage settings (or toolbox, new, chat, welcome) opens that page at launch, -settingsPart picks the
@@ -326,7 +373,7 @@ public sealed partial class AppState : Observable
     /// without its downloads, which the overview needs to know.
     public async Task UpdateRecord(string path, string? stoppedDuring = null)
     {
-        if (!Engine.Ready) return;
+        if (!Engine.ToolsReady) return;
         var arguments = new JsonObject { ["project"] = path };
         if (stoppedDuring is not null) arguments["stopped_during"] = stoppedDuring;
         JsonObject? info;
@@ -396,9 +443,8 @@ public sealed partial class AppState : Observable
         Route = page;
     }
 
-    /// Whether a model can answer: the engine runs, and someone is signed in or a router on this PC offers models. The
-    /// engine lists models to a person who has not signed in, and none of them would answer.
-    public bool ModelReady => Engine.Ready && (Engine.Account is not null || Engine.Models.Any(m => m.Id.Contains('/')));
+    /// Interactive chat works with either authenticated harness.
+    public bool ModelReady => (Engine.Ready && Engine.Account is not null) || (Claude.Ready && Engine.ToolsReady);
 
     /// On a first run, fetch what is missing without a press: the engine, uv, then the tools, then start the engine so a
     /// sign-in can follow. A step that failed waits for its Try again in the checklist.
@@ -406,12 +452,12 @@ public sealed partial class AppState : Observable
     {
         // The check of this PC at launch has to finish first: before it has, the engine only looks missing.
         while (Starting) await Task.Delay(200);
-        if (Setup.Codex is null && !Setup.EngineBusy && Setup.EngineProblem is null) await Setup.InstallEngine();
+        if (Setup.Codex is null && Setup.Claude is null && !Setup.EngineBusy && Setup.EngineProblem is null) await Setup.InstallEngine();
         // The Mac app carries uv inside it. A Windows copy that does not fetches it, as it fetches the engine.
         if (Setup.Uv is null && !Setup.UvBusy && Setup.UvProblem is null) await Setup.InstallUv();
-        if (Setup.Codex is not null && !Setup.ToolsReady && !Setup.ToolsBusy && Setup.Uv is not null && Setup.ToolsSource is not null && Setup.ToolsProblem is null)
+        if (!Setup.ToolsReady && !Setup.ToolsBusy && Setup.Uv is not null && Setup.ToolsSource is not null && Setup.ToolsProblem is null)
             await Setup.PrepareTools();
-        if (Setup.Codex is not null && Setup.ToolsReady && !Engine.Running && !Starting) await Boot();
+        if (Setup.ToolsReady && !Starting && (!Engine.DirectToolsReady || (Setup.Codex is not null && !Engine.Running))) await Boot();
     }
 
     public void FinishOnboarding()

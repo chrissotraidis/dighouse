@@ -18,7 +18,7 @@ public static class ModelPicker
             var shown = query.Length == 0 ? models : models.Where(m => m.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
             var lately = query.Length == 0 ? (recent ?? []).Select(id => models.FirstOrDefault(m => m.Id == id)).OfType<ModelInfo>().ToList() : [];
             // The same row as every other menu, with what the model list says about the model on the right.
-            FrameworkElement Row(ModelInfo model) => Menus.Row(new MenuEntry { Title = model.Name, Note = model.ReadsImages ? null : "text only", Checked = model.Id == current }, () => pick(model));
+            FrameworkElement Row(ModelInfo model) => Menus.Row(new MenuEntry { Title = model.Name, Note = !model.ReadsImages ? "text only" : ModelInfo.ViaClaudeCode(model.Id) ? "Claude Code" : ModelInfo.Direct(model.Id) ? model.Id.Split('/')[0] : "Codex", Checked = model.Id == current }, () => pick(model));
             if (lately.Count > 1)
             {
                 rows.Children.Add(Section("Recent"));

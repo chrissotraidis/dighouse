@@ -4,6 +4,7 @@ import SwiftUI
 struct MainView: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var engine: Engine
+    @EnvironmentObject var claude: ClaudeHarness
     @EnvironmentObject var store: ProjectStore
     @EnvironmentObject var setup: Setup
     @EnvironmentObject var chat: ChatModel
@@ -78,14 +79,14 @@ struct MainView: View {
     }
 
     @ViewBuilder private func page(width: CGFloat) -> some View {
-        if !engine.ready {
+        if !app.appReady {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    let stopped = !app.starting && setup.codex != nil && setup.toolsReady && engine.problem != nil
-                    Text(app.starting ? "Starting Dighouse" : stopped ? "The Codex engine stopped" : "Dighouse needs a few things")
+                    let stopped = !app.starting && setup.codex != nil && setup.toolsReady && engine.problem != nil && !claude.ready
+                    Text(app.starting ? "Starting Dighouse" : stopped ? "The engine stopped" : "Dighouse needs a few things")
                         .font(.system(size: 22 * Theme.scale, weight: .semibold))
                     if stopped {
-                        Text("Dighouse runs every chat through the Codex engine, and it is not running now. Your projects, records and chats are safe on this Mac. Restart it to carry on; a run that was going will need to be started again.")
+                        Text("The Codex engine is not running right now. Your projects, records and chats are safe on this Mac. Restart it, or sign in with Claude Code in Settings.")
                             .font(.system(size: 14 * Theme.scale)).foregroundStyle(Theme.dim).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                         if let problem = engine.problem, problem != "The Codex engine stopped." {
                             Text(problem).font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
@@ -296,6 +297,7 @@ struct Sidebar: View {
     @EnvironmentObject var store: ProjectStore
     @EnvironmentObject var chat: ChatModel
     @EnvironmentObject var engine: Engine
+    @EnvironmentObject var claude: ClaudeHarness
     /// Projects whose fold the person flipped: the open project is unfolded unless flipped, any other folded unless flipped.
     @State private var flipped: Set<String> = []
     @AppStorage("sidebarTestsOpen") private var testsOpen = false
@@ -359,7 +361,7 @@ struct Sidebar: View {
             }
 
             Hairline().padding(.vertical, 6)
-            if !engine.ready {
+            if !app.appReady {
                 Button { app.settingsSection = .account; app.show(.settings) } label: {
                     Label("Engine not running", systemImage: "exclamationmark.triangle").font(.system(size: 13 * Theme.scale)).foregroundStyle(Theme.amber)
                 }
@@ -638,11 +640,25 @@ private struct StartSheet: View {
                 }
             }
             if flow.id == "timed-research" {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("How long").font(.system(size: 13 * Theme.scale, weight: .semibold))
-                    Segmented(choices: Self.lengths.map { .init(value: $0, title: $0 < 60 ? "\($0) min" : $0 == 60 ? "1 hour" : "\($0 / 60) hours") },
-                              pick: $minutes, compact: true)
-                        .accessibilityElement(children: .contain).accessibilityLabel("How long")
+                if app.timedResearchAllowed {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("How long").font(.system(size: 13 * Theme.scale, weight: .semibold))
+                        Segmented(choices: Self.lengths.map { .init(value: $0, title: $0 < 60 ? "\($0) min" : $0 == 60 ? "1 hour" : "\($0 / 60) hours") },
+                                  pick: $minutes, compact: true)
+                            .accessibilityElement(children: .contain).accessibilityLabel("How long")
+                        Text("API spend limit").font(.system(size: 13 * Theme.scale, weight: .semibold)).padding(.top, 4)
+                        Segmented(choices: AppState.spendCapChoices.map { .init(value: $0.value, title: $0.title) },
+                                  pick: $app.spendCapUSD, compact: true)
+                            .accessibilityElement(children: .contain).accessibilityLabel("API spend limit")
+                    }
+                } else {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "shield.lefthalf.filled").foregroundStyle(Theme.amber)
+                        Text("Unattended multi-hour searches need an OpenAI API key so they do not put a consumer ChatGPT plan at risk. Use Pick a place or a chat while you watch, or switch to an API key in Settings.")
+                            .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.text).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.amber.opacity(0.1)))
                 }
             }
             if asksPlace {
@@ -651,14 +667,24 @@ private struct StartSheet: View {
             }
             Hairline()
             HStack(spacing: 10) {
-                Text(flow.id == "timed-research" ? "Starts at once in a project of its own. Stop it at any time."
+                Text(flow.id == "timed-research" && !app.timedResearchAllowed ? "Switch to an OpenAI API key in Settings to run unattended sessions."
+                     : flow.id == "timed-research" ? "Starts at once in a project of its own. Stop it at any time."
                      : asksPlace && named.count < 3 ? "Type a place, and Start lights up."
                      : "Starts a chat, and the agent begins at once. Stop it at any time.")
                     .font(.system(size: 12.5 * Theme.scale)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Cancel") { app.previewing = nil }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction)
-                Button("Start", action: start).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
-                    .disabled(asksPlace && named.count < 3)
+                if flow.id == "timed-research", !app.timedResearchAllowed {
+                    Button("Open Settings") {
+                        app.previewing = nil
+                        app.settingsSection = .account
+                        app.show(.settings)
+                    }
+                    .buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Start", action: start).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+                        .disabled(asksPlace && named.count < 3)
+                }
             }
         }
         .padding(24).frame(width: 520)

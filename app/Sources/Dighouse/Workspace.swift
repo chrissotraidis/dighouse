@@ -856,7 +856,7 @@ struct MapView: View {
             HStack(spacing: 8) {
                 Button(area ? "Ask the agent to look" : "Mark it and check") { area ? markArea() : markSpot() }
                     .buttonStyle(PrimaryButton())
-                    .disabled(markBusy != nil || tooBig || markNote.trimmingCharacters(in: .whitespaces).isEmpty || !app.engine.ready)
+                    .disabled(markBusy != nil || tooBig || markNote.trimmingCharacters(in: .whitespaces).isEmpty || !app.engine.toolsReady)
                 if let markBusy {
                     DigIndicator(size: 12)
                     Text(markBusy).font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
@@ -956,7 +956,7 @@ struct MapView: View {
                         } label: {
                             HStack(spacing: 6) { if drawingViews { DigIndicator(size: 11) }; Text("3D") }
                         }
-                        .buttonStyle(SecondaryButton()).disabled(drawingViews || !app.engine.ready)
+                        .buttonStyle(SecondaryButton()).disabled(drawingViews || !app.engine.toolsReady)
                         .help("The ground 120 m around the find in 3D, with a person for scale.")
                         Button("Record") { app.showRecords(candidate.id) }.buttonStyle(SecondaryButton())
                     }

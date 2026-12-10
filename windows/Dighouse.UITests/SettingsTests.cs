@@ -10,6 +10,10 @@ public class SettingsTests
         using var app = new Running(null, "-windowSize", "1440x900", "-onboarded", "YES", "-fakeLatest", "9.9.9");
         app.Press("Settings");
         Assert.True(app.Says("Claude Code is"));
+        Assert.True(app.Shows("Add the key for OpenAI API key (optional)"));
+        Assert.True(app.Shows("Add the key for Anthropic API key (optional)"));
+        Assert.True(app.Says("Local vision model"));
+        Assert.True(app.Says("Stops at $5 per project"));
         app.Press("Check GPT-6 Luna");
         Assert.True(app.Says("Poverty Point is in Louisiana", 30));
 
@@ -36,6 +40,8 @@ public class SettingsTests
         app.Press("About");
         Assert.True(app.Says("Dighouse 9.9.9 is out."));
         Assert.True(app.Shows("What is new"));
+        app.Press("Check now");
+        Assert.True(app.Shows("Dighouse 9.9.9 is out."));
         Assert.True(app.Shows("Report…"));
         app.Picture("settings-about-1440");
     }

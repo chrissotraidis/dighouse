@@ -1,22 +1,20 @@
-"""Look at every tile in bulk: each tile, in two views, is put straight to a vision model through the model router with
-the feature guide, a few at a time, and its verdict recorded under that model's name. The agent then looks closely
-only at the tiles called possible or built. The same model the agent would use looks at the same pictures; what goes
-is the chat around each look (FIND_LOOP, G1). Where the router does not answer, the agent looks at every tile itself."""
+"""Look at every tile in bulk: each tile, in two views, is put straight to a vision model over an official provider
+API (OpenAI or Anthropic, with a user API key) or a local OpenAI-compatible vision server, a few at a time, and its
+verdict recorded under that model's name. The agent then looks closely only at the tiles called possible or built
+(FIND_LOOP, G1; SAFE_LOOP, S3). Without an API key or local server, the agent looks at every tile itself."""
 
 from __future__ import annotations
 
 import base64
 import io
 import json
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from . import review, tiles
+from . import review, spend, tiles
 from .project import Project, without_coordinates
 
-MODEL = os.environ.get("DIGHOUSE_SORT_MODEL", "primary/gpt-6.1-terra")
 VIEWS = ("composite", "sky_view")
 QUESTION = """You are looking at one tile of bare-ground lidar for an archaeological search: {width} by {height} metres, north up.
 The first picture is a composite view, the second sky view (dark ditches and hollows, bright banks, no light direction).
@@ -35,10 +33,7 @@ and possible, say possible: a closer look follows, and a miss here is lost.
 Reply with JSON only: {{"verdict": "built|possible|modern|natural|nothing", "note": "one sentence on what you see", "spots": [{{"x": 0.0, "y": 0.0, "what": "a few words"}}]}}
 spots are the shapes worth a closer look, as fractions across (x, from the left) and down (y, from the top), each on
 the shape itself: one spot for every mound, so a group of 20 mounds is 20 spots; one spot on the bank or ditch of an
-enclosure or rampart, where it shows most clearly, never in its middle. None when there are none.
-
-FEATURE GUIDE
-{guide}"""
+enclosure or rampart, where it shows most clearly, never in its middle. None when there are none."""
 
 
 def _picture(p: Project, tile_id: str, style: str) -> str:
@@ -49,14 +44,9 @@ def _picture(p: Project, tile_id: str, style: str) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def _ask(model: str, images: list[str], question: str) -> dict:
-    content = [{"type": "input_text", "text": question}] + [{"type": "input_image", "image_url": u} for u in images]
-    r = review._client.post(review.ROUTER, json={"model": model, "input": [{"role": "user", "content": content}], "stream": False})
-    d = r.json()
-    text = d.get("output_text") or "".join(c.get("text", "") for o in d.get("output", []) for c in (o.get("content") or [])
-                                           if isinstance(c, dict))
-    if not text:
-        raise RuntimeError(str(d.get("error") or f"HTTP {r.status_code}")[:300])
+def _ask(model: str, images: list[str], question: str, project: Project | None = None, guide: str = "") -> dict:
+    system = f"FEATURE GUIDE\n{guide}" if guide else ""
+    text = review.ask_raw(model, images, question, project=project, system=system)
     v = json.loads(text[text.find("{"): text.rfind("}") + 1])
     if v.get("verdict") not in tiles.VERDICTS:
         raise RuntimeError(f"no verdict in the answer: {text[:120]}")
@@ -67,8 +57,7 @@ def _ask(model: str, images: list[str], question: str) -> dict:
 MOUNDS = """The picture is a tile of bare-ground lidar in sky view (bright raised forms, dark hollows). Each numbered orange
 ring is a round rise the ground model measured; below the tile, each one up close in hillshade, with its size.
 Most measured rises are rocks, tree throws, knolls or field heaps. Which of the numbered rises look like mounds people
-built (burial mounds, cairns, house mounds)? Reply with JSON only: {{"mounds": [numbers]}}, empty when none do.
-{guide}"""
+built (burial mounds, cairns, house mounds)? Reply with JSON only: {{"mounds": [numbers]}}, empty when none do."""
 
 
 def _measured_mounds(p: Project, model: str, tid: str, guide: str) -> list[dict]:
@@ -79,12 +68,8 @@ def _measured_mounds(p: Project, model: str, tid: str, guide: str) -> list[dict]
         return []
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PNG")
-    content = [{"type": "input_text", "text": MOUNDS.format(guide=guide)},
-               {"type": "input_image", "image_url": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}]
-    r = review._client.post(review.ROUTER, json={"model": model, "input": [{"role": "user", "content": content}], "stream": False})
-    d = r.json()
-    text = d.get("output_text") or "".join(c.get("text", "") for o in d.get("output", []) for c in (o.get("content") or [])
-                                           if isinstance(c, dict))
+    image = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    text = review.ask_raw(model, [image], MOUNDS, project=p, system=f"FEATURE GUIDE\n{guide}")
     try:
         picked = {int(n) for n in json.loads(text[text.find("{"): text.rfind("}") + 1]).get("mounds", [])}
     except (ValueError, TypeError):
@@ -97,7 +82,9 @@ def sort_tiles(project: str, model: str = "", at_once: int = 8, limit: int = 0) 
     """Ask the model about every readable tile nobody has looked at, record each verdict, and return the shortlist: the
     tiles called possible or built, and any other tile where the model pointed at a shape, with those spots. A tile whose request fails stays unlooked."""
     p = Project(Path(project)).check()
-    model = model or MODEL
+    model = model or review.default_sort_model() or ""
+    if not model:
+        raise ValueError("Bulk tile screening needs an OpenAI or Anthropic API key (Settings, Account and models), or a local vision server.")
     guide = (Path(__file__).parent / "FEATURES.md").read_text(encoding="utf-8")
     all_tiles = p.load("tiles", {}) or {}
     terrains = p.load("terrains", {}) or {}
@@ -109,26 +96,38 @@ def sort_tiles(project: str, model: str = "", at_once: int = 8, limit: int = 0) 
     def one(tid: str):
         t = all_tiles[tid]
         res = terrains[t["terrain"]]["res"]
-        q = QUESTION.format(width=round(t["window"][3] * res), height=round(t["window"][2] * res), guide=guide)
+        q = QUESTION.format(width=round(t["window"][3] * res), height=round(t["window"][2] * res))
         try:
             images = [_picture(p, tid, s) for s in VIEWS]
-            v = _ask(model, images, q)
+            v = _ask(model, images, q, project=p, guide=guide)
             # A tile set aside is looked at once more: the same model can answer differently, and a miss here is lost.
             if v["verdict"] not in ("possible", "built") and not v["spots"]:
-                again = _ask(model, images, q)
+                again = _ask(model, images, q, project=p, guide=guide)
                 if again["verdict"] in ("possible", "built") or again["spots"]:
                     v = again
             if v["verdict"] in ("possible", "built") or v["spots"]:
                 v["spots"] = v["spots"] + _measured_mounds(p, model, tid, guide)
             return tid, v, None
+        except spend.SpendCapReached as exc:
+            return tid, None, f"CAP: {exc}"
         except Exception as exc:  # one tile failing should not stop the rest
             return tid, None, str(exc)[:200]
 
-    looked, failed, shortlist = 0, [], []
+    looked, failed, shortlist, cap_reached = 0, [], [], False
     # Each verdict is written as its answer comes, so the app's map lights the tile up while the rest are still asked.
     with ThreadPoolExecutor(at_once) as pool:
-        for tid, v, problem in (f.result() for f in as_completed([pool.submit(one, tid) for tid in todo])):
+        futures = [pool.submit(one, tid) for tid in todo]
+        for future in as_completed(futures):
+            if future.cancelled():
+                continue
+            tid, v, problem = future.result()
             if v is None:
+                if (problem or "").startswith("CAP: "):
+                    cap_reached = True
+                    for pending in futures:
+                        pending.cancel()
+                    failed.append({"tile": tid, "problem": without_coordinates((problem or "")[5:])})
+                    continue
                 failed.append({"tile": tid, "problem": without_coordinates(problem or "")})
                 continue
             note = without_coordinates(v["note"])
@@ -138,12 +137,15 @@ def sort_tiles(project: str, model: str = "", at_once: int = 8, limit: int = 0) 
             if v["verdict"] in ("possible", "built") or (v["spots"] and v["verdict"] != "nothing"):
                 shortlist.append({"tile": tid, "verdict": v["verdict"], "note": note,
                                   "spots": [{"x": round(float(s["x"]), 3), "y": round(float(s["y"]), 3), "what": str(s.get("what", ""))[:60]} for s in v["spots"]]})
+    if cap_reached:
+        p.note(f"Bulk tile screening stopped at the spend cap (${spend.summary(p)['usd']:.2f} spent).")
     # In the order the tiles were asked, as before answers were written as they came.
     order = {tid: i for i, tid in enumerate(todo)}
     shortlist.sort(key=lambda t: order[t["tile"]])
     failed.sort(key=lambda t: order[t["tile"]])
     return {"model": model, "looked_at": looked, "failed": failed, "seconds": round(time.time() - start, 1),
-            "shortlist": shortlist, "verdicts": tiles.coverage(p).get("verdicts", {})}
+            "shortlist": shortlist, "verdicts": tiles.coverage(p).get("verdicts", {}),
+            "cap_reached": cap_reached, "spend": spend.summary(p)}
 
 SEEN_BY = "seen in bulk by {model}"
 NEAR_M = 15.0   # tiles overlap by 25 m, so one shape can be pointed at from two tiles
@@ -155,7 +157,7 @@ def mark_spots(project: str, shortlist: list[dict], model: str = "") -> dict:
     checked and given a suggestion like any find."""
     from . import ledger
     p = Project(Path(project)).check()
-    model = model or MODEL
+    model = model or review.default_sort_model() or "direct-api"
     places = [(v["lon"], v["lat"]) for v in (p.load("locations", {}) or {}).values()]
     made = []
     for item in shortlist:

@@ -529,6 +529,7 @@ public sealed class ProjectStore : Observable
 
     bool looking;
 
+    public DateTime SpendStamp { get; private set; }
     public void ReloadIfChanged()
     {
         if (Current?.Path is not { } root)
@@ -540,6 +541,9 @@ public sealed class ProjectStore : Observable
             }
             return;
         }
+        var spend = Path.Combine(root, "private", "state", "spend.json");
+        var stamp = File.GetLastWriteTimeUtc(spend);
+        if (SpendStamp != stamp) { SpendStamp = stamp; Changed(nameof(SpendStamp)); }
         ReadDownload(root);
         // Polling a large open project looks at every find's file, 8,065 of them in a sweep: 29 ms each time, every
         // 2 seconds of a run, so that look is taken in the background. Opening a project still looks at once.

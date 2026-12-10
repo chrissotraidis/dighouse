@@ -26,46 +26,28 @@ public class PathsTests
         """;
 
     [Fact]
-    public void TheEngineTakesOnlyHowModelsAreReachedFromThePersonsConfig()
+    public void OnlySafePluginSettingsReachTheIsolatedEngine()
     {
-        var written = Paths.EngineConfig(Config, @"C:\Users\A Person\.codex");
-        Assert.Contains("openai_base_url = \"http://127.0.0.1:10100/v1\"", written);
-        Assert.Contains("[model_providers.router]", written);
+        var written = Paths.EngineConfig(Config);
         Assert.Contains("[plugins.\"documents@openai\"]", written);
         Assert.Contains("model_reasoning_effort", written);
-        // Dighouse chooses the model, and takes none of Codex's own hooks, tool servers, projects or sandbox.
-        foreach (var gone in new[] { "claude-opus", "notify", "mcp_servers", "other.exe", "[windows]", "elevated", "[projects", "trust_level" })
+        foreach (var gone in new[] { "model_provider", "model_catalog", "10100", "base_url", "notify", "mcp_servers", "[windows]", "[projects" })
             Assert.DoesNotContain(gone, written);
-        // A file named relative to ~/.codex is written in full, with its backslashes doubled as TOML asks.
-        Assert.Contains(@"model_catalog_json = ""C:\\Users\\A Person\\.codex\\opencodex-catalog.json""", written);
     }
 
     [Fact]
-    public void AFullPathIsLeftAsItIs()
-    {
-        Assert.Equal(@"model_catalog_json = ""D:\\lists\\models.json""", Paths.Anchored(@"model_catalog_json = ""D:\\lists\\models.json""", @"C:\x\.codex"));
-        Assert.Equal("model_catalog_json = \"~/models.json\"", Paths.Anchored("model_catalog_json = \"~/models.json\"", @"C:\x\.codex"));
-        Assert.Equal("openai_base_url = \"x\"", Paths.Anchored("openai_base_url = \"x\"", @"C:\x\.codex"));
-    }
-
-    [Fact]
-    public void TheSignInRefreshedLastWinsOnBothSides()
+    public void LegacyCopiedSignInIsRemovedAndNeitherAccountOverwritesTheOther()
     {
         using var home = new Home();
-        var theirs = home.File(@".codex\auth.json", """{"last_refresh": "2026-11-27T03:13:29Z", "tokens": {"access_token": "old"}}""");
-        Paths.PrepareCodexHome();
+        var theirs = home.File(@".codex\auth.json", "desktop");
         var ours = Path.Combine(Paths.CodexHome, "auth.json");
-        Assert.Equal(File.ReadAllText(theirs), File.ReadAllText(ours));
-
-        // Dighouse's engine refreshes the sign-in: the person's Codex gets it at the next launch.
-        File.WriteAllText(ours, """{"last_refresh": "2026-12-05T09:00:00Z", "tokens": {"access_token": "new"}}""");
+        File.WriteAllText(ours, "legacy");
         Paths.PrepareCodexHome();
-        Assert.Contains("new", File.ReadAllText(theirs));
-
-        // Codex refreshes it later: Dighouse gets that one.
-        File.WriteAllText(theirs, """{"last_refresh": "2026-12-09T09:00:00Z", "tokens": {"access_token": "newest"}}""");
+        Assert.False(File.Exists(ours));
+        File.WriteAllText(ours, "independent");
         Paths.PrepareCodexHome();
-        Assert.Contains("newest", File.ReadAllText(ours));
+        Assert.Equal("desktop", File.ReadAllText(theirs));
+        Assert.Equal("independent", File.ReadAllText(ours));
     }
 
     [Fact]

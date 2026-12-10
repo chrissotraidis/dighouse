@@ -620,7 +620,7 @@ struct FindCard: View {
             // The old maps and the two flights come by themselves for a find that waits for a person, after a moment on
             // its card, so going through cards quickly does not queue them (EASE_LOOP E8).
             try? await Task.sleep(for: .seconds(1.2))
-            guard !Task.isCancelled, c.waiting, !c.inLayer, app.engine.ready else { return }
+            guard !Task.isCancelled, c.waiting, !c.inLayer, app.engine.toolsReady else { return }
             let root = (c.folder as NSString).deletingLastPathComponent
             let datasets = store.terrains.map(\.dataset)
             if c.checks["flights"] == nil, datasets.contains(where: { $0.hasPrefix("usgs:") || $0.hasPrefix("us:") }), !comparing {
@@ -886,7 +886,7 @@ struct FindCard: View {
                     comparing = true
                     Task { await app.compareFlights(c); comparing = false }
                 }
-                .buttonStyle(SecondaryButton()).disabled(comparing || !app.engine.ready)
+                .buttonStyle(SecondaryButton()).disabled(comparing || !app.engine.toolsReady)
                 .help("Where two dated flights cover this find: was it there in both, or did it appear or go between them? About ten seconds.")
                 if comparing { DigIndicator(size: 12) }
             }
@@ -907,7 +907,7 @@ struct FindCard: View {
                     cuttingMaps = true
                     Task { await app.oldMapViews(c); cuttingMaps = false; drawn += 1 }
                 }
-                .buttonStyle(SecondaryButton()).disabled(cuttingMaps || !app.engine.ready)
+                .buttonStyle(SecondaryButton()).disabled(cuttingMaps || !app.engine.toolsReady)
                 .help("The oldest USGS sheets here (in France, the État-major map and the 1950s photographs), cut to the same 240 m as the ground, with a divider to slide between them.")
                 if cuttingMaps { DigIndicator(size: 12) }
             }

@@ -11,7 +11,7 @@ public class ChatTests
     [InlineData("1280x800")]
     public void AChatRunsAToolAndShowsItsResult(string size)
     {
-        using var app = new Running(null, "-windowSize", size, "-onboarded", "YES");
+        using var app = new Running(null, "-windowSize", size, "-onboarded", "YES", "env:DIGHOUSE_FAKE_PAUSE=0.1");
         app.Type("Message", "Is there open lidar over Poverty Point?");
         app.Press("Send");
         Assert.True(app.Says("Is there open lidar over Poverty Point?"));
@@ -28,6 +28,10 @@ public class ChatTests
         // The chat is in the sidebar, under Chats, and the message box is ready for the next message.
         Assert.True(app.Says("Chats"));
         Assert.False(app.Enabled("Send"));
+        app.Press("Ask again");
+        Assert.True(app.Shows("Stop the run", 10));
+        Assert.True(app.Shows("Ask again", 20));
+        Assert.True(app.Says("It has open USGS lidar."));
     }
 
     /// "/" lists the commands, one that cannot run says why, and /help writes the list into the chat.
@@ -121,7 +125,7 @@ public class ChatTests
         app.Picture("chat-model-1440");
         app.Press("GPT-6 Luna");
         Assert.True(app.Shows("Model: GPT-6 Luna"));
-        Assert.Contains("\"model\": \"primary/gpt-6-luna\"", app.Settings);
+        Assert.Contains("\"model\": \"gpt-6-luna\"", app.Settings);
         app.Type("Message", "Is there open lidar over Poverty Point?");
         app.Keys("Message", VirtualKeyShort.ENTER);
         Assert.True(app.Shows("Looked up Poverty Point", 30));

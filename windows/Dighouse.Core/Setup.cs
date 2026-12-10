@@ -5,10 +5,10 @@ using System.Text.Json.Nodes;
 
 namespace Dighouse;
 
-/// Finds what Dighouse needs on this PC: the Codex engine, a model router, and the tools' runtime.
+/// Finds what Dighouse needs on this PC: the official model harnesses and the tools' runtime.
 public sealed class Setup : Observable
 {
-    bool isChecked, ocxRunning, toolsReady, toolsBusy, engineBusy, uvBusy;
+    bool isChecked, toolsReady, toolsBusy, engineBusy, uvBusy;
     string path = "", codexVersion = "", claudeVersion = "";
     string? codex, uv, claude, toolsSource, toolsProblem, engineProblem, uvProblem;
     double engineProgress;
@@ -18,8 +18,7 @@ public sealed class Setup : Observable
     public string? Codex { get => codex; private set => Set(ref codex, value); }
     public string CodexVersion { get => codexVersion; private set => Set(ref codexVersion, value); }
     public string? Uv { get => uv; private set => Set(ref uv, value); }
-    public bool OcxRunning { get => ocxRunning; private set => Set(ref ocxRunning, value); }
-    /// Claude Code, when the person has it: second opinions can go to Claude through it, and its agent can use the tools.
+    /// The official CLI for interactive Claude chats.
     public string? Claude { get => claude; private set => Set(ref claude, value); }
     public string ClaudeVersion { get => claudeVersion; private set => Set(ref claudeVersion, value); }
     public string? ToolsSource { get => toolsSource; private set => Set(ref toolsSource, value); }
@@ -106,11 +105,10 @@ public sealed class Setup : Observable
             Codex = best?.path;
             CodexVersion = best?.version ?? "";
         }
-        OcxRunning = await RouterAnswers();
-        Claude = Shell.Existing([Environment.GetEnvironmentVariable("DIGHOUSE_CLAUDE"), Shell.OnPath("claude", found),
+        Claude = ConfiguredClaude ?? Shell.Existing([Shell.OnPath("claude", found),
                                  System.IO.Path.Combine(home, ".local", "bin", "claude.exe"),
                                  System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "claude.cmd")]);
-        ClaudeVersion = Claude is null ? "" : (await Shell.Run(Claude, ["--version"])).output.Trim();
+        ClaudeVersion = Claude is null ? "" : (await ClaudeCode.Run(Claude, ["--version"], found)).output.Trim();
         FindTools();
         Settings.Shared.Set("setupFound", new JsonObject
         {
@@ -128,17 +126,28 @@ public sealed class Setup : Observable
         return asked.code == 0 && !string.IsNullOrEmpty(folder) ? System.IO.Path.Combine(folder, "app", "resources", "codex.exe") : null;
     }
 
-    /// What the last full check found, if the engine it found is still there. A full check asks the system where things
-    /// are, which takes seconds; with this, the engine starts at once and the check runs after.
+    // Like DIGHOUSE_ENGINE, the explicit CLI override may name an executable and its arguments.
+    static string? ConfiguredClaude
+    {
+        get
+        {
+            var command = Environment.GetEnvironmentVariable("DIGHOUSE_CLAUDE");
+            return !string.IsNullOrWhiteSpace(command) && (File.Exists(command) || File.Exists(Engine.Words(command).FirstOrDefault())) ? command : null;
+        }
+    }
+
+    /// Reuse the saved setup when either of its harnesses is still installed.
     public bool Restore()
     {
-        if (Settings.Shared.Json_("setupFound") is not JsonObject found || found.Str("codex") is not { Length: > 0 } engine
-            || !(File.Exists(engine) || engine == Environment.GetEnvironmentVariable("DIGHOUSE_ENGINE")) || found.Str("path") is not { } saved) return false;
+        if (Settings.Shared.Json_("setupFound") is not JsonObject found || found.Str("path") is not { } saved) return false;
+        var engine = found.Str("codex");
+        var claude = found.Str("claude");
+        Codex = !string.IsNullOrEmpty(engine) && (File.Exists(engine) || engine == Environment.GetEnvironmentVariable("DIGHOUSE_ENGINE")) ? engine : null;
+        Claude = !string.IsNullOrEmpty(claude) && (File.Exists(claude) || claude == ConfiguredClaude) ? claude : null;
+        if (Codex is null && Claude is null) return false;
         Path = saved;
-        Codex = engine;
-        CodexVersion = found.Str("version") ?? "";
+        CodexVersion = Codex is null ? "" : found.Str("version") ?? "";
         Uv = found.Str("uv") is { Length: > 0 } u && File.Exists(u) ? u : null;
-        Claude = found.Str("claude") is { Length: > 0 } c && File.Exists(c) ? c : null;
         ClaudeVersion = Claude is null ? "" : found.Str("claudeVersion") ?? "";
         FindTools();
         return ToolsReady;
@@ -325,15 +334,4 @@ public sealed class Setup : Observable
         return x.finished && !y.finished;
     }
 
-    /// OpenCodex listens on a fixed local address. Any answer, even a refusal, means it is running.
-    static async Task<bool> RouterAnswers()
-    {
-        try
-        {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(1.5) };
-            using var _ = await client.GetAsync("http://127.0.0.1:10100/v1/models");
-            return true;
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
-    }
 }

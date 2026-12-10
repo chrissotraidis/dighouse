@@ -17,7 +17,7 @@ public class EngineTests
             Assert.True(engine.Ready);
             Assert.Equal("person@example.org", engine.Account);
             Assert.Equal("plus", engine.Plan);
-            Assert.Contains(engine.Models, m => m.Id == "primary/gpt-6.1-terra" && m.ReadsImages && m.Efforts.SequenceEqual(["low", "medium", "high"]));
+            Assert.Contains(engine.Models, m => m.Id == "gpt-6.1-terra" && m.ReadsImages && m.Efforts.SequenceEqual(["low", "medium", "high"]));
             Assert.Equal("Careful work", engine.Models[0].EffortNotes["high"]);
 
             // A tool called with no agent: the stand-in passes it to the real tool server.
@@ -77,7 +77,7 @@ public class EngineTests
     {
         using var home = new Home();
         var args = Engine.Arguments(@"C:\Users\A Person\AppData\Local\Dighouse\tools-env\Scripts\dighouse-tools.exe",
-                                    [new ToolServer("My Maps!", "\"C:\\Program Files\\maps\\server.exe\" --port 9")], @"C:\Users\A Person\.local\bin\claude.exe");
+                                    [new ToolServer("My Maps!", "\"C:\\Program Files\\maps\\server.exe\" --port 9")]);
         Assert.Equal("app-server", args[0]);
         var set = args.Where((_, i) => i > 0 && args[i - 1] == "-c").ToList();
         Assert.Contains("features.memories=false", set);
@@ -86,8 +86,9 @@ public class EngineTests
         Assert.Contains("mcp_servers.dighouse.tool_timeout_sec=1200", set);
         Assert.Contains("windows.sandbox=\"unelevated\"", set);
         var env = set.Single(s => s.StartsWith("mcp_servers.dighouse.env="));
-        foreach (var name in new[] { "DIGHOUSE_PROJECTS_HOME=", "DIGHOUSE_GITHUB_HOME=", "DIGHOUSE_CACHE=", "DIGHOUSE_KEYS=", "PYTHONUTF8=\"1\"", @"DIGHOUSE_CLAUDE=""C:\\Users\\A Person\\.local\\bin\\claude.exe""" })
+        foreach (var name in new[] { "DIGHOUSE_PROJECTS_HOME=", "DIGHOUSE_GITHUB_HOME=", "DIGHOUSE_CACHE=", "DIGHOUSE_KEYS=", "PYTHONUTF8=\"1\"" })
             Assert.Contains(name, env);
+        Assert.DoesNotContain("DIGHOUSE_CLAUDE", env);
         // A tool server the person added: its name made safe, its command split with quoted paths kept whole.
         Assert.Contains(@"mcp_servers.my_maps_.command=""C:\\Program Files\\maps\\server.exe""", set);
         Assert.Contains("mcp_servers.my_maps_.args=[\"--port\",\"9\"]", set);

@@ -68,13 +68,14 @@ public sealed class ModelControl : View
     protected override UIElement Build()
     {
         Watch(App, nameof(AppState.ModelID), nameof(AppState.Effort), nameof(AppState.ModelName));
+        Watch(App, nameof(AppState.Models));
         Watch(App.Engine, nameof(Engine.Models), nameof(Engine.DefaultModel));
         Watch(App, "picker", Asked, nameof(AppState.PickerRequest));
         // The effort gives way first when the box is narrow, so the model's name stays whole.
         var face = Ui.H(6, Ui.Text(App.ModelName, 12.5, lines: 1), App.ActiveEffort is { } effort ? Ui.Text(EffortWords.Label(effort), 12.5, color: Theme.Faint, lines: 1) : null,
             Glyph.Make("chevron.down", 8.5 * Theme.Scale, medium: true, Theme.Dim));
         pill = new Pill(face, Open);
-        pill.Tip("Choose the model and how hard it thinks").Named("Model: " + App.ModelName);
+        pill.Tip($"Running on {App.ActiveHarnessName}. Choose the model and how hard it thinks.").Named("Model: " + App.ModelName);
         DispatcherQueue.TryEnqueue(Asked);
         return pill;
     }
@@ -106,7 +107,7 @@ public sealed class ModelControl : View
                 });
                 thinking = Ui.V(0, Ui.V(8, Ui.H(0, Ui.Text("Thinking", 13, color: Theme.Faint), Ui.Spacer(), label), slider, note).Margin(16, 14, 16, 10), Pieces.Hairline());
             }
-            return Ui.V(0, thinking, ModelPicker.List(App.Engine.Models, App.Model?.Id, m => { App.ModelID = m.Id; close(); }, App.RecentModels)).Size(width: 300);
+            return Ui.V(0, thinking, ModelPicker.List(App.Models, App.Model?.Id, m => { App.PickModel(m); close(); }, App.RecentModels)).Size(width: 300);
         }, FlyoutPlacementMode.Top);
     }
 }
@@ -175,7 +176,8 @@ public sealed class Composer : View
         Watch(Chat, "draft", DraftChanged, nameof(ChatModel.Draft));
         Watch(Chat, "chat", RefreshAll, nameof(ChatModel.Attachments), nameof(ChatModel.Example), nameof(ChatModel.Running), nameof(ChatModel.Active),
               nameof(ChatModel.Preparing), nameof(ChatModel.UsageLeft));
-        Watch(App, "app", RefreshAll, nameof(AppState.PlaceBusy), nameof(AppState.PlaceProblem), nameof(AppState.Route));
+        Watch(App.Claude, "usage", RefreshControls, nameof(ClaudeHarness.UsageLeft), nameof(ClaudeHarness.Ready));
+        Watch(App, "app", RefreshAll, nameof(AppState.ModelID), nameof(AppState.Models), nameof(AppState.PlaceBusy), nameof(AppState.PlaceProblem), nameof(AppState.Route));
         Watch(Store, "store", RefreshAll, nameof(ProjectStore.Current), nameof(ProjectStore.Projects), nameof(ProjectStore.SelectedTile), nameof(ProjectStore.SelectedCandidate));
 
         frame = new Border
@@ -461,11 +463,12 @@ public sealed class Composer : View
         }
 
         UIElement? dial = null;
-        if (Chat.UsageLeft is { } left)
+        if ((App.ActiveHarnessName == "Claude Code" ? App.Claude.UsageLeft : Chat.UsageLeft) is { } left)
         {
             // How much of the plan is left, as a dial in the box rather than a line of its own under it.
             var button = new PlainButton(UsageDial.Make(left), () => { App.SettingsSection = SettingsSection.Account; App.Show(Route.Settings); }) { Width = 30, Height = 30 };
-            dial = button.Tip($"{left}% of your plan's usage is left").Named($"{left}% of your plan's usage is left. Opens your account in Settings");
+            var detail = App.ActiveHarnessName == "Claude Code" ? $"{left}% of your Claude usage window is left{(App.Claude.UsageWindow is { } window ? $" ({window})" : "")}" : $"{left}% of your ChatGPT plan's usage is left";
+            dial = button.Tip(App.ActiveHarnessName == "Claude Code" ? $"Running on Claude Code ({App.Claude.Account ?? "signed in"}). Click to manage accounts. {detail}" : detail).Named(detail + ". Opens your account in Settings");
         }
         // A run can always be stopped, even with words in the box; the words then go to the agent with Send.
         var stop = Chat.Running ? new RoundButton("stop.fill", 11, "Stop the run", () => Theme.Primary, () => _ = Chat.Stop()).Tip("Stop the run").Margin(6, 0, 0, 0) : null;

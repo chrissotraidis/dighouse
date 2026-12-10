@@ -440,7 +440,7 @@ struct NewProjectView: View {
     /// Count the sites on open record on a 4 by 4 grid around the middle of the map, at least a degree across, so a cell
     /// is tens of kilometres wide and points at no single place.
     private func loadGaps() async {
-        guard gapsOn, countable, engine.ready else { gaps = []; return }
+        guard gapsOn, countable, engine.toolsReady else { gaps = []; return }
         let side = min(2, max(1, span))
         let box = [center.longitude - side / 2, center.latitude - side / 2, center.longitude + side / 2, center.latitude + side / 2]
         gapsBusy = true
@@ -586,7 +586,7 @@ struct NewProjectView: View {
                 Button("Cancel") { app.goHome() }.buttonStyle(SecondaryButton())
                 Spacer()
                 if busy { DigIndicator() }
-                Button(point.searchNow ? "Create and search" : "Create project", action: create).buttonStyle(PrimaryButton()).disabled(busy || !valid || !engine.ready)
+                Button(point.searchNow ? "Create and search" : "Create project", action: create).buttonStyle(PrimaryButton()).disabled(busy || !valid || !engine.toolsReady)
                     .help("Creates the project and starts fetching its open lidar straight away.")
                     .coach(.create)
             }
@@ -730,7 +730,7 @@ struct NewProjectView: View {
     private func checkCoverage() async {
         coverage = nil
         coverageProblem = nil
-        guard let n = numbers, engine.ready else { return }
+        guard let n = numbers, engine.toolsReady else { return }
         try? await Task.sleep(for: .milliseconds(600))
         guard !Task.isCancelled else { return }
         do {
