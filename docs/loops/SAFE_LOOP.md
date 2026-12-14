@@ -173,3 +173,7 @@ The composer now listens to Claude usage directly. Final usage supplies context 
 The previous package run passed 39 of 42 tests. Ask again was missing at both window sizes, and the export shortcut test timed out reading Data. A regression test reproduced a Windows file-sharing error when the test engine saved a chat reply and its background title together. It now writes one snapshot at a time. The export shortcut waits for the project's Data view to load before opening the save picker.
 
 All 42 UI tests passed in one unfiltered run against the executable from the rebuilt 0.3.0 package. At 1280×800 and 1440×900, pressing Ask again started another turn and the action returned when the turn finished. Ctrl+Shift+E opened the picker and left the project on Data after cancellation. Ctrl+K opened the jump box. The installer matched its SHA-256 manifest. The offline Python suite passed 101 tests with 2 skipped and 10 live tests deselected. Windows logic passed 91 tests with the fresh-PC test skipped.
+
+### 2026-12-14 · Discord
+
+Verified the Kahris invite and the Citizen Science option in Channels & Roles. Dighouse and AstroHunter share science-news, science-chat and science-help.

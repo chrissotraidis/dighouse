@@ -326,7 +326,7 @@ A dig house is the building where an excavation team lives, works and keeps its 
 
 ## Get help and share ideas
 
-- **Discord.** Join [Kahris on Discord](https://discord.gg/xwHfUD2bxW), the maintainer's server for his open projects. When you join, pick **Dighouse (lidar archaeology)**, or add it later under **Channels & Roles**. That opens **dighouse-help** for setup and problems, **dighouse-chat** for what you tried and ideas, and **dighouse-news** for releases.
+- **Discord.** Join [Kahris on Discord](https://discord.gg/xwHfUD2bxW), the maintainer's server for his open projects. When you join, pick **Citizen Science**, or add it later under **Channels & Roles**. Dighouse and AstroHunter share **science-help** for setup and problems, **science-chat** for what you tried and ideas, and **science-news** for releases.
 - **Updates on X.** Follow [@chrissotraidis](https://x.com/chrissotraidis) for releases and write-ups. Start with [Can AI Uncover Lost History?](https://x.com/chrissotraidis/status/2128097270402834675), on why Dighouse was built.
 - **GitHub issues** for bugs and new data sources: [open an issue](https://github.com/chrissotraidis/dighouse/issues/new/choose). This needs a free GitHub account.
 - **A security problem or a site location that leaked:** report it privately, as [SECURITY.md](SECURITY.md) explains, never in public.

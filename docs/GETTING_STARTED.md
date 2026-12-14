@@ -91,4 +91,4 @@ On the Map, the pin-and-circle button marks what you see yourself: click a spot 
 - **A data service does not answer.** National services go down for a while now and then. The search says which, carries on with the rest, and the check can be run again later.
 - **Something else.** [SETUP.md](SETUP.md) covers where projects and chats are kept and more fixes.
 - **Report a problem.** Settings, About, **Report…** opens a new issue on GitHub with the versions filled in and locations taken out. Read it, say what happened, and send it.
-- **Still stuck.** Ask in **dighouse-help** on [Discord](https://discord.gg/xwHfUD2bxW): when you join, pick **Dighouse (lidar archaeology)**. Leave out anything that shows where a find is.
+- **Still stuck.** Ask in **science-help** on [Discord](https://discord.gg/xwHfUD2bxW): when you join, pick **Citizen Science**. Leave out anything that shows where a find is.
