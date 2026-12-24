@@ -48,6 +48,12 @@ final class BasicsTests: XCTestCase {
         openai_base_url = "http://127.0.0.1:10100/v1"
         model_catalog_json = "opencodex-catalog.json"
         notify = ["say", "done"]
+        sandbox_mode = "danger-full-access"
+        approval_policy = "on-request"
+        default_permissions = "custom"
+
+        [permissions.custom]
+        extends = ":danger-full-access"
 
         [model_providers.opencodex]
         name = "OpenCodex"
@@ -69,6 +75,10 @@ final class BasicsTests: XCTestCase {
         XCTAssertFalse(clean.contains("profiles.claude"))
         XCTAssertFalse(clean.contains("openai_base_url"))
         XCTAssertFalse(clean.contains("model_catalog_json"))
+        XCTAssertFalse(clean.contains("sandbox_mode"))
+        XCTAssertFalse(clean.contains("approval_policy"))
+        XCTAssertFalse(clean.contains("default_permissions"))
+        XCTAssertFalse(clean.contains("[permissions"))
         XCTAssertTrue(clean.contains("[features]"))
         XCTAssertTrue(clean.contains("web_search = true"))
         XCTAssertTrue(clean.contains("[plugins.gmail]"))
@@ -440,5 +450,61 @@ final class BasicsTests: XCTestCase {
         XCTAssertEqual(harness.account, "ada@example.org")
         XCTAssertEqual(harness.plan, "pro")
         XCTAssertFalse(harness.signingIn)
+    }
+
+    /// Codex engine arguments disable shell snapshots and define named permission profiles blocking reads across `~`.
+    func testCodexEngineArgumentsIncludeReadConfinementProfiles() {
+        let home = "/Users/example"
+        let insideHome = home + "/Library/Application Support/Dighouse/engine/codex"
+        let args = Engine.engineArguments(
+            codexBinary: insideHome,
+            toolsBinary: "/opt/dighouse/dighouse-tools",
+            extraServers: [],
+            withPermissionProfiles: true,
+            home: home
+        )
+        XCTAssertTrue(args.contains("features.memories=false"))
+        XCTAssertTrue(args.contains("features.shell_snapshot=false"))
+        XCTAssertTrue(args.contains("default_permissions=\"dighouse\""))
+        XCTAssertTrue(args.contains("permissions.dighouse.extends=\":workspace\""))
+        XCTAssertTrue(args.contains("permissions.dighouse_readonly.extends=\":read-only\""))
+        let wsFs = args.first { $0.hasPrefix("permissions.dighouse.filesystem=") } ?? ""
+        XCTAssertTrue(wsFs.contains("\"~\"=\"deny\""))
+        XCTAssertTrue(wsFs.contains("\":workspace_roots\"=\"write\""))
+        XCTAssertTrue(wsFs.contains("\"\(home)/Library/Application Support/Dighouse/engine\"=\"read\""))
+
+        // A codex binary outside home (e.g. Homebrew) needs no home-dir read exception.
+        let brewArgs = Engine.engineArguments(
+            codexBinary: "/opt/homebrew/bin/codex",
+            toolsBinary: "/opt/dighouse/dighouse-tools",
+            extraServers: [],
+            withPermissionProfiles: true,
+            home: home
+        )
+        let brewFs = brewArgs.first { $0.hasPrefix("permissions.dighouse.filesystem=") } ?? ""
+        XCTAssertEqual(brewFs, "permissions.dighouse.filesystem={\"~\"=\"deny\",\":workspace_roots\"=\"write\"}")
+
+        // Legacy fallback omits permission profile flags cleanly.
+        let legacy = Engine.engineArguments(
+            codexBinary: "/opt/homebrew/bin/codex",
+            toolsBinary: "/opt/dighouse/dighouse-tools",
+            extraServers: [],
+            withPermissionProfiles: false,
+            home: home
+        )
+        XCTAssertFalse(legacy.contains { $0.hasPrefix("default_permissions=") || $0.hasPrefix("permissions.") })
+    }
+
+    /// Paths under ~/Dighouse are never flagged as iCloud and require no Mobile Documents probe; Mobile Documents is flagged directly.
+    func testInCloudMatchesMobileDocumentsWithoutFlaggingLocalProjects() {
+        let prev = getenv("DIGHOUSE_HOME").map { String(cString: $0) }
+        let fakeHome = FileManager.default.temporaryDirectory.appendingPathComponent("dh-home-\(UUID().uuidString)").path
+        setenv("DIGHOUSE_HOME", fakeHome, 1)
+        defer {
+            if let prev { setenv("DIGHOUSE_HOME", prev, 1) } else { unsetenv("DIGHOUSE_HOME") }
+        }
+        XCTAssertFalse(Paths.inCloud(fakeHome + "/Dighouse/serpent-mound"))
+        XCTAssertFalse(Paths.inCloud(fakeHome + "/GitHub/dighouse"))
+        XCTAssertTrue(Paths.inCloud(fakeHome + "/Library/Mobile Documents/com~apple~CloudDocs/Dighouse"))
     }
 }

@@ -200,6 +200,8 @@ public sealed class ProjectStore : Observable
     public void AdoptNew()
     {
         var home = Paths.ProjectsHome;
+        // Never enumerate the user's home folder itself (would touch Desktop, Documents, Music, etc.).
+        if (string.Equals(Path.GetFullPath(home).TrimEnd('\\', '/'), Path.GetFullPath(Paths.Home).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return;
         var removed = Settings.Shared.Strings("removedProjects").ToHashSet();
         // Only folders made since this was added: before, a project taken off the list was not remembered, and it
         // should not come back.

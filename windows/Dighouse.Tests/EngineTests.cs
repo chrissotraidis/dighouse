@@ -15,6 +15,7 @@ public class EngineTests
         {
             Assert.Null(engine.Problem);
             Assert.True(engine.Ready);
+            Assert.True(engine.UsesPermissionProfiles);
             Assert.Equal("person@example.org", engine.Account);
             Assert.Equal("plus", engine.Plan);
             Assert.Contains(engine.Models, m => m.Id == "gpt-6.1-terra" && m.ReadsImages && m.Efforts.SequenceEqual(["low", "medium", "high"]));
@@ -81,7 +82,16 @@ public class EngineTests
         Assert.Equal("app-server", args[0]);
         var set = args.Where((_, i) => i > 0 && args[i - 1] == "-c").ToList();
         Assert.Contains("features.memories=false", set);
+        Assert.Contains("features.shell_snapshot=false", set);
+        Assert.Contains("default_permissions=\"dighouse\"", set);
+        Assert.Contains("permissions.dighouse.extends=\":workspace\"", set);
+        Assert.Contains("permissions.dighouse.filesystem={\"~\"=\"deny\",\":workspace_roots\"=\"write\"}", set);
+        Assert.Contains("permissions.dighouse_readonly.extends=\":read-only\"", set);
+        Assert.Contains("permissions.dighouse_readonly.filesystem={\"~\"=\"deny\",\":workspace_roots\"=\"read\"}", set);
         Assert.Contains(@"mcp_servers.dighouse.command=""C:\\Users\\A Person\\AppData\\Local\\Dighouse\\tools-env\\Scripts\\dighouse-tools.exe""", set);
+        // Legacy fallback without permission profiles omits default_permissions and permissions.*.
+        var legacy = Engine.Arguments(@"C:\Users\A Person\AppData\Local\Dighouse\tools-env\Scripts\dighouse-tools.exe", [], withPermissionProfiles: false);
+        Assert.DoesNotContain(legacy, a => a.StartsWith("default_permissions=") || a.StartsWith("permissions."));
         Assert.Contains("mcp_servers.dighouse.default_tools_approval_mode=\"approve\"", set);
         Assert.Contains("mcp_servers.dighouse.tool_timeout_sec=1200", set);
         Assert.Contains("windows.sandbox=\"unelevated\"", set);

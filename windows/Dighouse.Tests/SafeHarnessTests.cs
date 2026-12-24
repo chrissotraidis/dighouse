@@ -55,7 +55,7 @@ public class SafeHarnessTests
             elif args == ["auth", "logout"]:
                 flag.unlink()
             else:
-                assert args[args.index("--permission-mode") + 1] == "dontAsk" and "--strict-mcp-config" in args
+                assert "--restricted" in args and args[args.index("--permission-mode") + 1] == "dontAsk" and "--strict-mcp-config" in args
                 assert json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["dighouse"]["env"]["DIGHOUSE_KEYS"]
                 assert args[args.index("--model") + 1] == "haiku"
                 payload = json.loads(input())["message"]["content"]

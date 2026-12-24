@@ -968,10 +968,11 @@ public sealed class ChatModel : Observable
         {
             ["cwd"] = Scope,
             ["approvalPolicy"] = "never",
-            ["sandbox"] = "workspace-write",
             ["serviceName"] = "Dighouse",
             ["developerInstructions"] = Instructions(),
         };
+        if (Engine is not null) Engine.ApplySandbox(settings, readOnly: false);
+        else settings["sandbox"] = "workspace-write";
         if (ModelID() is { } model) settings["model"] = model;
         foreach (var (key, value) in extra) settings[key] = value?.DeepClone();
         return settings;

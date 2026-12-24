@@ -198,6 +198,76 @@ final class Engine: ObservableObject {
     @Published var connections: [Connection] = []
     @Published var plugins: [String] = []
     @Published var toolCount = 0
+    /// True when the Codex engine accepted Dighouse's named permission profiles (blocking reads outside the workspace).
+    private(set) var usesPermissionProfiles = false
+
+    nonisolated static let workspaceProfile = "dighouse"
+    nonisolated static let readOnlyProfile = "dighouse_readonly"
+
+    /// Sandbox parameters for `thread/start`: named permission profiles when the engine supports them,
+    /// falling back to legacy `sandbox` on older Codex binaries.
+    func sandboxParams(readOnly: Bool) -> JSON {
+        if usesPermissionProfiles {
+            return ["permissions": readOnly ? Self.readOnlyProfile : Self.workspaceProfile]
+        }
+        return ["sandbox": readOnly ? "read-only" : "workspace-write"]
+    }
+
+    /// Build the CLI arguments for `codex app-server`. When `withPermissionProfiles` is true, defines named profiles
+    /// that deny filesystem reads across `~` except the active workspace root (and the codex binary's folder if inside `~`).
+    nonisolated static func engineArguments(
+        codexBinary: String,
+        toolsBinary: String,
+        extraServers: [ToolServer],
+        withPermissionProfiles: Bool = true,
+        home: String = Paths.home
+    ) -> [String] {
+        var arguments = [
+            "app-server",
+            // Codex's memories hold notes from the person's other chats. A search works from the project's own record,
+            // and a blind test must not learn the site's name from a note, so Dighouse's engine runs without them.
+            "-c", "features.memories=false",
+            // Avoid running the person's login shell rc files under Dighouse's process tree on startup.
+            "-c", "features.shell_snapshot=false",
+            "-c", "mcp_servers.dighouse.command=\(toml(toolsBinary))",
+            "-c", "mcp_servers.dighouse.args=[]",
+            "-c", "mcp_servers.dighouse.startup_timeout_sec=60",
+            // Downloading a survey's tiles for a few square km can take well over the default five minutes.
+            "-c", "mcp_servers.dighouse.tool_timeout_sec=1200",
+            // Newer engines ask before every tool call. Dighouse's own tools are part of the app, so they are approved here;
+            // tools the person adds still ask.
+            "-c", "mcp_servers.dighouse.default_tools_approval_mode=\"approve\"",
+            // The engine starts tool servers with only a few of its own variables, so the folders and key file go in
+            // the server's own settings.
+            "-c", "mcp_servers.dighouse.env={DIGHOUSE_PROJECTS_HOME=\(toml(Paths.projectsHome.path)),DIGHOUSE_GITHUB_HOME=\(toml(Paths.githubHome.path)),DIGHOUSE_KEYS=\(toml(Keys.file.path))}",
+        ]
+        if withPermissionProfiles {
+            let resolvedDir = URL(fileURLWithPath: codexBinary).resolvingSymlinksInPath().deletingLastPathComponent().path
+            let homePrefix = home.hasSuffix("/") ? home : home + "/"
+            var wsRules = ["\"~\"=\"deny\"", "\":workspace_roots\"=\"write\""]
+            var roRules = ["\"~\"=\"deny\"", "\":workspace_roots\"=\"read\""]
+            // Seatbelt runs codex itself as its fs sandbox helper; if the binary lives under ~ (such as Dighouse's
+            // downloaded copy or ~/.local/bin), allow read-only access to that folder so execvp succeeds.
+            if resolvedDir.hasPrefix(homePrefix) {
+                wsRules.append("\(toml(resolvedDir))=\"read\"")
+                roRules.append("\(toml(resolvedDir))=\"read\"")
+            }
+            arguments += [
+                "-c", "default_permissions=\(toml(Self.workspaceProfile))",
+                "-c", "permissions.\(Self.workspaceProfile).extends=\":workspace\"",
+                "-c", "permissions.\(Self.workspaceProfile).filesystem={\(wsRules.joined(separator: ","))}",
+                "-c", "permissions.\(Self.readOnlyProfile).extends=\":read-only\"",
+                "-c", "permissions.\(Self.readOnlyProfile).filesystem={\(roRules.joined(separator: ","))}",
+            ]
+        }
+        for server in extraServers {
+            let parts = Self.words(server.command)
+            guard let command = parts.first, !server.key.isEmpty else { continue }
+            arguments += ["-c", "mcp_servers.\(server.key).command=\(toml(command))",
+                          "-c", "mcp_servers.\(server.key).args=[\(parts.dropFirst().map(toml).joined(separator: ","))]"]
+        }
+        return arguments
+    }
 
     var onNotification: ((String, JSON) -> Void)?
     var onServerRequest: ((Any, String, JSON) -> Void)?
@@ -227,36 +297,34 @@ final class Engine: ObservableObject {
     }
 
     func start(codex: String, toolsBinary: String, path: String, extraServers: [ToolServer]) async {
+        // Prefer named permission profiles that block reads outside the project folder; fall back cleanly on older Codex binaries.
+        if await launchEngine(codex: codex, toolsBinary: toolsBinary, path: path, extraServers: extraServers, withPermissionProfiles: true) {
+            return
+        }
+        _ = await launchEngine(codex: codex, toolsBinary: toolsBinary, path: path, extraServers: extraServers, withPermissionProfiles: false)
+    }
+
+    private func launchEngine(
+        codex: String,
+        toolsBinary: String,
+        path: String,
+        extraServers: [ToolServer],
+        withPermissionProfiles: Bool
+    ) async -> Bool {
         stop()
         problem = nil
         connectionsLoaded = false
         connectionsRead = false
+        usesPermissionProfiles = false
+        let resolvedCodex = URL(fileURLWithPath: codex).resolvingSymlinksInPath().path
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: codex)
-        var arguments = [
-            "app-server",
-            // Codex's memories hold notes from the person's other chats. A search works from the project's own record,
-            // and a blind test must not learn the site's name from a note, so Dighouse's engine runs without them.
-            "-c", "features.memories=false",
-            "-c", "mcp_servers.dighouse.command=\(toml(toolsBinary))",
-            "-c", "mcp_servers.dighouse.args=[]",
-            "-c", "mcp_servers.dighouse.startup_timeout_sec=60",
-            // Downloading a survey's tiles for a few square km can take well over the default five minutes.
-            "-c", "mcp_servers.dighouse.tool_timeout_sec=1200",
-            // Newer engines ask before every tool call. Dighouse's own tools are part of the app, so they are approved here;
-            // tools the person adds still ask.
-            "-c", "mcp_servers.dighouse.default_tools_approval_mode=\"approve\"",
-            // The engine starts tool servers with only a few of its own variables, so the folders and key file go in
-            // the server's own settings.
-            "-c", "mcp_servers.dighouse.env={DIGHOUSE_PROJECTS_HOME=\(toml(Paths.projectsHome.path)),DIGHOUSE_GITHUB_HOME=\(toml(Paths.githubHome.path)),DIGHOUSE_KEYS=\(toml(Keys.file.path))}",
-        ]
-        for server in extraServers {
-            let parts = Self.words(server.command)
-            guard let command = parts.first, !server.key.isEmpty else { continue }
-            arguments += ["-c", "mcp_servers.\(server.key).command=\(toml(command))",
-                          "-c", "mcp_servers.\(server.key).args=[\(parts.dropFirst().map(toml).joined(separator: ","))]"]
-        }
-        p.arguments = arguments
+        p.executableURL = URL(fileURLWithPath: resolvedCodex)
+        p.arguments = Self.engineArguments(
+            codexBinary: resolvedCodex,
+            toolsBinary: toolsBinary,
+            extraServers: extraServers,
+            withPermissionProfiles: withPermissionProfiles
+        )
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = path
         env.removeValue(forKey: "OPENAI_BASE_URL")
@@ -281,15 +349,20 @@ final class Engine: ObservableObject {
         }
         do { try p.run() } catch {
             problem = "Could not start the Codex engine: \(error.localizedDescription)"
-            return
+            return false
         }
         process = p
         input = stdin.fileHandleForWriting
         do {
             // The experimental API is needed to read chats the engine stores page by page.
-            _ = try await request("initialize", ["clientInfo": ["name": "dighouse", "title": "Dighouse", "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.1"],
+            _ = try await request("initialize", ["clientInfo": ["name": "dighouse", "title": "Dighouse", "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"],
                                                  "capabilities": ["experimentalApi": true]])
             send(["method": "initialized"])
+            if withPermissionProfiles, let listed = try? await request("permissionProfile/list"),
+               let rows = listed["data"] as? [JSON] {
+                let allowed = Set(rows.compactMap { ($0["allowed"] as? Bool ?? true) ? ($0["id"] as? String) : nil })
+                usesPermissionProfiles = allowed.contains(Self.workspaceProfile) && allowed.contains(Self.readOnlyProfile)
+            }
             let who = try await request("account/read")
             if let acct = who["account"] as? JSON {
                 account = Self.who(acct)
@@ -301,12 +374,17 @@ final class Engine: ObservableObject {
                 plan = nil
             }
             try await loadModels()
-            let service = try await request("thread/start", ["cwd": Paths.support.path, "ephemeral": true, "approvalPolicy": "never"])
+            var serviceParams: JSON = ["cwd": Paths.general.path, "ephemeral": true, "approvalPolicy": "never"]
+            serviceParams.merge(sandboxParams(readOnly: true)) { _, new in new }
+            let service = try await request("thread/start", serviceParams)
             serviceThread = (service["thread"] as? JSON)?["id"] as? String
             defaultModel = service["model"] as? String
             ready = true
+            return true
         } catch {
             problem = "The Codex engine did not answer: \(error.localizedDescription)"
+            stop()
+            return false
         }
     }
 
@@ -498,12 +576,12 @@ final class Engine: ObservableObject {
         }
     }
 
-    private func toml(_ s: String) -> String {
+    nonisolated private static func toml(_ s: String) -> String {
         "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     /// Split a command into words, keeping anything inside double quotes together so paths may hold spaces.
-    static func words(_ command: String) -> [String] {
+    nonisolated static func words(_ command: String) -> [String] {
         var out: [String] = []
         var word = ""
         var quoted = false

@@ -790,10 +790,12 @@ public sealed partial class AppState
             if (Engine.Account is null || (Engine.Models.FirstOrDefault(m => m.Id == ModelID) ?? Engine.Models.FirstOrDefault(m => m.IsDefault) ?? Engine.Models.FirstOrDefault()) is not { } model) return;
             try
             {
-                var started = await Engine.Request("thread/start", new JsonObject
+                var titleParams = new JsonObject
                 {
-                    ["cwd"] = Paths.Support, ["ephemeral"] = true, ["approvalPolicy"] = "never", ["sandbox"] = "read-only", ["model"] = model.Id,
-                });
+                    ["cwd"] = Paths.General, ["ephemeral"] = true, ["approvalPolicy"] = "never", ["model"] = model.Id,
+                };
+                Engine.ApplySandbox(titleParams, readOnly: true);
+                var started = await Engine.Request("thread/start", titleParams);
                 if (started.Obj("thread").Str("id") is not { } id) throw new EngineError("No chat was created.");
                 titleJobs[id] = job.chat;
                 var prompt = "Write a title of two to five words for a chat that begins with the message below. Use plain words "

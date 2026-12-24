@@ -204,7 +204,9 @@ final class AppState: ObservableObject {
         modelCheck[id] = (true, "Asking…")
         Task { @MainActor in
             do {
-                let started = try await engine.request("thread/start", ["ephemeral": true, "approvalPolicy": "never", "sandbox": "read-only", "model": id])
+                var params: JSON = ["cwd": Paths.general.path, "ephemeral": true, "approvalPolicy": "never", "model": id]
+                params.merge(engine.sandboxParams(readOnly: true)) { _, new in new }
+                let started = try await engine.request("thread/start", params)
                 guard let thread = (started["thread"] as? JSON)?["id"] as? String else { throw EngineError(message: "No chat was created.") }
                 checkJobs[thread] = id
                 _ = try await engine.request("turn/start", ["threadId": thread, "model": id, "input": [
@@ -1468,9 +1470,11 @@ final class AppState: ObservableObject {
                 return
             }
             do {
-                let started = try await engine.request("thread/start", [
-                    "cwd": Paths.support.path, "ephemeral": true, "approvalPolicy": "never", "sandbox": "read-only", "model": model.id,
-                ])
+                var titleParams: JSON = [
+                    "cwd": Paths.general.path, "ephemeral": true, "approvalPolicy": "never", "model": model.id,
+                ]
+                titleParams.merge(engine.sandboxParams(readOnly: true)) { _, new in new }
+                let started = try await engine.request("thread/start", titleParams)
                 guard let id = (started["thread"] as? JSON)?["id"] as? String else { throw EngineError(message: "No chat was created.") }
                 titleJobs[id] = job.chat
                 let prompt = "Write a title of two to five words for a chat that begins with the message below. Use plain words "
@@ -1590,9 +1594,11 @@ final class AppState: ObservableObject {
         """
         Task { @MainActor in
             do {
-                let started = try await engine.request("thread/start", [
-                    "cwd": look.path, "ephemeral": true, "approvalPolicy": "never", "sandbox": "read-only", "model": model,
-                ])
+                var lookParams: JSON = [
+                    "cwd": look.path, "ephemeral": true, "approvalPolicy": "never", "model": model,
+                ]
+                lookParams.merge(engine.sandboxParams(readOnly: true)) { _, new in new }
+                let started = try await engine.request("thread/start", lookParams)
                 guard let id = (started["thread"] as? JSON)?["id"] as? String else { throw EngineError(message: "No chat was created.") }
                 secondLooks[id] = look.id
                 secondLookModel[id] = model

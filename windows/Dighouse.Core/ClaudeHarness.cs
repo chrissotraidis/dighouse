@@ -224,7 +224,7 @@ public sealed class ClaudeHarness : Observable
                 ["command"] = ToolsBinary, ["env"] = new JsonObject { ["DIGHOUSE_KEYS"] = Paths.Keys, ["DIGHOUSE_CACHE"] = Paths.Cache,
                     ["DIGHOUSE_PROJECTS_HOME"] = Paths.ProjectsHome, ["DIGHOUSE_GITHUB_HOME"] = Paths.GithubHome, ["PYTHONUTF8"] = "1" }
             } } };
-            List<string> args = ["--print", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages",
+            List<string> args = ["--restricted", "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages",
                 "--verbose", "--mcp-config", mcp.ToJsonString(), "--strict-mcp-config", "--allowedTools", "mcp__dighouse__*,Read,Glob,Grep",
                 "--permission-mode", "dontAsk", "--model", thread.Model["claude/".Length..]];
             if (instructions.Length > 0) args.AddRange(["--append-system-prompt", instructions]);

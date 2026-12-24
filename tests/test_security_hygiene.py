@@ -171,3 +171,40 @@ def test_agent_runs_end_to_end_over_real_local_http_socket(tmp_path, monkeypatch
     assert recorded["calls"] == 2
     assert recorded["input_tokens"] == 1200
     assert recorded["output_tokens"] == 65
+
+
+def test_synced_by_does_not_probe_icloud_for_local_projects(tmp_path, monkeypatch):
+    """Projects under ~/Dighouse never touch ~/Library/Mobile Documents (which can trigger macOS TCC prompts)."""
+    from dighouse import project as project_mod
+
+    fake_home = tmp_path / "home"
+    local_proj = fake_home / "Dighouse" / "my-site"
+    local_proj.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    for var in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        monkeypatch.delenv(var, raising=False)
+
+    probed: list[Path] = []
+    real_exists = Path.exists
+
+    def spy_exists(self: Path, *args, **kwargs):
+        probed.append(self)
+        return real_exists(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", spy_exists)
+
+    assert project_mod.synced_by(local_proj) == ""
+    assert not any("Mobile Documents" in str(p) for p in probed)
+
+    # Paths inside Mobile Documents are detected by prefix without probing the filesystem.
+    probed.clear()
+    icloud_proj = fake_home / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "my-site"
+    assert project_mod.synced_by(icloud_proj) == "iCloud"
+    assert not probed
+
+    # Desktop/Documents only check iCloud sync when the target path itself sits inside Desktop or Documents.
+    cloud_docs = fake_home / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "Documents"
+    cloud_docs.mkdir(parents=True)
+    desktop_proj = fake_home / "Desktop" / "my-site"
+    assert project_mod.synced_by(desktop_proj) == "iCloud"
+    assert any("Mobile Documents" in str(p) for p in probed)

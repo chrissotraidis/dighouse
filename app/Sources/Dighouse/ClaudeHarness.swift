@@ -567,6 +567,7 @@ final class ClaudeHarness: ObservableObject {
 
         let mcpPath = writeMCPConfig(toolsBinary: toolsBinary)
         var args = [
+            "--restricted",
             "--print",
             "--input-format", "stream-json",
             "--output-format", "stream-json",
