@@ -287,10 +287,12 @@ public sealed partial class AppState
         {
             try
             {
-                var started = await Engine.Request("thread/start", new JsonObject
+                var lookParams = new JsonObject
                 {
-                    ["cwd"] = look.Path, ["ephemeral"] = true, ["approvalPolicy"] = "never", ["sandbox"] = "read-only", ["model"] = model,
-                });
+                    ["cwd"] = look.Path, ["ephemeral"] = true, ["approvalPolicy"] = "never", ["model"] = model,
+                };
+                Engine.ApplySandbox(lookParams, readOnly: true);
+                var started = await Engine.Request("thread/start", lookParams);
                 if (started.Obj("thread").Str("id") is not { } id) throw new EngineError("No chat was created.");
                 secondLooks[id] = look.Id;
                 secondLookModel[id] = model;

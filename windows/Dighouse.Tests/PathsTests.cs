@@ -8,6 +8,12 @@ public class PathsTests
         notify = [ "C:\\Program Files\\x.exe", "turn-ended" ]
         model_catalog_json = "opencodex-catalog.json"
         openai_base_url = "http://127.0.0.1:10100/v1"
+        sandbox_mode = "danger-full-access"
+        approval_policy = "on-request"
+        default_permissions = "custom"
+
+        [permissions.custom]
+        extends = ":danger-full-access"
 
         [model_providers.router]
         base_url = "http://127.0.0.1:10100/v1"
@@ -31,7 +37,7 @@ public class PathsTests
         var written = Paths.EngineConfig(Config);
         Assert.Contains("[plugins.\"documents@openai\"]", written);
         Assert.Contains("model_reasoning_effort", written);
-        foreach (var gone in new[] { "model_provider", "model_catalog", "10100", "base_url", "notify", "mcp_servers", "[windows]", "[projects" })
+        foreach (var gone in new[] { "model_provider", "model_catalog", "10100", "base_url", "notify", "mcp_servers", "[windows]", "[projects", "sandbox_mode", "approval_policy", "default_permissions", "[permissions" })
             Assert.DoesNotContain(gone, written);
     }
 

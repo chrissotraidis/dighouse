@@ -121,10 +121,26 @@ public sealed class Engine : Observable
     string? serviceThread;
     bool connectionsLoaded;
 
+    public const string WorkspaceProfile = "dighouse";
+    public const string ReadOnlyProfile = "dighouse_readonly";
+
+    /// True when the Codex engine accepted Dighouse's named permission profiles (blocking reads outside the workspace).
+    public bool UsesPermissionProfiles { get; private set; }
+
+    /// Apply Dighouse's sandbox parameters to a `thread/start` request: named permission profiles when supported,
+    /// falling back to legacy `sandbox` on older Codex binaries.
+    public void ApplySandbox(JsonObject parameters, bool readOnly)
+    {
+        if (UsesPermissionProfiles)
+            parameters["permissions"] = readOnly ? ReadOnlyProfile : WorkspaceProfile;
+        else
+            parameters["sandbox"] = readOnly ? "read-only" : "workspace-write";
+    }
+
     /// The arguments the engine is started with. The same as on the Mac (Engine.swift), with three additions for Windows:
     /// the sandbox setting without which the engine turns workspace-write into read-only there, the cache and keys
     /// folders, and UTF-8 for the tool server's own output.
-    public static List<string> Arguments(string toolsBinary, IEnumerable<ToolServer> extraServers)
+    public static List<string> Arguments(string toolsBinary, IEnumerable<ToolServer> extraServers, string? codexBinary = null, bool withPermissionProfiles = true)
     {
         var folders = new List<string>
         {
@@ -138,6 +154,8 @@ public sealed class Engine : Observable
             // Codex's memories hold notes from the person's other chats. A search works from the project's own record,
             // and a blind test must not learn the site's name from a note, so Dighouse's engine runs without them.
             "-c", "features.memories=false",
+            // Avoid running the person's shell startup scripts under Dighouse's process tree on launch.
+            "-c", "features.shell_snapshot=false",
             "-c", "cli_auth_credentials_store=\"file\"",
             "-c", $"mcp_servers.dighouse.command={Toml(toolsBinary)}",
             "-c", "mcp_servers.dighouse.args=[]",
@@ -154,6 +172,28 @@ public sealed class Engine : Observable
             // "unelevated" keeps the model's commands inside the chat's folder without asking for an administrator.
             "-c", "windows.sandbox=\"unelevated\"",
         };
+        if (withPermissionProfiles)
+        {
+            var wsRules = new List<string> { "\"~\"=\"deny\"", "\":workspace_roots\"=\"write\"" };
+            var roRules = new List<string> { "\"~\"=\"deny\"", "\":workspace_roots\"=\"read\"" };
+            if (!string.IsNullOrEmpty(codexBinary) && File.Exists(codexBinary))
+            {
+                var resolved = new FileInfo(codexBinary).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? Path.GetFullPath(codexBinary);
+                var dir = Path.GetDirectoryName(resolved);
+                if (!string.IsNullOrEmpty(dir) && Paths.Inside(dir, Paths.Home))
+                {
+                    wsRules.Add($"{Toml(dir)}=\"read\"");
+                    roRules.Add($"{Toml(dir)}=\"read\"");
+                }
+            }
+            arguments.AddRange([
+                "-c", $"default_permissions={Toml(WorkspaceProfile)}",
+                "-c", $"permissions.{WorkspaceProfile}.extends=\":workspace\"",
+                "-c", $"permissions.{WorkspaceProfile}.filesystem={{{string.Join(",", wsRules)}}}",
+                "-c", $"permissions.{ReadOnlyProfile}.extends=\":read-only\"",
+                "-c", $"permissions.{ReadOnlyProfile}.filesystem={{{string.Join(",", roRules)}}}",
+            ]);
+        }
         foreach (var server in extraServers)
         {
             var parts = Words(server.Command);
@@ -167,17 +207,27 @@ public sealed class Engine : Observable
     /// Start the engine. codex is the program, or a whole command when a test runs a stand-in ("python" "fake_engine.py").
     public async Task Start(string codex, string toolsBinary, string path, IEnumerable<ToolServer> extraServers)
     {
+        // Prefer named permission profiles that block reads outside the project folder; fall back cleanly on older Codex binaries.
+        if (await LaunchEngine(codex, toolsBinary, path, extraServers, withPermissionProfiles: true)) return;
+        await LaunchEngine(codex, toolsBinary, path, extraServers, withPermissionProfiles: false);
+    }
+
+    async Task<bool> LaunchEngine(string codex, string toolsBinary, string path, IEnumerable<ToolServer> extraServers, bool withPermissionProfiles)
+    {
         Stop();
         Problem = null;
         connectionsLoaded = false;
         ConnectionsRead = false;
-        var command = File.Exists(codex) ? [codex] : Words(codex);
+        UsesPermissionProfiles = false;
+        var command = File.Exists(codex)
+            ? [new FileInfo(codex).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? Path.GetFullPath(codex)]
+            : Words(codex);
         var env = Shell.CleanEnvironment();
         env["PATH"] = path;
         // The engine keeps its chats in Dighouse's own folder, so they do not appear in the Codex app.
         Paths.PrepareCodexHome();
         env["CODEX_HOME"] = Paths.CodexHome;
-        var start = Shell.Quiet(command[0], command.Skip(1).Concat(Arguments(toolsBinary, extraServers)), env);
+        var start = Shell.Quiet(command[0], command.Skip(1).Concat(Arguments(toolsBinary, extraServers, command[0], withPermissionProfiles)), env);
         start.RedirectStandardInput = true;
         start.StandardInputEncoding = new UTF8Encoding(false);
         Process p;
@@ -185,7 +235,7 @@ public sealed class Engine : Observable
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Problem = $"Could not start the Codex engine: {e.Message}";
-            return;
+            return false;
         }
         process = p;
         input = p.StandardInput.BaseStream;
@@ -201,6 +251,11 @@ public sealed class Engine : Observable
                 ["capabilities"] = new JsonObject { ["experimentalApi"] = true },
             });
             Send(new JsonObject { ["method"] = "initialized" });
+            if (withPermissionProfiles && await Try("permissionProfile/list") is { } listed)
+            {
+                var allowed = listed.Objs("data").Where(r => r.Bool("allowed") != false).Select(r => r.Str("id")).OfType<string>().ToHashSet();
+                UsesPermissionProfiles = allowed.Contains(WorkspaceProfile) && allowed.Contains(ReadOnlyProfile);
+            }
             var who = await Request("account/read");
             if (who.Obj("account") is { } acct)
             {
@@ -209,14 +264,19 @@ public sealed class Engine : Observable
                 Plan = acct.Str("planType");
             }
             await LoadModels();
-            var service = await Request("thread/start", new JsonObject { ["cwd"] = Paths.Support, ["ephemeral"] = true, ["approvalPolicy"] = "never" });
+            var serviceParams = new JsonObject { ["cwd"] = Paths.General, ["ephemeral"] = true, ["approvalPolicy"] = "never" };
+            ApplySandbox(serviceParams, readOnly: true);
+            var service = await Request("thread/start", serviceParams);
             serviceThread = service.Obj("thread").Str("id");
             DefaultModel = Models.FirstOrDefault(m => m.Id == service.Str("model"))?.Id ?? Models.FirstOrDefault(m => m.IsDefault)?.Id;
             Ready = true;
+            return true;
         }
         catch (EngineError e)
         {
             Problem = $"The Codex engine did not answer: {e.Message}";
+            Stop();
+            return false;
         }
     }
 

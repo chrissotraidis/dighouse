@@ -46,7 +46,9 @@ public sealed partial class AppState
         {
             try
             {
-                var started = await Engine.Request("thread/start", new JsonObject { ["ephemeral"] = true, ["approvalPolicy"] = "never", ["sandbox"] = "read-only", ["model"] = id });
+                var checkParams = new JsonObject { ["cwd"] = Paths.General, ["ephemeral"] = true, ["approvalPolicy"] = "never", ["model"] = id };
+                Engine.ApplySandbox(checkParams, readOnly: true);
+                var started = await Engine.Request("thread/start", checkParams);
                 if (started.Obj("thread").Str("id") is not { } thread) throw new EngineError("No chat was created.");
                 checkJobs[thread] = id;
                 await Engine.Request("turn/start", new JsonObject

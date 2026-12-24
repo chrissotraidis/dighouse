@@ -75,6 +75,7 @@ On the Map, the pin-and-circle button marks what you see yourself: click a spot 
 ## What stays on your computer
 
 - Every project is a folder of Markdown records with its own history, in the `Dighouse` folder in your home folder (`~/Dighouse` on a Mac, `%USERPROFILE%\Dighouse` on Windows). Locations live only under its `private/` folder, which never leaves your computer or goes into its history.
+- **Agent file access.** Dighouse confines the AI agent's reads and writes to the open project folder (via Codex permission profiles and Claude Code `--restricted` mode). Dighouse never needs access to your Desktop, Documents, Music, Pictures or iCloud Drive: if macOS ever asks for one of those folders, click **Don't Allow** (unless you just picked a local lidar or CSV file stored there).
 - The models see pictures of the ground and the project's records, sent directly to the official provider you chose (OpenAI or Anthropic, or a local vision server you set).
 - Downloads are kept in `~/.cache/dighouse` on a Mac and `%LOCALAPPDATA%\Dighouse\cache` on Windows, so a second look at the same ground is quick. Laser points no project uses are kept up to 10 GB, oldest dropped first; a project's own points are never dropped.
 - **Publish to GitHub** checks that no location would leave your computer before it makes a private repository.

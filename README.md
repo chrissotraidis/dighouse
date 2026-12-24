@@ -279,7 +279,19 @@ On thirteen known sites, searched blind, it found 67 of 105 published features. 
 <details>
 <summary><b>Where does my data go?</b></summary>
 
-Each project is a folder on your computer, in the `Dighouse` folder in your home folder. Site locations stay in the project's `private/` folder, which never goes into its history or anything it shares. The AI models see pictures of the ground and the project's records, through your ChatGPT account. The public data services see the area you download, as any map website would. The app has no analytics or tracking.
+Each project is a folder on your computer, in the `Dighouse` folder in your home folder. Site locations stay in the project's `private/` folder, which never goes into its history or anything it shares. The AI models see pictures of the ground and the project's records, through your ChatGPT or Claude account (or the API key or local server you set). The public data services see the area you download, as any map website would. The app has no analytics or tracking.
+</details>
+
+<details>
+<summary><b>What files can the AI agent access? Does Dighouse need Desktop, Music or iCloud Drive?</b></summary>
+
+No. Dighouse does not need access to your Desktop, Documents, Music, Pictures or iCloud Drive. If macOS ever asks for permission to one of those folders, click **Don't Allow** (unless you just picked a local lidar file or CSV stored there).
+
+Dighouse confines both engines to the active project folder:
+
+- **Codex** runs with `approvalPolicy: "never"` and named permission profiles (`dighouse` / `dighouse_readonly`) that deny reads and writes across your home folder outside the active project directory (kernel-enforced by macOS Seatbelt). Older Codex versions that do not support permission profiles fall back to legacy `workspace-write`, which blocks writes outside the project folder but allows reads; updating Codex restores full read confinement.
+- **Claude Code** runs in `--restricted` mode with read-only file tools (`Read`, `Glob`, `Grep`) confined to the project folder and no shell or file-writing tools.
+- **Dighouse's local tools** (`dighouse-tools`) access your project folder, its download cache (`~/.cache/dighouse`), `keys.json`, and any local lidar or CSV file you explicitly import. See [SECURITY.md](SECURITY.md) for the full sandbox details.
 </details>
 
 <details>

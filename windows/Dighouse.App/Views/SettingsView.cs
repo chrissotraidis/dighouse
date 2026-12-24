@@ -292,6 +292,7 @@ public sealed class DataSettings : View
             Line("mappin.and.ellipse", "Locations", "in each project's private folder"), Pieces.Hairline(),
             Line("doc.text", "Records, notes and reports", "carry no location; a report is a draft only you send"), Pieces.Hairline(),
             Line("key", "Keys", "in a file only you can read"), Pieces.Hairline(),
+            Line("folder", "Agent files", "reads and writes stay inside the open project folder"), Pieces.Hairline(),
             Line("bubble.left", "Messages and pictures", "to the model you chose, through the engine", "Model provider"), Pieces.Hairline(),
             Line("magnifyingglass", "An area or search words", "to the open data service asked, and nothing else", "Open data"), Pieces.Hairline(),
             // The Mac's map, Open in Maps and Name the nearest town are Apple's; here they are OpenStreetMap's.
